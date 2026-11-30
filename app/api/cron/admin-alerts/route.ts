@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { alertCheckoutDropoffs } from "@/lib/bookings/checkout-dropoffs";
 import { composeAdminAlertEmail } from "@/lib/email/admin-alert";
 import { sendBrandedEmail } from "@/lib/email/send-email";
 import { sendOneSignalNotification } from "@/lib/notifications/send";
@@ -10,6 +11,11 @@ export async function GET(request: Request) {
   if (!process.env.CRON_SECRET || secret !== `Bearer ${process.env.CRON_SECRET}`) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  // Checkouts that stalled at the card step (bank approval, decline, no booking).
+  const dropoffs = await alertCheckoutDropoffs().catch((error) => {
+    console.error("[admin-alerts] checkout drop-off check failed", error);
+    return null;
+  });
   const admin = createAdminClient();
   const [{ data: queue }, { data: admins }] = await Promise.all([
     admin
@@ -59,5 +65,5 @@ export async function GET(request: Request) {
       .update({ processed_at: new Date().toISOString() })
       .eq("id", alert.id);
   }
-  return NextResponse.json({ processed: queue?.length ?? 0 });
+  return NextResponse.json({ dropoffs, processed: queue?.length ?? 0 });
 }

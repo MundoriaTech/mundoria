@@ -8,6 +8,8 @@ export const USER_ACTIVITY_EVENTS = [
   "address_saved",
   "booking_step_viewed",
   "booking_created",
+  "checkout_payment_started",
+  "checkout_payment_failed",
   "cleaner_onboarding_submitted",
 ] as const;
 
@@ -17,6 +19,8 @@ export const USER_ACTIVITY_LABELS: Record<UserActivityEventName, string> = {
   address_saved: "Saved an address",
   booking_created: "Created a booking",
   booking_step_viewed: "Viewed a booking step",
+  checkout_payment_failed: "Payment step failed",
+  checkout_payment_started: "Started paying",
   cleaner_onboarding_submitted: "Submitted cleaner onboarding",
   email_confirmed: "Confirmed email",
   profile_completed: "Completed profile",
@@ -25,6 +29,8 @@ export const USER_ACTIVITY_LABELS: Record<UserActivityEventName, string> = {
 
 const CLIENT_ALLOWED = new Set<UserActivityEventName>([
   "booking_step_viewed",
+  "checkout_payment_started",
+  "checkout_payment_failed",
 ]);
 
 export function isUserActivityEventName(

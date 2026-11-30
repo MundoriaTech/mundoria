@@ -87,6 +87,17 @@ const money = (pence: number) => `£${(pence / 100).toFixed(2)}`;
  * the notes. "Check changes" shows the new price and who will be told before
  * anything is saved.
  */
+export type BookingEditPanelProps = {
+  addOnOptions: Array<{ id: string; label: string }>;
+  addresses: SavedAddress[];
+  bookingId: string;
+  customerId: string;
+  hasCleaner: boolean;
+  initial: BookingEditValues;
+  isOffice: boolean;
+  notesOnly: boolean;
+};
+
 export function BookingEditPanel({
   addOnOptions,
   addresses,
@@ -96,19 +107,17 @@ export function BookingEditPanel({
   initial,
   isOffice,
   notesOnly,
-}: {
-  addOnOptions: Array<{ id: string; label: string }>;
-  addresses: SavedAddress[];
-  bookingId: string;
-  customerId: string;
-  hasCleaner: boolean;
-  initial: BookingEditValues;
-  isOffice: boolean;
-  notesOnly: boolean;
+  onClose,
+  startOpen = false,
+}: BookingEditPanelProps & {
+  /** Called when the panel closes (Close, or after a save). */
+  onClose?: () => void;
+  /** Open straight away, e.g. inside a pop-up. */
+  startOpen?: boolean;
 }) {
   const router = useRouter();
   const { confirm, success } = useFeedback();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(startOpen);
   const [values, setValues] = useState<BookingEditValues>(initial);
   const [priceOverride, setPriceOverride] = useState("");
   const [cleanerAgreed, setCleanerAgreed] = useState(false);
@@ -218,6 +227,7 @@ export function BookingEditPanel({
     });
     setPreview(null);
     setOpen(false);
+    onClose?.();
     router.refresh();
   }
 
@@ -345,6 +355,7 @@ export function BookingEditPanel({
     setAddingAddress(false);
     setCorrecting(false);
     setCorrectionPreview(null);
+    onClose?.();
   }
 
   if (!open) {

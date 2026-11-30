@@ -7,6 +7,7 @@ import { notFound } from "next/navigation";
 
 import { BookingActions } from "@/components/admin/booking-actions";
 import { BookingEditPanel } from "@/components/admin/booking-edit-panel";
+import { bookingEditPanelProps, type EditablePanelBooking } from "@/lib/admin/booking-edit-props";
 import { BookingEmailLog, type EmailLogEntry } from "@/components/admin/booking-email-log";
 import { BookingEditHistory, type HistoryEntry } from "@/components/admin/booking-edit-history";
 import { RESET_REASON_PREFIX, undoableEditId } from "@/lib/bookings/undo-booking-edit";
@@ -34,8 +35,6 @@ import {
   formatHourlyRate,
   formatMoney,
   formatServiceName,
-  SERVICE_ADD_ONS,
-  serviceDefinition,
   standardLabel,
 } from "@/lib/customer/services";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -147,7 +146,11 @@ export default async function AdminBookingPage({ params }: { params: { id: strin
           .select("id,address_line_1,address_line_2,city,postcode")
           .eq("customer_id", booking.customer_id)
       : { data: null };
-  const editCategory = serviceDefinition(booking.service_type).category;
+  const editPanel = bookingEditPanelProps({
+    addOnIds: (addOns ?? []).map((row) => String(row.add_on_id)),
+    addresses: customerAddresses ?? [],
+    booking: { ...booking, address: liveAddress } as EditablePanelBooking,
+  });
   const [{ data: editRows }, { data: actionRows }, { data: emailRows }] = await Promise.all([
     admin
       .from("booking_edits")
@@ -640,43 +643,7 @@ export default async function AdminBookingPage({ params }: { params: { id: strin
           />
         </div>
         <AdminExtraTime bookingId={params.id} rows={(extraTime ?? []) as ExtraTimeRow[]} />
-        {editable || notesOnly ? (
-          <BookingEditPanel
-            addOnOptions={SERVICE_ADD_ONS.filter(
-              (addOn) => !addOn.categories || addOn.categories.includes(editCategory),
-            ).map((addOn) => ({ id: addOn.id, label: addOn.label }))}
-            addresses={(customerAddresses ?? []).map((address) => ({
-              city: address.city ?? "",
-              id: address.id,
-              label:
-                address.postcode &&
-                !String(address.address_line_1 ?? "").toUpperCase().includes(String(address.postcode).toUpperCase())
-                  ? `${address.address_line_1}, ${address.postcode}`
-                  : String(address.address_line_1 ?? ""),
-              line1: address.address_line_1 ?? "",
-              line2: address.address_line_2 ?? "",
-              postcode: address.postcode ?? "",
-            }))}
-            bookingId={params.id}
-            customerId={booking.customer_id}
-            hasCleaner={Boolean(booking.cleaner_id)}
-            initial={{
-              accessInstructions: booking.access_instructions ?? "",
-              addOns: (addOns ?? []).map((row) => String(row.add_on_id)),
-              addressId: booking.address_id,
-              bathrooms: booking.booked_num_bathrooms ?? liveAddress?.num_bathrooms ?? 1,
-              bedrooms: booking.booked_num_bedrooms ?? liveAddress?.num_bedrooms ?? 1,
-              cleaningStandard: booking.cleaning_standard ?? "enhanced",
-              durationHours: Number(booking.estimated_duration_hours ?? 2),
-              otherRooms: booking.booked_num_other_rooms ?? liveAddress?.num_other_rooms ?? 0,
-              scheduledDate: booking.scheduled_date,
-              scheduledTime: String(booking.scheduled_start_time).slice(0, 5),
-              specialInstructions: booking.special_instructions ?? "",
-            }}
-            isOffice={booking.service_type === "office" && Boolean(booking.commercial_spaces)}
-            notesOnly={notesOnly}
-          />
-        ) : null}
+        {editPanel ? <BookingEditPanel {...editPanel} /> : null}
         <BookingEditHistory
           bookingId={params.id}
           entries={historyEntries}

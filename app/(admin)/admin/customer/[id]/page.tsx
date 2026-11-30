@@ -1,5 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 
+import type { BookingEditPanelProps } from "@/components/admin/booking-edit-panel";
+import { bookingEditPanelProps, type EditablePanelBooking } from "@/lib/admin/booking-edit-props";
 import {
   CustomerBookingsPanel,
   type AdminCustomerBookingRow,
@@ -49,7 +51,7 @@ export default async function AdminCustomerPage({
       admin
         .from("bookings")
         .select(
-          "*,address:addresses(city,postcode),cleaner_profile:profiles!bookings_cleaner_id_fkey(full_name)",
+          "*,address:addresses(*),cleaner_profile:profiles!bookings_cleaner_id_fkey(full_name)",
         )
         .eq("customer_id", params.id)
         .order("created_at", { ascending: false }),
@@ -100,6 +102,23 @@ export default async function AdminCustomerPage({
   const prefs = (profile.notification_preferences ?? {}) as Record<string, boolean>;
 
   const jobs = bookings ?? [];
+  // Bookings that can still be changed get an Edit button (same panel as the booking page).
+  const editableIds = jobs
+    .filter((job) => bookingEditPanelProps({ addOnIds: [], addresses: [], booking: job as EditablePanelBooking }))
+    .map((job) => job.id as string);
+  const { data: editAddOns } = editableIds.length
+    ? await admin.from("booking_add_ons").select("booking_id,add_on_id").in("booking_id", editableIds)
+    : { data: [] as Array<{ add_on_id: string; booking_id: string }> };
+  const editPanels: Record<string, BookingEditPanelProps> = {};
+  for (const job of jobs) {
+    if (!editableIds.includes(job.id as string)) continue;
+    const props = bookingEditPanelProps({
+      addOnIds: (editAddOns ?? []).filter((row) => row.booking_id === job.id).map((row) => String(row.add_on_id)),
+      addresses: addresses ?? [],
+      booking: job as EditablePanelBooking,
+    });
+    if (props) editPanels[job.id as string] = props;
+  }
   const spent = jobs
     .filter((booking) => booking.payment_status === "released")
     .reduce((sum, booking) => sum + (booking.amount_total ?? 0), 0);
@@ -241,6 +260,7 @@ export default async function AdminCustomerPage({
 
       <CustomerBookingsPanel
         bookings={jobs as AdminCustomerBookingRow[]}
+        editPanels={editPanels}
       />
 
       <RemoveUserButton

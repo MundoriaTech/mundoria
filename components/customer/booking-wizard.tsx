@@ -4791,10 +4791,17 @@ function CheckoutStep({
     payingRef.current = true;
     setProcessing(true);
     setPaymentPhase("saving");
+    // Where it got to, so a failure can be reported to the team.
+    let paymentStage: "address" | "card" | "booking" = "address";
+    trackClientActivity({
+      eventName: "checkout_payment_started",
+      metadata: { savedCard: reuseSavedCard },
+    });
     try {
       const savedAddress = await ensureSavedAddress();
       const payload = bookingPayload(savedAddress);
 
+      paymentStage = "card";
       setPaymentPhase("saving_card");
       let setupIntentId: string | undefined;
 
@@ -4858,8 +4865,16 @@ function CheckoutStep({
         setupIntentId = setupIntent.id;
       }
 
+      paymentStage = "booking";
       await finishBooking(setupIntentId, payload);
     } catch (paymentError) {
+      trackClientActivity({
+        eventName: "checkout_payment_failed",
+        metadata: {
+          message: paymentError instanceof Error ? paymentError.message.slice(0, 300) : "Unknown error",
+          stage: paymentStage,
+        },
+      });
       payingRef.current = false;
       setError(
         paymentError instanceof Error

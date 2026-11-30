@@ -98,6 +98,15 @@ const PLAYBOOK: Record<string, Playbook> = {
     },
     next: "Read the report and call the cleaner if this is urgent. If anyone is in danger, make sure emergency services have been contacted.",
   },
+  checkout_dropoff: {
+    button: "Open the customer",
+    heading: "A customer got stuck paying",
+    href: (data) => {
+      const id = str(data, "customer_id");
+      return adminPath(id ? `/admin/customer/${id}` : "/admin/customers", data);
+    },
+    next: "Call or email them to help them finish. Nothing has been charged.",
+  },
   cleaner_no_show: {
     button: "Open this booking",
     heading: "A cleaner did not arrive",

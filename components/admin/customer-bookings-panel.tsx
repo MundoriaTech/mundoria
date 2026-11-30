@@ -1,6 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
+
+import { BookingEditPanel, type BookingEditPanelProps } from "@/components/admin/booking-edit-panel";
+import { AppModal } from "@/components/shared/app-modal";
 
 import {
   PagedList,
@@ -23,12 +27,46 @@ export type AdminCustomerBookingRow = {
 
 export function CustomerBookingsPanel({
   bookings,
+  editPanels = {},
 }: {
   bookings: AdminCustomerBookingRow[];
+  /** Edit panel settings for each booking that can still be changed. */
+  editPanels?: Record<string, BookingEditPanelProps>;
 }) {
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const editing = editingId ? editPanels[editingId] : null;
+  const editingBooking = editingId ? bookings.find((booking) => booking.id === editingId) : null;
+
+  const editButton = (booking: AdminCustomerBookingRow) =>
+    editPanels[booking.id] ? (
+      <button
+        className="text-sm font-medium text-[#6a45b8] hover:underline"
+        onClick={(event) => {
+          event.preventDefault();
+          setEditingId(booking.id);
+        }}
+        type="button"
+      >
+        Edit
+      </button>
+    ) : null;
+
   return (
     <section className="rounded-xl border bg-card p-4 sm:p-5">
       <h2 className="font-semibold">Bookings</h2>
+      {editing && editingBooking ? (
+        <AppModal
+          className="max-w-2xl"
+          description={`${bookingServiceName(editingBooking)} · ${editingBooking.scheduled_date} ${
+            editingBooking.scheduled_start_time?.slice(0, 5) ?? ""
+          }`}
+          dismissOnOverlay={false}
+          onClose={() => setEditingId(null)}
+          title="Edit booking"
+        >
+          <BookingEditPanel {...editing} onClose={() => setEditingId(null)} startOpen />
+        </AppModal>
+      ) : null}
       <PagedList
         className="mt-4 md:hidden"
         empty={
@@ -49,9 +87,10 @@ export function CustomerBookingsPanel({
             <p className="mt-1 text-sm text-muted-foreground">
               {booking.scheduled_date} · {booking.status.replaceAll("_", " ")}
             </p>
-            <p className="mt-1 text-sm font-semibold">
-              {formatMoney(booking.amount_total)}
-            </p>
+            <div className="mt-1 flex items-center justify-between">
+              <p className="text-sm font-semibold">{formatMoney(booking.amount_total)}</p>
+              {editButton(booking)}
+            </div>
           </Link>
         )}
       />
@@ -83,12 +122,15 @@ export function CustomerBookingsPanel({
             <td>{booking.cleaner_profile?.full_name ?? "-"}</td>
             <td>{formatMoney(booking.amount_total)}</td>
             <td>
-              <Link
-                className="text-primary hover:underline"
-                href={`/admin/booking/${booking.id}`}
-              >
-                Open
-              </Link>
+              <div className="flex items-center gap-3">
+                <Link
+                  className="text-primary hover:underline"
+                  href={`/admin/booking/${booking.id}`}
+                >
+                  Open
+                </Link>
+                {editButton(booking)}
+              </div>
             </td>
           </tr>
         )}
