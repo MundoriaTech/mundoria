@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
+import { DraftEditor, type AdminDraftRow } from "@/components/admin/customer-drafts-panel";
+import { useFeedback } from "@/components/shared/feedback-provider";
 import { PagedTable } from "@/components/shared/paged-list";
 import { ukDateTime } from "@/lib/admin/format";
 import { PAGE_SIZES } from "@/lib/pagination";
@@ -26,6 +28,8 @@ export type AbandonedBookingLeadRow = {
   service_label: string | null;
   updated_at: string;
   user_id: string | null;
+  /** Set for open drafts on an account: what the Edit form needs. */
+  edit?: { addresses: Array<{ id: string; label: string }>; draft: AdminDraftRow } | null;
 };
 
 const FILTERS = [
@@ -45,10 +49,14 @@ export function AbandonedBookingLeadsTable({
   rows: AbandonedBookingLeadRow[];
 }) {
   const [filter, setFilter] = useState<(typeof FILTERS)[number]["key"]>("open");
+  const [editing, setEditing] = useState<AbandonedBookingLeadRow | null>(null);
+  const { success } = useFeedback();
+  // "Booked after" means it became a booking; a closed draft without one was
+  // replaced by a newer attempt or expired.
   const visible = useMemo(
     () =>
       rows.filter((row) =>
-        filter === "all" ? true : filter === "booked" ? Boolean(row.completed_at) : !row.completed_at,
+        filter === "all" ? true : filter === "booked" ? Boolean(row.completed_booking_id) : !row.completed_at,
       ),
     [filter, rows],
   );
@@ -58,7 +66,7 @@ export function AbandonedBookingLeadsTable({
       <div className="flex flex-wrap gap-2">
         {FILTERS.map((item) => {
           const count = rows.filter((row) =>
-            item.key === "all" ? true : item.key === "booked" ? Boolean(row.completed_at) : !row.completed_at,
+            item.key === "all" ? true : item.key === "booked" ? Boolean(row.completed_booking_id) : !row.completed_at,
           ).length;
           return (
             <button
@@ -85,6 +93,7 @@ export function AbandonedBookingLeadsTable({
           pageSize={PAGE_SIZES.admin}
           renderRow={(row) => {
             const completed = Boolean(row.completed_at);
+            const booked = Boolean(row.completed_booking_id);
             return (
               <tr className="border-b align-top last:border-0" key={row.id}>
                 <td className="px-4 py-3">
@@ -138,7 +147,11 @@ export function AbandonedBookingLeadsTable({
                   </p>
                 </td>
                 <td className="px-4 py-3">
-                  {completed ? (
+                  {completed && !booked ? (
+                    <span className="w-fit rounded-full bg-muted px-2 py-0.5 text-xs font-semibold text-muted-foreground">
+                      Closed
+                    </span>
+                  ) : completed ? (
                     <span className="inline-flex flex-col gap-1">
                       <span className="w-fit rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-900">
                         Booked after
@@ -153,8 +166,34 @@ export function AbandonedBookingLeadsTable({
                       ) : null}
                     </span>
                   ) : (
-                    <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-950">
-                      Still open
+                    <span className="inline-flex flex-col gap-1.5">
+                      <span className="w-fit rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-950">
+                        Still open
+                      </span>
+                      {row.edit ? (
+                        <span className="flex gap-3 text-xs font-medium">
+                          <button
+                            className="text-[#6a45b8] hover:underline"
+                            onClick={() => {
+                              void navigator.clipboard.writeText(row.edit!.draft.resumeUrl).then(() =>
+                                success({ kind: "updated", note: "Paste it into a text or email.", title: "Link copied" }),
+                              );
+                            }}
+                            type="button"
+                          >
+                            Copy link
+                          </button>
+                          {row.edit.draft.values ? (
+                            <button
+                              className="text-[#6a45b8] hover:underline"
+                              onClick={() => setEditing(row)}
+                              type="button"
+                            >
+                              Edit
+                            </button>
+                          ) : null}
+                        </span>
+                      ) : null}
                     </span>
                   )}
                 </td>
@@ -163,6 +202,15 @@ export function AbandonedBookingLeadsTable({
           }}
         />
       </div>
+      {editing?.edit?.draft.values ? (
+        <DraftEditor
+          addresses={editing.edit.addresses}
+          customerName={editing.full_name?.split(" ")[0] || "the customer"}
+          draft={editing.edit.draft}
+          initial={editing.edit.draft.values}
+          onClose={() => setEditing(null)}
+        />
+      ) : null}
     </div>
   );
 }

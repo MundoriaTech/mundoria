@@ -129,7 +129,7 @@ export function CustomerDraftsPanel({
   );
 }
 
-function DraftEditor({
+export function DraftEditor({
   addresses,
   customerName,
   draft,

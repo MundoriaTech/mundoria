@@ -4,6 +4,7 @@ import { frequencyLabelForBooking } from "@/lib/customer/booking-flow";
 import { formatServiceName, SERVICE_ADD_ONS } from "@/lib/customer/services";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { ServiceType } from "@/types/customer";
+import { draftAddressOptions, toAdminDraftRow } from "@/lib/admin/draft-rows";
 
 export const metadata = { title: "Abandoned bookings" };
 
@@ -82,7 +83,7 @@ export default async function AdminAbandonedBookingsPage() {
     admin
       .from("booking_drafts")
       .select(
-        "id,email,user_id,current_step,reminder_count,last_reminded_at,created_at,updated_at,completed_at,completed_booking_id,draft,prepared_by,prepared_at,marketing_opt_in",
+        "id,email,user_id,current_step,reminder_count,last_reminded_at,created_at,updated_at,completed_at,completed_booking_id,draft,prepared_by,prepared_at,marketing_opt_in,resume_token",
       )
       .order("updated_at", { ascending: false })
       .range(from, to),
@@ -99,6 +100,28 @@ export default async function AdminAbandonedBookingsPage() {
       .in("id", userIds.slice(offset, offset + 100));
     for (const profile of profiles ?? []) {
       people.set(profile.id, { full_name: profile.full_name, phone: profile.phone });
+    }
+  }
+
+  // Saved addresses for people with an open draft, for the Edit form.
+  const openUserIds = Array.from(
+    new Set(
+      (data ?? [])
+        .filter((row) => !row.completed_at && row.user_id)
+        .map((row) => row.user_id as string),
+    ),
+  );
+  const addressesByUser = new Map<string, Array<{ id: string; label: string }>>();
+  for (let offset = 0; offset < openUserIds.length; offset += 100) {
+    const { data: saved } = await admin
+      .from("addresses")
+      .select("id,customer_id,address_line_1,postcode")
+      .in("customer_id", openUserIds.slice(offset, offset + 100))
+      .is("archived_at", null);
+    for (const address of saved ?? []) {
+      const list = addressesByUser.get(address.customer_id as string) ?? [];
+      list.push(...draftAddressOptions([address as { address_line_1: string | null; id: string; postcode: string | null }]));
+      addressesByUser.set(address.customer_id as string, list);
     }
   }
 
@@ -121,6 +144,21 @@ export default async function AdminAbandonedBookingsPage() {
       service_label: serviceLabelFromDraft(draft),
       updated_at: (row.updated_at as string | null) ?? (row.created_at as string),
       user_id: row.user_id as string | null,
+      // Open drafts on an account can be edited here, like on the customer page.
+      edit:
+        !row.completed_at && row.user_id
+          ? {
+              addresses: addressesByUser.get(row.user_id as string) ?? [],
+              draft: toAdminDraftRow({
+                current_step: row.current_step as string | null,
+                draft: row.draft,
+                id: row.id as string,
+                prepared_by: row.prepared_by as string | null,
+                resume_token: row.resume_token as string,
+                updated_at: (row.updated_at as string | null) ?? (row.created_at as string),
+              }),
+            }
+          : null,
     };
   });
 
