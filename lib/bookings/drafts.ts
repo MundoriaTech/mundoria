@@ -201,7 +201,7 @@ export async function processAbandonedBookingReminders(limit = 40) {
     .order("updated_at", { ascending: true })
     .limit(limit * 3);
 
-  // One reminder per person: only their most recent open draft (including
+  // One reminder per person: only their most recently started open draft (including
   // one an admin prepared, which already sent its own email) is reminded.
   // Older attempts are closed quietly so they never send later.
   const emails = Array.from(
@@ -211,10 +211,12 @@ export async function processAbandonedBookingReminders(limit = 40) {
   if (emails.length) {
     const { data: open } = await admin
       .from("booking_drafts")
-      .select("id,email,updated_at")
+      .select("id,email,created_at")
       .is("completed_at", null)
       .in("email", emails)
-      .order("updated_at", { ascending: false });
+      // Newest attempt by when it was started: sending a reminder touches
+      // updated_at, which must not make an old attempt look newest.
+      .order("created_at", { ascending: false });
     for (const draft of open ?? []) {
       const key = String(draft.email ?? "").toLowerCase();
       if (!newestByEmail.has(key)) newestByEmail.set(key, draft.id as string);

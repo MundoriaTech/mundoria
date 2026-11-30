@@ -47,8 +47,8 @@ const labelText = "text-xs font-medium text-muted-foreground";
 const textArea =
   "min-h-[72px] w-full rounded-md border border-[#e8e8eb] bg-white px-3 py-2 text-sm text-[#1c133b] outline-none focus:border-[#524096]";
 
-const LENGTHS = Array.from({ length: 31 }, (_, i) => 1 + i * 0.5);
-const selectClass = "h-11 w-full rounded-md border-[#e8e8eb] text-[#1c133b]";
+export const LENGTHS = Array.from({ length: 31 }, (_, i) => 1 + i * 0.5);
+export const selectClass = "h-11 w-full rounded-md border-[#e8e8eb] text-[#1c133b]";
 
 /** YYYY-MM-DD for a local date. */
 function dateKey(date: Date) {
@@ -56,7 +56,7 @@ function dateKey(date: Date) {
 }
 
 /** The next 90 days, plus the booking's current date if it falls outside them. */
-function dateOptions(current: string) {
+export function dateOptions(current: string) {
   const today = new Date();
   const keys = Array.from({ length: 90 }, (_, i) =>
     dateKey(new Date(today.getFullYear(), today.getMonth(), today.getDate() + i)),
@@ -75,7 +75,7 @@ function dateOptions(current: string) {
 }
 
 /** Half-hour start times, plus the booking's current time if it's off the grid. */
-function timeOptions(current: string) {
+export function timeOptions(current: string) {
   const slots = Array.from(new Set([...dayWindowSlots, ...(current ? [current] : [])])).sort();
   return slots.map((slot) => ({ label: slot, value: slot }));
 }
