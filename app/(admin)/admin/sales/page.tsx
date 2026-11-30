@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { SalesAttributeButton } from "@/components/admin/sales-attribute-button";
+import { currentAdminAccess } from "@/lib/admin/page-access";
 import { ukDate } from "@/lib/admin/format";
 import { bookingServiceName, formatMoney } from "@/lib/customer/services";
 import { SALES_CREDIT_DAYS, SALES_REASON_LABELS, type SalesReason } from "@/lib/sales/attribution";
@@ -57,6 +58,8 @@ export default async function AdminSalesPage({ searchParams }: { searchParams: {
   const period = (PERIODS.find((item) => item.key === searchParams.period)?.key ?? "month") as PeriodKey;
   const range = periodRange(period);
   const admin = createAdminClient();
+  // Revenue is internal finance: counts for everyone, money only for finance admins.
+  const showMoney = (await currentAdminAccess()).finance;
 
   let query = admin
     .from("bookings")
@@ -158,7 +161,7 @@ export default async function AdminSalesPage({ searchParams }: { searchParams: {
             <tr>
               <th className="py-2">Channel</th>
               <th className="py-2 text-right">Bookings</th>
-              <th className="py-2 text-right">Revenue</th>
+              {showMoney ? <th className="py-2 text-right">Revenue</th> : null}
             </tr>
           </thead>
           <tbody>
@@ -166,7 +169,7 @@ export default async function AdminSalesPage({ searchParams }: { searchParams: {
               <tr className="border-t" key={item.label}>
                 <td className="py-2 font-medium">{item.label}</td>
                 <td className="py-2 text-right tabular-nums">{item.count}</td>
-                <td className="py-2 text-right tabular-nums">{formatMoney(item.revenue)}</td>
+                {showMoney ? <td className="py-2 text-right tabular-nums">{formatMoney(item.revenue)}</td> : null}
               </tr>
             ))}
           </tbody>
@@ -181,7 +184,7 @@ export default async function AdminSalesPage({ searchParams }: { searchParams: {
               <tr>
                 <th className="py-2">Rep</th>
                 <th className="py-2 text-right">Bookings</th>
-                <th className="py-2 text-right">Revenue</th>
+                {showMoney ? <th className="py-2 text-right">Revenue</th> : null}
                 <th className="py-2 pl-4">How they won them</th>
               </tr>
             </thead>
@@ -190,7 +193,7 @@ export default async function AdminSalesPage({ searchParams }: { searchParams: {
                 <tr className="border-t align-top" key={repId}>
                   <td className="py-2 font-medium">{names.get(repId) ?? "Unknown"}</td>
                   <td className="py-2 text-right tabular-nums">{entry.count}</td>
-                  <td className="py-2 text-right tabular-nums">{formatMoney(entry.revenue)}</td>
+                  {showMoney ? <td className="py-2 text-right tabular-nums">{formatMoney(entry.revenue)}</td> : null}
                   <td className="py-2 pl-4 text-muted-foreground">
                     {Object.entries(entry.reasons)
                       .map(([reason, n]) => `${SALES_REASON_LABELS[reason as SalesReason] ?? reason}: ${n}`)
@@ -216,7 +219,7 @@ export default async function AdminSalesPage({ searchParams }: { searchParams: {
                 <th className="py-2">Service</th>
                 <th className="py-2">Visit</th>
                 <th className="py-2">Status</th>
-                <th className="py-2 text-right">Amount</th>
+                {showMoney ? <th className="py-2 text-right">Amount</th> : null}
                 <th className="py-2 pl-4">Channel</th>
                 <th className="py-2">Credit</th>
               </tr>
@@ -238,7 +241,7 @@ export default async function AdminSalesPage({ searchParams }: { searchParams: {
                   </td>
                   <td className="py-2 whitespace-nowrap">{row.scheduled_date}</td>
                   <td className="py-2 capitalize">{row.status.replaceAll("_", " ")}</td>
-                  <td className="py-2 text-right tabular-nums">{formatMoney(row.amount_total)}</td>
+                  {showMoney ? <td className="py-2 text-right tabular-nums">{formatMoney(row.amount_total)}</td> : null}
                   <td className="py-2 pl-4">
                     {row.channel === "rep_assisted" ? "Rep-assisted" : row.channel === "self_serve" ? "Self-serve" : "—"}
                   </td>
@@ -251,7 +254,7 @@ export default async function AdminSalesPage({ searchParams }: { searchParams: {
               ))}
               {!effective.length ? (
                 <tr>
-                  <td className="py-4 text-muted-foreground" colSpan={8}>
+                  <td className="py-4 text-muted-foreground" colSpan={showMoney ? 8 : 7}>
                     No bookings in this period.
                   </td>
                 </tr>
