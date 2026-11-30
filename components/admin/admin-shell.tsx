@@ -26,6 +26,7 @@ import {
   X,
   type LucideIcon,
   TrendingUp,
+  Landmark,
 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
@@ -155,7 +156,14 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
   {
     label: "Money & coverage",
     items: [
-      { href: "/admin/payouts", icon: Banknote, label: "Payouts" },
+      {
+        area: "finance",
+        href: "/admin/finance",
+        icon: Landmark,
+        label: "Finance",
+        match: (p) => p === "/admin/finance" || p.startsWith("/admin/finance/"),
+      },
+      { area: "finance", href: "/admin/payouts", icon: Banknote, label: "Payouts" },
       { href: "/admin/promos", icon: Percent, label: "Promos" },
       { href: "/admin/zones", icon: MapPinned, label: "Zones" },
     ],
@@ -191,6 +199,7 @@ const PAGE_SUBTITLES: Record<string, string> = {
   "/admin/verification": "Review identity and right-to-work documents.",
   "/admin/team": "Manage admin access and permissions.",
   "/admin/payouts": "Process and track cleaner payouts.",
+  "/admin/finance": "Internal finance: money through Stripe, what's owed and held.",
   "/admin/promos": "Create and manage promotional codes.",
   "/admin/zones": "Define and edit coverage zones.",
   "/admin/mag": "Publish articles and tips on the Mundoria blog.",

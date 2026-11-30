@@ -18,6 +18,7 @@ import { formatMoney } from "@/lib/customer/services";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { AdminBooking, RevenuePoint } from "@/types/admin";
 import { ukDateTime } from "@/lib/admin/format";
+import { currentAdminAccess } from "@/lib/admin/page-access";
 
 export default async function AdminDashboardPage() {
   const admin = createAdminClient();
@@ -136,6 +137,8 @@ export default async function AdminDashboardPage() {
     admin.from("booking_safety_alerts").select("id", { count: "exact", head: true }).eq("status", "open"),
   ]);
 
+  // Revenue is internal finance: only admins with the finance area see it.
+  const showFinance = (await currentAdminAccess()).finance;
   const todayBookings = todayBookingsData ?? [];
   const revenueToday = todayBookings
     .filter((booking) => booking.payment_status === "released")
@@ -202,7 +205,9 @@ export default async function AdminDashboardPage() {
         {[
           { Icon: CalendarCheck, label: "Bookings today", value: String(todayBookings.length) },
           { Icon: Zap, label: "Jobs in progress", value: String(activeCount ?? 0) },
-          { Icon: CircleDollarSign, label: "Revenue today", value: formatMoney(revenueToday) },
+          ...(showFinance
+            ? [{ Icon: CircleDollarSign, label: "Revenue today", value: formatMoney(revenueToday) }]
+            : []),
           { Icon: UserCheck, label: "Cleaners to review", value: String(pending) },
         ].map(({ Icon, label, value }) => (
           <div
@@ -295,8 +300,8 @@ export default async function AdminDashboardPage() {
         </div>
       ) : null}
 
-      <div className="grid gap-5 xl:grid-cols-[1.4fr_.6fr]">
-        <RevenueChart points={revenuePoints} />
+      <div className={showFinance ? "grid gap-5 xl:grid-cols-[1.4fr_.6fr]" : "grid gap-5"}>
+        {showFinance ? <RevenueChart points={revenuePoints} /> : null}
         <section className="rounded-[1.5rem] border border-[#e8e0f4] bg-white p-5 shadow-[0_12px_28px_rgba(49,44,121,0.04)]">
           <h2 className="text-lg font-semibold tracking-tight text-[#1c133b]">
             Quality

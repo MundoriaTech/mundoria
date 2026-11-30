@@ -5,9 +5,10 @@ import { createAdminClient } from "@/lib/supabase/admin";
  * - meta_leads: the Meta 20%-off leads. Only admins granted it can see it.
  * - leads, callback_leads: every admin sees these unless blocked.
  */
-export type AdminArea = "meta_leads" | "leads" | "callback_leads";
+export type AdminArea = "meta_leads" | "leads" | "callback_leads" | "finance";
 
-const GRANT_ONLY: AdminArea[] = ["meta_leads"];
+/** Hidden unless an admin is granted them (admin_access_rules.grants). */
+const GRANT_ONLY: AdminArea[] = ["meta_leads", "finance"];
 const DEFAULT_OPEN: AdminArea[] = ["leads", "callback_leads"];
 
 export type AdminAccess = Record<AdminArea, boolean>;

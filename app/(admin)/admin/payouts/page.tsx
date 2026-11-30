@@ -1,3 +1,4 @@
+import { requireAdminArea } from "@/lib/admin/page-access";
 import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import { ProcessPayoutsButton } from "@/components/admin/process-payouts-button";
 import {
@@ -8,6 +9,7 @@ import { formatMoney } from "@/lib/customer/services";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export default async function AdminPayoutsPage() {
+  await requireAdminArea("finance");
   const { data } = await fetchAllRows((from, to) =>
     createAdminClient()
     .from("payouts")

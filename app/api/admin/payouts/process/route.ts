@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { adminAccessFor } from "@/lib/admin/access";
 import { logAdminAction, requireAdmin } from "@/lib/admin/auth";
 import { alertAdmins } from "@/lib/notifications/admin";
 import { getStripe } from "@/lib/stripe/server";
@@ -7,6 +8,9 @@ import { getStripe } from "@/lib/stripe/server";
 export async function POST() {
   const auth = await requireAdmin();
   if (!auth) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  if (!(await adminAccessFor(auth.profile.email as string | null)).finance) {
+    return NextResponse.json({ error: "Only finance admins can process payouts." }, { status: 403 });
+  }
   const { data: payouts } = await auth.admin
     .from("payouts")
     .select("*,profile:profiles!payouts_cleaner_id_fkey(stripe_account_id)")
