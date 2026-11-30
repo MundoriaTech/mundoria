@@ -56,7 +56,7 @@ export async function sendAccountWelcomeIfNeeded({
     data: {
       actionLabel:
         actionLabel ??
-        (role === "cleaner" ? "Continue cleaner onboarding" : "Open your account"),
+        (role === "cleaner" ? "Complete my cleaner profile" : "Visit my dashboard"),
       actionUrl: actionUrl || `${appUrl}${dashboardForRole(role)}`,
       appUrl,
       email,

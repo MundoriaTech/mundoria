@@ -1,6 +1,7 @@
 import { MUNDORIA_WORDMARK_SRC } from "@/lib/brand";
 import { FAQ_LINKS } from "@/lib/seo/faq-links";
 import { holdTimingSentence } from "@/lib/customer/payment-status";
+import { GOOGLE_REVIEWS_LISTING_URL } from "@/lib/google/place-reviews";
 
 export type EmailTemplateId =
   | "admin.alert"
@@ -72,6 +73,8 @@ type Tone = "admin" | "customer" | "cleaner" | "security" | "warning" | "success
 
 interface TemplateContext {
   body: string;
+  /** Closing line; set from the template's audience. */
+  signoff?: string;
   buttonHref?: string;
   buttonLabel?: string;
   cards?: Array<{ label: string; value?: unknown }>;
@@ -90,7 +93,11 @@ export function renderEmailTemplate(
   template: EmailTemplateId,
   data: Record<string, unknown> = {},
 ): RenderedEmail {
-  return renderBase(resolveTemplate(template, data), data);
+  const context = resolveTemplate(template, data);
+  context.signoff ??= template.startsWith("cleaner.") || (template.endsWith(".welcome") && string(data.role) === "cleaner")
+    ? "Here’s to new opportunities,\nThe Mundoria Team"
+    : "Here’s to cleaning you can count on,\nThe Mundoria Team";
+  return renderBase(context, data);
 }
 
 function resolveTemplate(
@@ -98,6 +105,7 @@ function resolveTemplate(
   data: Record<string, unknown>,
 ): TemplateContext {
   const firstName = string(data.firstName) || firstNameFrom(string(data.fullName));
+  const hello = firstName ? `Hello ${firstName},` : "Hello,";
   const role = string(data.role);
   const appUrl = string(data.appUrl) || process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
   const dashboardUrl =
@@ -108,33 +116,47 @@ function resolveTemplate(
     case "auth.welcome":
     case "customer.welcome":
     case "cleaner.welcome":
-      return {
-        body:
-          role === "cleaner"
-            ? "We’re glad you’re here. Finish onboarding when you’re ready. Our team will review your documents and help you get certified."
-            : "We’re glad you’re here. Your booking is saved to your account, and you can manage cleans, addresses, and payments whenever you need.",
-        buttonHref: string(data.actionUrl) || dashboardUrl,
-        buttonLabel:
-          string(data.actionLabel) ||
-          (role === "cleaner" ? "Continue onboarding" : "Continue"),
-        intro: firstName
-          ? `Hello ${firstName}, welcome to Mundoria!`
-          : "Hello, welcome to Mundoria!",
-        preview: "Welcome to Mundoria. We’re glad you’re here.",
-        subject: `Welcome to Mundoria${firstName ? `, ${firstName}` : ""}`,
-        title: "Welcome to Mundoria",
-        tone: role === "cleaner" ? "cleaner" : "customer",
-      };
+      return role === "cleaner"
+        ? {
+            body: [
+              "We’re happy to have you join our growing community of independent cleaning professionals.",
+              "Once you’re approved, you’ll receive job offers that match your services, working areas and availability. You choose the ones that suit you, manage them from your dashboard, message customers through Mundoria, and track your earnings and payouts.",
+              "First, finish your onboarding: your profile and photo, your documents (photo ID, right to work, a DBS check and at least £1 million public liability insurance), the services you offer, your working areas and availability, a 30-minute onboarding call with our team, and connecting Stripe for your payouts. Our team then reviews everything.",
+              "Questions at any point? Reach us at hello@mundoria.co.uk or call 0121 798 9039.",
+            ].join("\n\n"),
+            buttonHref: string(data.actionUrl) || dashboardUrl,
+            buttonLabel: string(data.actionLabel) || "Complete my cleaner profile",
+            intro: firstName ? `Hello ${firstName}, welcome to Mundoria!` : "Hello, welcome to Mundoria!",
+            preview: "Let’s get you set up and ready for cleaning opportunities.",
+            subject: `Welcome to Mundoria${firstName ? `, ${firstName}` : ""}!`,
+            title: "Welcome to Mundoria",
+            tone: "cleaner",
+          }
+        : {
+            body: [
+              "We created Mundoria because finding someone reliable to help with cleaning shouldn’t be another thing to worry about.",
+              "With your account you can book the cleaning you need, manage your bookings from your dashboard, follow updates on each visit, message your cleaner, and reach our team whenever you need help.",
+              "And you’re not left to figure everything out on your own. There’s a real team behind Mundoria, ready to help.",
+            ].join("\n\n"),
+            buttonHref: string(data.actionUrl) || dashboardUrl,
+            buttonLabel: string(data.actionLabel) || "Visit my dashboard",
+            intro: firstName ? `Hello ${firstName}, welcome to Mundoria!` : "Hello, welcome to Mundoria!",
+            preview: "Your account is ready.",
+            subject: "You’re officially on Mundoria!",
+            title: "Your account is ready",
+            tone: "customer",
+          };
     case "auth.signup_confirmation":
       return {
-        body:
-          "Confirm your email address to activate your account and take full advantage of our services! This link will remain active for 2 days. If you did not sign up, you can safely ignore this email.",
+        body: [
+          "It’s lovely to have you with us. Before you get started, please confirm your email address.",
+          "Confirming helps keep your account secure and makes sure you receive important updates about your account and bookings.",
+          "If you didn’t create a Mundoria account, you can safely ignore this email.",
+        ].join("\n\n"),
         buttonHref: string(data.confirmUrl),
         buttonLabel: "Confirm my email",
-        intro: firstName
-          ? `Hello ${firstName}, welcome to Mundoria!`
-          : "Hello, welcome to Mundoria!",
-        preview: "Confirm your Mundoria account.",
+        intro: firstName ? `Hello ${firstName}, welcome to Mundoria!` : "Hello, welcome to Mundoria!",
+        preview: "One quick step and you’re ready to get started.",
         subject: "Confirm your Mundoria account",
         title: "Confirm your email",
         tone: "security",
@@ -300,15 +322,17 @@ function resolveTemplate(
       };
     case "customer.booking_requested":
       return {
-        body:
-          "We’re finding your cleaner now. As soon as a cleaner accepts, we’ll email and text you to confirm your visit. Your card is saved and nothing is charged yet. If no cleaner can take it, we’ll cancel at no charge and let you know at least 24 hours before.",
+        body: [
+          "Your booking is in, and we’re now matching you with a suitable cleaner for your service and area.",
+          "As soon as a cleaner accepts, we’ll email you their details and your visit is confirmed. You don’t need to do anything in the meantime.",
+          `Nothing has been charged. Your card is saved: ${holdTimingSentence(Number(data.holdOpenHours) || undefined).replace(/^We’ll/, "we’ll")} If no cleaner can take it, we’ll cancel at no charge and let you know before your visit.`,
+          "Questions? Reach us at hello@mundoria.co.uk or call 0121 798 9039.",
+        ].join("\n\n"),
         buttonHref: string(data.bookingUrl),
-        buttonLabel: "View booking",
+        buttonLabel: "View my booking",
         cards: bookingCards(data),
-        intro: firstName
-          ? `Hi ${firstName}, we’ve received your booking request.`
-          : "We’ve received your booking request.",
-        preview: "We’re finding your cleaner.",
+        intro: firstName ? `Hello ${firstName}, thank you for booking with Mundoria.` : "Thank you for booking with Mundoria.",
+        preview: "Your booking is in. We’re matching your cleaner.",
         relatedLinks: [
           {
             href: publicEmailAssetUrl(FAQ_LINKS.whenCharged),
@@ -319,8 +343,8 @@ function resolveTemplate(
             label: "Cancellation fees",
           },
         ],
-        subject: "We’ve received your Mundoria booking request",
-        title: "Request received",
+        subject: "We’ve got your Mundoria booking",
+        title: "Booking received",
         tone: "customer",
       };
     case "customer.no_cleaner_found":
@@ -340,49 +364,54 @@ function resolveTemplate(
       };
     case "customer.booking_incomplete":
       return {
-        body:
-          "You started a Mundoria booking but didn’t finish. Your details are still saved. Pick up where you left off in one tap.",
+        body: [
+          "Looks like you got part-way through booking your clean but didn’t quite finish. No worries, we know days get busy.",
+          "Your booking details are still saved, so you can pick up exactly where you left off. Nothing has been charged.",
+          "If something held you back or you have a question about the service, just reply to this email and we’ll help.",
+        ].join("\n\n"),
         buttonHref: string(data.resumeUrl) || string(data.bookingUrl),
-        buttonLabel: "Finish your booking",
+        buttonLabel: "Finish my booking",
         cards: bookingCards(data),
-        intro: firstName
-          ? `Hi ${firstName}, your booking is almost ready.`
-          : "Your booking is almost ready.",
-        preview: "Finish your Mundoria booking.",
-        subject: "Finish your Mundoria booking",
+        intro: hello,
+        preview: "Your booking details are still saved.",
+        subject: "Your Mundoria booking is waiting",
         title: "Still want this clean?",
         tone: "customer",
       };
     case "customer.cleaner_matched":
       return {
-        body: "We’re looking for your cleaner now. You’ll get another email as soon as your session is confirmed.",
+        body: [
+          "Your booking is safely with us, and we’re finding a suitable cleaner for your appointment.",
+          "Matching isn’t just about who’s free: we look at the service you need and the area where the clean is.",
+          "We’ll email you as soon as a cleaner is confirmed. You don’t need to do anything right now. Questions? Reach us at hello@mundoria.co.uk or call 0121 798 9039.",
+        ].join("\n\n"),
         buttonHref: string(data.bookingUrl),
-        buttonLabel: "View booking",
+        buttonLabel: "View booking status",
         cards: bookingCards(data, data.confirmBy
           ? [{ label: "Confirm by", value: data.confirmBy }]
           : []),
-        intro: firstName
-          ? `Hi ${firstName}, we’re finding your cleaner.`
-          : "We’re finding your cleaner.",
-        preview: "We’re looking for your cleaner.",
-        subject: "We’re looking for your cleaner",
-        title: "Looking for your cleaner",
+        intro: hello,
+        preview: "Your booking is in. We’re looking for a suitable cleaner.",
+        subject: "We’re working on your cleaner match",
+        title: "Finding your cleaner",
         tone: "customer",
       };
     case "customer.session_confirmed":
       return {
-        body: "Your cleaner has accepted and your session is confirmed. You can message them from your booking page.",
+        body: [
+          `${string(data.cleanerName) || "Your cleaner"} has accepted your booking, so your visit is confirmed.`,
+          "We’ve attached a calendar invite so it’s in your diary. You can message your cleaner and follow updates from your booking page.",
+          `${holdTimingSentence(Number(data.holdOpenHours) || undefined).replace(", once a cleaner is confirmed,", "")} If you have any questions before your clean, reach us at hello@mundoria.co.uk or call 0121 798 9039.`,
+        ].join("\n\n"),
         buttonHref: string(data.bookingUrl),
-        buttonLabel: "View booking",
+        buttonLabel: "View booking details",
         cards: bookingCards(data, [
           { label: "Cleaner", value: data.cleanerName },
         ]),
-        intro: firstName
-          ? `Hi ${firstName}, your session is confirmed.`
-          : "Your session is confirmed.",
-        preview: "Your Mundoria session is confirmed.",
-        subject: "Your session is confirmed",
-        title: "Session confirmed",
+        intro: firstName ? `Hello ${firstName}, we’ve found your cleaner!` : "We’ve found your cleaner!",
+        preview: "Here’s who’s coming to help.",
+        subject: "We’ve found your cleaner!",
+        title: "Your cleaner is confirmed",
         tone: "customer",
       };
     case "customer.cleaner_en_route":
@@ -435,34 +464,49 @@ function resolveTemplate(
       };
     case "customer.booking_completed":
       return {
-        body: "Your cleaning has been completed and payment has been captured. Thank you for using Mundoria. Your receipt is ready on the booking page.",
+        body: [
+          "One less thing on your to-do list! Your clean has been completed and your payment has been taken.",
+          "We hope your space feels a little fresher and more comfortable. Your receipt and booking details are on your booking page.",
+          "Thank you for choosing Mundoria.",
+        ].join("\n\n"),
         buttonHref: string(data.bookingUrl),
-        buttonLabel: "View receipt",
+        buttonLabel: "View my booking",
         cards: bookingCards(data, [{ label: "Amount charged", value: data.amount }]),
-        preview: "Your Mundoria booking is complete.",
-        subject: "Your Mundoria booking is complete",
-        title: "Booking completed",
+        intro: hello,
+        preview: "Your Mundoria clean has been completed.",
+        subject: "That’s a clean taken care of!",
+        title: "Clean complete",
         tone: "success",
       };
     case "customer.rating_request":
       return {
-        body:
-          "Tell us how the clean went. Your feedback helps us protect service quality and update cleaner performance fairly.",
+        body: [
+          "We hope you’re enjoying your freshly cleaned space!",
+          "How did everything go? Was the clean what you expected, and is there anything we could have done better? It only takes a minute, and it helps us keep every clean one you can count on.",
+          "If you have a moment, a review on Google helps other people find a cleaner they can trust.",
+        ].join("\n\n"),
         buttonHref: string(data.bookingUrl),
-        buttonLabel: "Rate your cleaner",
+        buttonLabel: "Share your feedback",
         cards: bookingCards(data),
-        preview: "Rate your Mundoria cleaner.",
-        subject: "How was your Mundoria cleaning?",
-        title: "Rate your cleaner",
+        intro: hello,
+        preview: "Your feedback helps us make Mundoria better.",
+        relatedLinks: [{ href: `${GOOGLE_REVIEWS_LISTING_URL}/review`, label: "Leave a Google review" }],
+        subject: "How did your cleaning go?",
+        title: "How did it go?",
         tone: "customer",
       };
     case "customer.booking_cancelled":
       return {
-        body: string(data.reason) || "Your booking has been cancelled. Any payment taken for this booking will be refunded where applicable.",
+        body: [
+          "We’re writing to confirm that your Mundoria booking has been cancelled. We’ve taken it out of your calendar too.",
+          string(data.reason) || "Any payment taken for this booking will be refunded where it applies.",
+          "Plans change, and we’d be happy to help you arrange another clean. If you have questions about the cancellation, reach us at hello@mundoria.co.uk or call 0121 798 9039.",
+        ].join("\n\n"),
         buttonHref: string(data.bookingUrl),
         buttonLabel: "View booking",
         cards: bookingCards(data),
-        preview: "Your Mundoria booking was cancelled.",
+        intro: hello,
+        preview: "Your booking has been cancelled. Here’s what you need to know.",
         relatedLinks: [
           {
             href: publicEmailAssetUrl(FAQ_LINKS.refundOnCancel),
@@ -473,7 +517,7 @@ function resolveTemplate(
             label: "Cancellation fees",
           },
         ],
-        subject: "Your Mundoria booking was cancelled",
+        subject: "An update on your Mundoria booking",
         title: "Booking cancelled",
         tone: "warning",
       };
@@ -537,33 +581,42 @@ function resolveTemplate(
       };
     case "cleaner.application_submitted":
       return {
-        body:
-          "Thanks for submitting your application. Our team will review your identity and DBS documents before certification.",
+        body: [
+          "Great news! We’ve received your cleaner application. Thank you for taking the time to complete your profile and documents.",
+          "Our team will now review your documents and details, and we’ll talk on your onboarding call. If we need anything else, we’ll tell you exactly what.",
+          "Once you’re approved and your Stripe payouts are connected, you’ll start receiving job offers that match your services, working areas and availability. You can follow your application from your dashboard.",
+        ].join("\n\n"),
         buttonHref: `${appUrl}/cleaner/dashboard`,
-        buttonLabel: "View application status",
+        buttonLabel: "View my dashboard",
         cards: [
           { label: "Application reference", value: data.applicationReference },
           { label: "Onboarding call", value: data.interviewWhen },
           { label: "Payout preference", value: data.payoutPreference },
           { label: "Working areas", value: data.workingAreas },
         ],
-        preview: "Your cleaner application is under review.",
-        subject: "Your Mundoria cleaner application is under review",
-        title: "Application submitted",
+        intro: hello,
+        preview: "Your details are in. Here’s what happens next.",
+        subject: "We’ve received your Mundoria application!",
+        title: "Application received",
         tone: "cleaner",
       };
     case "cleaner.application_approved":
       return {
-        body: "Your cleaner account has been certified. You can now receive matching job offers.",
+        body: [
+          "Congratulations, your Mundoria cleaner profile has been approved!",
+          "From now on you’ll receive job offers that match your services, working areas and availability. Accept the ones that suit you before they expire, then manage them from your dashboard. Make sure your Stripe payouts are connected so we can pay you.",
+          "You’re an independent professional, so you choose the jobs you take. Keep your documents and availability up to date so the offers keep coming.",
+        ].join("\n\n"),
         buttonHref: `${appUrl}/cleaner/jobs`,
-        buttonLabel: "View jobs",
+        buttonLabel: "See my job offers",
         cards: [
           { label: "Tier", value: data.tier || "Silver" },
           { label: "Certification score", value: data.certificationScore },
         ],
-        preview: "Your Mundoria cleaner account is certified.",
-        subject: "Your Mundoria cleaner account is certified",
-        title: "You are certified",
+        intro: hello,
+        preview: "You’re ready to start receiving cleaning jobs.",
+        subject: "You’re approved!",
+        title: "You’re approved",
         tone: "success",
       };
     case "cleaner.account_update":
@@ -592,50 +645,68 @@ function resolveTemplate(
       };
     case "cleaner.application_rejected":
       return {
-        body:
-          string(data.reason) ||
-          "We're unable to approve your application at this time. Where appropriate, we'll explain whether you can provide additional information or request a review.",
+        body: [
+          "Thank you for your interest in cleaning with Mundoria and for completing your application.",
+          "Our team has reviewed your information and documents, and unfortunately we can’t approve your application at this time. The reason is below.",
+          "We know this may be disappointing. If you have questions about the decision, reach us at hello@mundoria.co.uk or call 0121 798 9039.",
+        ].join("\n\n"),
         buttonHref: `${appUrl}/cleaner/profile`,
-        buttonLabel: "View application",
+        buttonLabel: "View my application",
         cards: [{ label: "Reason", value: data.reason }],
-        preview: "Your Mundoria cleaner application was not approved.",
-        subject: "Update on your Mundoria cleaner application",
+        intro: hello,
+        preview: "We’ve reviewed your application and have an update to share.",
+        subject: "An update on your Mundoria cleaner application",
         title: "Application not approved",
         tone: "warning",
       };
     case "cleaner.job_offer":
       return {
-        body: "A new job offer matches your services, area, and availability. Respond before the offer expires.",
+        body: [
+          "A cleaning job matches your services, working areas and availability.",
+          "Please read the details and accept or decline before the offer expires. If you don’t respond in time, it goes to another cleaner.",
+          "Once you accept, you’ll see the full address and the customer’s instructions.",
+        ].join("\n\n"),
         buttonHref: string(data.jobUrl),
-        buttonLabel: "View job offer",
+        buttonLabel: "View and accept",
         cards: bookingCards(data, [
           { label: "Estimated earnings", value: data.earnings },
           { label: "Respond by", value: data.respondBy },
         ]),
-        preview: "You have a new Mundoria job offer.",
-        subject: "New Mundoria job offer",
-        title: "New job offer",
+        intro: hello,
+        preview: "A cleaning job matches your services and area.",
+        subject: "New Mundoria job offer: please accept or decline",
+        title: "You have a new job offer",
         tone: "cleaner",
       };
     case "cleaner.job_accepted":
       return {
-        body: "You accepted this job. The full address and instructions are available in your job detail page.",
+        body: [
+          "Thanks for accepting. This job is now yours, and we’ve attached a calendar invite.",
+          "Before the day, read the address, access notes and the customer’s instructions in the job, and make sure you have the right supplies and equipment.",
+          "On the day, keep the job status up to date in the app: on your way, arrived, and finished. If something needs attention, contact the Mundoria team.",
+        ].join("\n\n"),
         buttonHref: string(data.jobUrl),
-        buttonLabel: "View job",
+        buttonLabel: "View job details",
         cards: bookingCards(data),
-        preview: "Your Mundoria job is confirmed.",
+        intro: hello,
+        preview: "The details to keep handy.",
         subject: "Your Mundoria job is confirmed",
-        title: "Job accepted",
+        title: "Job confirmed",
         tone: "cleaner",
       };
     case "cleaner.job_cancelled":
       return {
-        body: string(data.reason) || "A job assigned to you has been cancelled.",
+        body: [
+          "We’re letting you know as soon as possible that this Mundoria job has been cancelled. We’ve taken it out of your calendar.",
+          string(data.reason) || "If the cancellation affects your earnings, it will show in your account.",
+          "If you have questions about this cancellation, reach us at hello@mundoria.co.uk or call 0121 798 9039.",
+        ].join("\n\n"),
         buttonHref: string(data.jobUrl),
-        buttonLabel: "View jobs",
+        buttonLabel: "Visit my dashboard",
         cards: bookingCards(data),
-        preview: "A Mundoria job was cancelled.",
-        subject: "A Mundoria job was cancelled",
+        intro: hello,
+        preview: "Here are the details and what happens next.",
+        subject: "Your Mundoria job has been cancelled",
         title: "Job cancelled",
         tone: "warning",
       };
@@ -793,22 +864,32 @@ function resolveTemplate(
 function payoutTemplate(template: EmailTemplateId, data: Record<string, unknown>, appUrl: string): TemplateContext {
   const failed = template === "cleaner.payout_failed";
   const completed = template === "cleaner.payout_completed";
+  const firstName = string(data.firstName);
   return {
     body: failed
-      ? "A payout could not be processed. Please check your Stripe Express account or contact support."
+      ? "We couldn’t send your payout. Please check your Stripe Express account details, or contact the Mundoria team and we’ll help."
       : completed
-        ? "Your payout has been processed and should appear according to Stripe and your bank timelines."
-        : "Your payout has been scheduled for processing.",
+        ? [
+            "Your Mundoria payout has been sent to your Stripe account.",
+            "Stripe then pays it to your bank on its own schedule. Newer accounts usually wait about 7 days, and your bank may take a day or two more. You can follow it in your Stripe dashboard.",
+            "Thank you for the work you do on Mundoria.",
+          ].join("\n\n")
+        : "We’ve started your payout for this period. It goes through Stripe, and we’ll email you again once it’s been sent.",
     buttonHref: `${appUrl}/cleaner/earnings`,
-    buttonLabel: "View earnings",
+    buttonLabel: failed ? "Check my payout details" : "View my payouts",
     cards: [
       { label: "Amount", value: data.amount },
       { label: "Period", value: data.period },
       { label: "Stripe transfer", value: data.transferId },
     ],
-    preview: failed ? "A Mundoria payout failed." : completed ? "Your Mundoria payout is complete." : "Your Mundoria payout is scheduled.",
-    subject: failed ? "Mundoria payout failed" : completed ? "Mundoria payout completed" : "Mundoria payout scheduled",
-    title: failed ? "Payout failed" : completed ? "Payout completed" : "Payout scheduled",
+    intro: firstName ? `Hello ${firstName},` : "Hello,",
+    preview: failed ? "Your payout didn’t go through." : completed ? "Here are the details." : "We’ve started your payout.",
+    subject: failed
+      ? "Your Mundoria payout didn’t go through"
+      : completed
+        ? "Your Mundoria payout has been sent"
+        : "Your Mundoria payout is being processed",
+    title: failed ? "Payout failed" : completed ? "Payout sent" : "Payout processing",
     tone: failed ? "warning" : "success",
   };
 }
@@ -838,7 +919,9 @@ function renderBase(context: TemplateContext, data: Record<string, unknown>): Re
       : titleBlock;
   const signoff = isAdmin
     ? `<p class="email-signoff" style="margin:28px 0 0;font-size:16px;line-height:1.6;color:#1c133b;">Thank you,<br>the Mundoria desk</p>`
-    : `<p class="email-signoff" style="margin:28px 0 0;font-size:16px;line-height:1.6;color:#1c133b;">See you soon, the Mundoria team</p>`;
+    : `<p class="email-signoff" style="margin:28px 0 0;font-size:16px;line-height:1.6;color:#1c133b;">${escapeHtml(
+        context.signoff ?? "Here’s to cleaning you can count on,\nThe Mundoria Team",
+      ).replace(/\n/g, "<br>")}</p>`;
   const footerPrimary = isAdmin
     ? `<p style="margin:0 0 14px;">This note is for the Mundoria team. Please don’t forward it to customers. You can also find it in the <a href="${escapeAttribute(appUrl)}/admin/dashboard" style="color:#b8894e;font-weight:600;text-decoration:underline;">admin home</a>.</p>`
     : `<p style="margin:0 0 14px;">Questions? Write to us at <a href="mailto:${escapeAttribute(supportEmail)}" style="color:#b8894e;font-weight:600;text-decoration:underline;">${escapeHtml(supportEmail)}</a> or visit <a href="${escapeAttribute(appUrl)}" style="color:#b8894e;font-weight:600;text-decoration:underline;">mundoria.co.uk</a>.</p>`;
@@ -1065,7 +1148,7 @@ function renderText(
     ),
     isAdmin
       ? "Thank you, the Mundoria desk"
-      : "See you soon, the Mundoria team",
+      : (context.signoff ?? "Here’s to cleaning you can count on,\nThe Mundoria Team"),
     context.unsubscribeUrl ? `Unsubscribe: ${context.unsubscribeUrl}` : "",
     isAdmin
       ? `This note is for the Mundoria team. Please don’t forward it to customers. Admin home: ${appUrl}/admin/dashboard`
