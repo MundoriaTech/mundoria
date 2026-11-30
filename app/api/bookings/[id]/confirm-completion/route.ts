@@ -70,20 +70,25 @@ export async function POST(
     return NextResponse.json({ error: error.message }, { status: 400 });
   }
 
-  await admin
+  const { data: completedRows } = await admin
     .from("bookings")
     .update({
       customer_confirmed_complete_at: new Date().toISOString(),
       status: "completed",
     })
-    .eq("id", params.id);
+    .eq("id", params.id)
+    .neq("status", "completed")
+    .select("id");
 
   try {
     await maybeRewardReferrer(params.id);
   } catch {
     // Non-blocking.
   }
-  await noteBookingInZoho(params.id, "Completed", "The customer confirmed the clean was done.");
+  // A second confirmation of an already completed clean adds no note.
+  if (completedRows?.length) {
+    await noteBookingInZoho(params.id, "Completed", "The customer confirmed the clean was done.");
+  }
 
   return NextResponse.json({ success: true });
 }

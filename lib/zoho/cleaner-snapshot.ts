@@ -148,7 +148,8 @@ export function buildCleanerSnapshot(input: {
   const outstanding = [
     ...needsReplacing.map((doc) => `${DOC_LABELS[doc.kind]} (${doc.status === "expired" ? "expired" : "rejected"})`),
     ...missing.map((doc) => `${DOC_LABELS[doc.kind]} (not uploaded)`),
-    ...(hasUtr ? [] : ["UTR (not provided)"]),
+    // An uploaded UTR document waiting for review is listed under review, not missing.
+    ...(hasUtr || docs.find((doc) => doc.kind === "utr")?.uploaded ? [] : ["UTR (not provided)"]),
   ];
   const instructions = needsReplacing
     .map((doc) => {

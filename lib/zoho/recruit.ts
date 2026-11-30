@@ -254,7 +254,9 @@ export async function upsertZohoCandidateStrict(
   const identity = identityRecord({ ...person, email });
   let record: Record<string, unknown> = { ...identity, ...fields };
   const dropped: string[] = [];
-  for (let attempt = 0; attempt < 4; attempt += 1) {
+  // One rejected field is dropped per try, so allow one try per custom field.
+  const maxTries = Object.keys(fields).length + 1;
+  for (let attempt = 0; attempt < maxTries; attempt += 1) {
     const outcome = await upsertCandidate(record);
     if (!outcome) throw new ZohoPermanentError("Zoho Recruit credentials are missing");
     const { response, result } = outcome;
@@ -274,4 +276,22 @@ export async function upsertZohoCandidateStrict(
     throw isPermanentZohoCode(result.code) ? new ZohoPermanentError(message) : new Error(message);
   }
   throw new ZohoPermanentError(`Zoho Recruit kept rejecting candidate fields: ${dropped.join(", ")}`);
+}
+
+/**
+ * Whether Recruit already has a candidate with this email. False when there
+ * is none, or when the token can't search (so callers never create one).
+ */
+export async function zohoCandidateExists(email: string) {
+  const token = await getAccessToken();
+  if (!token) return false;
+  const criteria = `(Email:equals:${email.trim().toLowerCase()})`;
+  const response = await zohoFetch(
+    `${token.apiDomain}/recruit/v2/Candidates/search?${new URLSearchParams({ criteria })}`,
+    { headers: { Authorization: `Zoho-oauthtoken ${token.accessToken}` }, method: "GET" },
+  );
+  if (response.status === 401) cachedToken = null;
+  if (!response.ok || response.status === 204) return false;
+  const body = (await response.json().catch(() => null)) as { data?: Array<{ id?: string }> } | null;
+  return Boolean(body?.data?.[0]?.id);
 }

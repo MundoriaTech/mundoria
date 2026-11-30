@@ -67,7 +67,7 @@ export async function settleOutstandingOffers(scope?: {
       }
     }
 
-    const { error } = await admin
+    const { data: closed, error } = await admin
       .from("bookings")
       .update({
         cancellation_reason: "No cleaner confirmed before the visit.",
@@ -77,8 +77,10 @@ export async function settleOutstandingOffers(scope?: {
         status: "cancelled",
       })
       .eq("id", booking.id)
-      .in("status", ["pending_match", "matched"]);
-    if (!error) {
+      .in("status", ["pending_match", "matched"])
+      .select("id");
+    // Only the run that actually closed it notes it (pages and the cron race).
+    if (!error && closed?.length) {
       closedPast += 1;
       await noteBookingInZoho(booking.id, "Cancelled: no cleaner confirmed", "No cleaner confirmed before the visit time.");
     }

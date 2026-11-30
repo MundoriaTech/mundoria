@@ -5,6 +5,7 @@ import { loadCleanerSnapshot } from "@/lib/zoho/cleaner-snapshot";
 import {
   addZohoCrmNote,
   createZohoSalesEnquiry,
+  findZohoRecordsByEmail,
   isZohoCrmConfigured,
   updateZohoCrmRecordStrict,
   upsertZohoCrmRecordStrict,
@@ -22,7 +23,7 @@ import {
 } from "@/lib/zoho/mapping";
 import { maySyncZohoEmail } from "@/lib/zoho/preview";
 import { salesIntakeConfig } from "@/lib/zoho/sales-intake";
-import { isZohoRecruitConfigured, upsertZohoCandidateStrict } from "@/lib/zoho/recruit";
+import { isZohoRecruitConfigured, upsertZohoCandidateStrict, zohoCandidateExists } from "@/lib/zoho/recruit";
 
 /**
  * Mundoria → Zoho write-back for everything the website forms don't cover:
@@ -47,21 +48,32 @@ export type ZohoSyncJob =
       kind: "crm_note";
       payload: {
         content: string;
-        target: { leadId: string; type: "sales_lead" } | { person: Person; type: "contact" };
+        target:
+          | { leadId: string; type: "sales_lead" }
+          /** onlyIfExists: never create a Contact just to note on it (account deletions). */
+          | { onlyIfExists?: boolean; person: Person; type: "contact" };
         title: string;
       };
     }
   /** Fields on the customer's Contact (e.g. Account_Status). */
-  | { kind: "contact_fields"; payload: { fields: Record<string, unknown>; person: Person } }
+  | { kind: "contact_fields"; payload: { fields: Record<string, unknown>; onlyIfExists?: boolean; person: Person } }
   /** A lead added by hand in admin becomes a Sales lead (callbacks have their own intake). */
   | { kind: "sales_lead_create"; payload: { addedBy: string; leadId: string; notes?: string | null; source: string } };
 
-type JobRow = { attempts: number; id: string | null; kind: ZohoSyncJob["kind"]; payload: ZohoSyncJob["payload"] };
+type JobRow = {
+  attempts: number;
+  id: string | null;
+  kind: ZohoSyncJob["kind"];
+  payload: ZohoSyncJob["payload"];
+  version: number;
+};
 
 const TABLE = "zoho_sync_jobs";
 const MAX_ATTEMPTS = 8;
 /** While a job runs inline it is leased this long, so the cron leaves it alone. */
 const LEASE_MS = 5 * 60_000;
+/** The cron stops starting new jobs after this long, so later steps still run. */
+const DRAIN_BUDGET_MS = 60_000;
 
 class Skip extends Error {}
 
@@ -77,86 +89,110 @@ function configuredFor(kind: ZohoSyncJob["kind"]) {
 }
 
 /**
- * Record a change for Zoho and try it now. Never throws, and never blocks the
- * admin's action for more than one Zoho round trip.
+ * Record a change for Zoho. By default it is also tried now (admin actions,
+ * where seeing it in Zoho straight away matters). `defer: true` only saves it
+ * and the run-outreach cron sends it: use that from page loads, crons and
+ * customer requests so they never wait on Zoho. Never throws.
  */
-export async function queueZohoSync(job: ZohoSyncJob) {
+export async function queueZohoSync(job: ZohoSyncJob, options: { defer?: boolean } = {}) {
   if (!configuredFor(job.kind)) return;
-  const row = await persist(job).catch(() => null);
-  await runJob(row ?? { attempts: 0, id: null, kind: job.kind, payload: job.payload });
+  const row = await persist(job, options.defer === true).catch(() => null);
+  if (row && options.defer) return;
+  await runJob(row ?? { attempts: 0, id: null, kind: job.kind, payload: job.payload, version: 0 });
 }
 
-/** Several changes from one action, run one after another. */
-export async function queueZohoSyncs(jobs: ZohoSyncJob[]) {
-  for (const job of jobs) await queueZohoSync(job);
+/** Several changes from one action, one after another. */
+export async function queueZohoSyncs(jobs: ZohoSyncJob[], options: { defer?: boolean } = {}) {
+  for (const job of jobs) await queueZohoSync(job, options);
 }
 
-async function persist(job: ZohoSyncJob): Promise<JobRow | null> {
+async function persist(job: ZohoSyncJob, deferred: boolean): Promise<JobRow | null> {
   const admin = createAdminClient();
   const dedupeKey = dedupeKeyFor(job);
-  const leaseUntil = new Date(Date.now() + LEASE_MS).toISOString();
+  // Inline jobs are leased while they run; deferred ones are due at once.
+  const nextAttemptAt = new Date(Date.now() + (deferred ? 0 : LEASE_MS)).toISOString();
   const { data, error } = await admin
     .from(TABLE)
-    .insert({ dedupe_key: dedupeKey, kind: job.kind, next_attempt_at: leaseUntil, payload: job.payload })
-    .select("id,attempts")
+    .insert({ dedupe_key: dedupeKey, kind: job.kind, next_attempt_at: nextAttemptAt, payload: job.payload })
+    .select("id,attempts,version")
     .single();
-  if (data) return { attempts: 0, id: data.id as string, kind: job.kind, payload: job.payload };
+  if (data) return { attempts: 0, id: data.id as string, kind: job.kind, payload: job.payload, version: 0 };
   if (error?.code === "23505" && dedupeKey) {
-    // An open job for the same record: it now carries the latest change.
-    const { data: open } = await admin
-      .from(TABLE)
-      .update({ next_attempt_at: leaseUntil, payload: job.payload })
-      .eq("dedupe_key", dedupeKey)
-      .is("completed_at", null)
-      .is("failed_at", null)
-      .select("id,attempts")
-      .maybeSingle();
-    if (open) return { attempts: Number(open.attempts ?? 0), id: open.id as string, kind: job.kind, payload: job.payload };
+    // An open job for the same record now carries the latest change. Bump its
+    // version so a run still sending the older payload can't complete it.
+    for (let tries = 0; tries < 3; tries += 1) {
+      const { data: open } = await admin
+        .from(TABLE)
+        .select("id,attempts,version")
+        .eq("dedupe_key", dedupeKey)
+        .is("completed_at", null)
+        .is("failed_at", null)
+        .maybeSingle();
+      if (!open) break;
+      const version = Number(open.version ?? 0) + 1;
+      const { data: merged } = await admin
+        .from(TABLE)
+        .update({ next_attempt_at: nextAttemptAt, payload: job.payload, version })
+        .eq("id", open.id)
+        .eq("version", Number(open.version ?? 0))
+        .select("id,attempts")
+        .maybeSingle();
+      if (merged) {
+        return { attempts: Number(merged.attempts ?? 0), id: merged.id as string, kind: job.kind, payload: job.payload, version };
+      }
+    }
   }
   if (error) Sentry.captureMessage(`Zoho sync job not saved (${error.code ?? "unknown"}); running once without retries`, "warning");
   return null;
 }
 
+/** Still the latest version of the row? A newer change supersedes this run. */
+async function isCurrent(row: JobRow) {
+  if (!row.id) return true;
+  const { data } = await createAdminClient().from(TABLE).select("version").eq("id", row.id).maybeSingle();
+  return Number(data?.version ?? -1) === row.version;
+}
+
 async function runJob(row: JobRow) {
   const admin = createAdminClient();
   const now = new Date().toISOString();
+  if (!(await isCurrent(row))) return "skipped" as const;
+  // Every write back to the row is tied to the version this run sent.
+  const finish = (fields: Record<string, unknown>) =>
+    row.id ? admin.from(TABLE).update(fields).eq("id", row.id).eq("version", row.version) : Promise.resolve();
   try {
     await perform({ kind: row.kind, payload: row.payload } as ZohoSyncJob);
-    if (row.id) await admin.from(TABLE).update({ completed_at: now, last_error: null }).eq("id", row.id);
+    await finish({ completed_at: now, last_error: null });
     return "done" as const;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (error instanceof Skip) {
-      if (row.id) await admin.from(TABLE).update({ completed_at: now, last_error: `skipped: ${message}` }).eq("id", row.id);
+      await finish({ completed_at: now, last_error: `skipped: ${message}` });
       return "skipped" as const;
     }
     const attempts = row.attempts + 1;
     const permanent = error instanceof ZohoPermanentError || attempts >= MAX_ATTEMPTS;
     if (permanent) Sentry.captureMessage(`Zoho sync gave up (${row.kind}): ${message}`, "warning");
     else if (!row.id) Sentry.captureException(error);
-    if (row.id) {
-      const backoffMinutes = Math.min(360, 5 * 2 ** (attempts - 1));
-      await admin
-        .from(TABLE)
-        .update({
-          attempts,
-          last_error: message.slice(0, 500),
-          ...(permanent
-            ? { failed_at: now }
-            : { next_attempt_at: new Date(Date.now() + backoffMinutes * 60_000).toISOString() }),
-        })
-        .eq("id", row.id);
-    }
+    const backoffMinutes = Math.min(360, 5 * 2 ** (attempts - 1));
+    await finish({
+      attempts,
+      last_error: message.slice(0, 500),
+      ...(permanent
+        ? { failed_at: now }
+        : { next_attempt_at: new Date(Date.now() + backoffMinutes * 60_000).toISOString() }),
+    });
     return permanent ? ("failed" as const) : ("retry" as const);
   }
 }
 
-/** Cron: retry due jobs. */
+/** Cron: send due jobs, within a time budget so the rest of the cron runs. */
 export async function drainZohoSyncJobs(limit = 30) {
   const admin = createAdminClient();
+  const startedAt = Date.now();
   const { data, error } = await admin
     .from(TABLE)
-    .select("id,kind,payload,attempts")
+    .select("id,kind,payload,attempts,version")
     .is("completed_at", null)
     .is("failed_at", null)
     .lte("next_attempt_at", new Date().toISOString())
@@ -165,13 +201,26 @@ export async function drainZohoSyncJobs(limit = 30) {
   if (error) return { error: error.code ?? "unknown" };
   const counts = { done: 0, failed: 0, retry: 0, skipped: 0 };
   for (const row of data ?? []) {
-    // Lease it first so an overlapping run does not send it twice.
-    await admin.from(TABLE).update({ next_attempt_at: new Date(Date.now() + LEASE_MS).toISOString() }).eq("id", row.id);
+    if (Date.now() - startedAt > DRAIN_BUDGET_MS) break;
+    // Claim it: only one run (or an inline send) can move it off "due".
+    const nowIso = new Date().toISOString();
+    const { data: claimed } = await admin
+      .from(TABLE)
+      .update({ next_attempt_at: new Date(Date.now() + LEASE_MS).toISOString() })
+      .eq("id", row.id)
+      .eq("version", Number(row.version ?? 0))
+      .lte("next_attempt_at", nowIso)
+      .is("completed_at", null)
+      .is("failed_at", null)
+      .select("id")
+      .maybeSingle();
+    if (!claimed) continue;
     const result = await runJob({
       attempts: Number(row.attempts ?? 0),
       id: row.id as string,
       kind: row.kind as ZohoSyncJob["kind"],
       payload: row.payload as ZohoSyncJob["payload"],
+      version: Number(row.version ?? 0),
     });
     counts[result] += 1;
   }
@@ -190,6 +239,8 @@ async function perform(job: ZohoSyncJob) {
     case "candidate_closed": {
       const { person, reason } = job.payload;
       if (!maySyncZohoEmail(person.email)) throw new Skip("email not synced");
+      // Never create a candidate for someone being deleted.
+      if (!(await zohoCandidateExists(person.email))) throw new Skip("no Recruit candidate for this person");
       await upsertZohoCandidateStrict(
         { email: person.email, fullName: person.fullName, phone: person.phone, userId: person.userId ?? "" },
         {
@@ -215,11 +266,18 @@ async function perform(job: ZohoSyncJob) {
         await addZohoCrmNote("Leads", await zohoSalesLeadId(target.leadId), title, content);
         return;
       }
-      await addZohoCrmNote("Contacts", await contactId(target.person), title, content);
+      await addZohoCrmNote(
+        "Contacts",
+        target.onlyIfExists ? await existingContactId(target.person) : await contactId(target.person),
+        title,
+        content,
+      );
       return;
     }
     case "contact_fields": {
-      const id = await contactId(job.payload.person);
+      const id = job.payload.onlyIfExists
+        ? await existingContactId(job.payload.person)
+        : await contactId(job.payload.person);
       await updateZohoCrmRecordStrict("Contacts", id, job.payload.fields);
       return;
     }
@@ -332,6 +390,18 @@ async function contactId(person: Person) {
   });
 }
 
+/** The person's existing Contact id, never creating one. Skips when there is none. */
+async function existingContactId(person: Person) {
+  const email = person.email.trim().toLowerCase();
+  if (!email || !maySyncZohoEmail(email)) throw new Skip("email not synced");
+  const matches = await findZohoRecordsByEmail("Contacts", email);
+  // No READ scope: skip rather than risk creating a record.
+  if (matches === null) throw new Skip("can't look up Contacts (no read scope)");
+  const id = matches[0]?.id;
+  if (!id) throw new Skip("no Zoho Contact for this person");
+  return id;
+}
+
 /* ------------------------------------------------------------------ */
 /* Helpers the routes call. Each builds the job(s) and never throws.   */
 /* ------------------------------------------------------------------ */
@@ -344,10 +414,15 @@ export function syncCleanerToZoho(cleanerId: string) {
 /** A note on the customer's Contact, by their Mundoria user id. */
 export function noteCustomerInZoho(userId: string | null | undefined, title: string, content: string) {
   if (!userId) return Promise.resolve();
-  return queueZohoSync({
-    kind: "crm_note",
-    payload: { content, target: { person: { email: "", fullName: "", userId }, type: "contact" }, title },
-  }).catch((error) => Sentry.captureException(error));
+  // Booking notes come from customer requests, page loads and crons: saved
+  // now and sent by the cron, so nothing waits on Zoho.
+  return queueZohoSync(
+    {
+      kind: "crm_note",
+      payload: { content, target: { person: { email: "", fullName: "", userId }, type: "contact" }, title },
+    },
+    { defer: true },
+  ).catch((error) => Sentry.captureException(error));
 }
 
 /** A note on the person's website Sales lead (skipped when they have none). */
@@ -391,12 +466,17 @@ export function closeAccountInZoho(input: {
       kind: "crm_note",
       payload: {
         content: `The Mundoria account for ${input.email} was deleted by an admin. Reason: ${input.reason}`,
-        target: { person, type: "contact" },
+        target: { onlyIfExists: true, person, type: "contact" },
         title: "Mundoria account deleted",
       },
     },
     ...(deletedValue
-      ? [{ kind: "contact_fields" as const, payload: { fields: { Account_Status: deletedValue }, person } }]
+      ? [
+          {
+            kind: "contact_fields" as const,
+            payload: { fields: { Account_Status: deletedValue }, onlyIfExists: true, person },
+          },
+        ]
       : []),
   ]).catch((error) => Sentry.captureException(error));
 }
