@@ -201,11 +201,40 @@ export async function processAbandonedBookingReminders(limit = 40) {
     .order("updated_at", { ascending: true })
     .limit(limit * 3);
 
+  // One reminder per person: only their most recent open draft (including
+  // one an admin prepared, which already sent its own email) is reminded.
+  // Older attempts are closed quietly so they never send later.
+  const emails = Array.from(
+    new Set((candidates ?? []).map((row) => String(row.email ?? "").toLowerCase()).filter(Boolean)),
+  );
+  const newestByEmail = new Map<string, string>();
+  if (emails.length) {
+    const { data: open } = await admin
+      .from("booking_drafts")
+      .select("id,email,updated_at")
+      .is("completed_at", null)
+      .in("email", emails)
+      .order("updated_at", { ascending: false });
+    for (const draft of open ?? []) {
+      const key = String(draft.email ?? "").toLowerCase();
+      if (!newestByEmail.has(key)) newestByEmail.set(key, draft.id as string);
+    }
+  }
+
   let sent = 0;
   let scanned = 0;
 
   for (const row of candidates ?? []) {
     scanned += 1;
+    const newest = newestByEmail.get(String(row.email ?? "").toLowerCase());
+    if (newest && newest !== row.id) {
+      await admin
+        .from("booking_drafts")
+        .update({ completed_at: new Date().toISOString() })
+        .eq("id", row.id)
+        .is("completed_at", null);
+      continue;
+    }
     const reminderCount = Number(row.reminder_count ?? 0);
     const updatedAt = new Date(row.updated_at).getTime();
     const lastReminded = row.last_reminded_at
