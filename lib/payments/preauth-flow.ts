@@ -746,7 +746,7 @@ export async function cancelUnpaidAwaitingPayment(
   }
 
   const cleanerId = booking.cleaner_id as string | null;
-  await admin
+  const { data: cancelledRows } = await admin
     .from("bookings")
     .update({
       cancellation_reason: reason,
@@ -760,8 +760,11 @@ export async function cancelUnpaidAwaitingPayment(
       status: "cancelled",
     })
     .eq("id", bookingId)
-    .neq("status", "cancelled");
-  await noteBookingInZoho(bookingId, "Cancelled: payment not completed", reason);
+    .neq("status", "cancelled")
+    .select("id");
+  if (cancelledRows?.length) {
+    await noteBookingInZoho(bookingId, "Cancelled: payment not completed", reason);
+  }
 
   if (booking.stripe_payment_intent_id) {
     try {

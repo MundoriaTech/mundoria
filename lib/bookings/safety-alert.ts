@@ -308,7 +308,7 @@ export async function adminUpdateSafetyAlert({
       .eq("id", alert.booking_id);
 
     if (action === "resolve_cancel") {
-      await admin
+      const { data: cancelledRows } = await admin
         .from("bookings")
         .update({
           cancellation_reason: `Cancelled after safety alert: ${notes}`,
@@ -316,8 +316,11 @@ export async function adminUpdateSafetyAlert({
           status: "cancelled",
         })
         .eq("id", alert.booking_id)
-        .in("status", ["confirmed", "cleaner_en_route", "in_progress", "matched"]);
-      await noteBookingInZoho(alert.booking_id as string, "Cancelled after a safety review", notes);
+        .in("status", ["confirmed", "cleaner_en_route", "in_progress", "matched"])
+        .select("id");
+      if (cancelledRows?.length) {
+        await noteBookingInZoho(alert.booking_id as string, "Cancelled after a safety review", notes);
+      }
     }
 
     for (const partyId of [alert.customer_id, alert.cleaner_id]) {

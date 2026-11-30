@@ -614,7 +614,7 @@ export async function markPreauthFailure(
 
   const cleanerId = booking.cleaner_id as string | null;
 
-  await admin
+  const { data: cancelledRows } = await admin
     .from("bookings")
     .update({
       cancellation_reason: PREAUTH_CANCEL_REASON,
@@ -631,8 +631,11 @@ export async function markPreauthFailure(
         : {}),
     })
     .eq("id", bookingId)
-    .neq("status", "cancelled");
-  await noteBookingInZoho(bookingId, "Cancelled: card payment failed", `The card hold could not be taken. ${reason}`);
+    .neq("status", "cancelled")
+    .select("id");
+  if (cancelledRows?.length) {
+    await noteBookingInZoho(bookingId, "Cancelled: card payment failed", `The card hold could not be taken. ${reason}`);
+  }
 
   const intentId =
     options?.intentId ?? (booking.stripe_payment_intent_id as string | null);

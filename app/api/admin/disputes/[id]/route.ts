@@ -162,10 +162,26 @@ export async function POST(
     reason: notes,
   });
   if (!dispute.rating_id && dispute.booking_id) {
+    // Internal wording for Sales, not the message the customer was sent.
+    const refunded = amount ? ` Refund: ${formatMoney(amount)}.` : "";
+    const outcome =
+      action === "refund"
+        ? `Resolved with a refund to the customer.${refunded}`
+        : action === "deduct"
+          ? `Resolved with a deduction from the cleaner's pay.${amount ? ` Amount: ${formatMoney(amount)}.` : ""}`
+          : action === "close"
+            ? "Closed with no further action."
+            : `Resolved (${action.replaceAll("_", " ")}).${refunded}`;
     await noteBookingInZoho(
       dispute.booking_id as string,
-      action === "refund" ? "Dispute resolved with a refund" : action === "close" ? "Dispute closed" : "Dispute resolved",
-      `${outcomeLine(action, "customer", amount ?? null)} Mundoria's note: ${notes}`,
+      action === "refund"
+        ? "Dispute resolved with a refund"
+        : action === "deduct"
+          ? "Dispute resolved with a cleaner deduction"
+          : action === "close"
+            ? "Dispute closed"
+            : "Dispute resolved",
+      `${outcome} Admin note: ${notes}`,
     );
   }
   return NextResponse.json({ success: true });

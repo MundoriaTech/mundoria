@@ -9,6 +9,9 @@ create table if not exists public.zoho_sync_jobs (
   dedupe_key text,
   payload jsonb not null default '{}'::jsonb,
   attempts integer not null default 0,
+  -- Bumped when a newer change is merged into this open row, so a run that
+  -- sent an older payload can't mark the newer one done.
+  version integer not null default 0,
   next_attempt_at timestamptz not null default now(),
   completed_at timestamptz,
   failed_at timestamptz,

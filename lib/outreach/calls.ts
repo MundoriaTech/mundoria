@@ -27,8 +27,7 @@ import {
   type LeadRow,
 } from "@/lib/outreach/leads";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { CRM_ENQUIRY_STATUS, CRM_LEAD_STATUS } from "@/lib/zoho/mapping";
-import { noteSalesLeadInZoho, setSalesLeadStatusInZoho } from "@/lib/zoho/sync-jobs";
+import { noteSalesLeadInZoho } from "@/lib/zoho/sync-jobs";
 
 const VAPI_API = "https://api.vapi.ai";
 
@@ -232,19 +231,8 @@ export async function handleVapiEvent(body: { message?: VapiMessage }) {
       .filter(Boolean)
       .join("\n"),
   );
-  if (outcome === "not_interested" || outcome === "do_not_contact") {
-    await setSalesLeadStatusInZoho(lead.id, CRM_LEAD_STATUS.nurtureClosed, CRM_ENQUIRY_STATUS.unqualified);
-  } else if (connected) {
-    await setSalesLeadStatusInZoho(
-      lead.id,
-      outcome === "wants_to_book" || outcome === "booking_link_requested"
-        ? CRM_LEAD_STATUS.readyToBook
-        : outcome === "callback_requested"
-          ? CRM_LEAD_STATUS.callbackAgreed
-          : CRM_LEAD_STATUS.connectedQualifying,
-      CRM_ENQUIRY_STATUS.contacted,
-    );
-  }
+  // Automated calls only add a note: Lead_Status is left to Sales and the
+  // call desk, so an AI call can never move a lead backwards.
 
   const name = leadName(lead) || lead.phone || "A lead";
   const bookingUrl = `${appUrl()}/booking/new?utm_source=ai_call`;
