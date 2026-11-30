@@ -91,6 +91,14 @@ export async function PATCH(
     town: nextTown,
     updated_at: new Date().toISOString(),
   };
+  // Who handled the request (for sales credit): any change to the call or outcome.
+  if (
+    nextCall !== parseCallStatus(existing.call_status) ||
+    nextOutcome !== parseOutcome(existing.outcome)
+  ) {
+    patch.handled_at = new Date().toISOString();
+    patch.handled_by = auth.profile.id;
+  }
   // Who wrote or edited the notes, only when the text actually changed.
   if (nextNotes !== ((existing.notes as string | null) ?? null)) {
     patch.notes_updated_at = new Date().toISOString();

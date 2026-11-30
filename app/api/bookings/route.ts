@@ -19,6 +19,7 @@ import {
   serviceDefinition,
 } from "@/lib/customer/services";
 import { createRecurringFollowOnBookings } from "@/lib/bookings/recurring";
+import { attributeBooking } from "@/lib/sales/attribution";
 import {
   resolveFirstVisitOffer,
   stampFirstVisitOfferLead,
@@ -333,6 +334,9 @@ export async function POST(request: Request) {
   }
 
   // After the add-ons are saved, so each follow-on copies them.
+  // Self-serve or rep-assisted, and which rep gets the credit.
+  await attributeBooking(booking.id as string);
+
   let recurringError: string | null = null;
   if (parsed.data.isRecurring) {
     try {

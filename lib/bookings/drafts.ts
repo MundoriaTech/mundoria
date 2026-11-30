@@ -157,11 +157,12 @@ export async function completeBookingDraft(input: {
       .is("completed_at", null);
   }
   if (input.userId) {
+    // Their other open attempts close, but only the draft above becomes this
+    // booking: a draft a rep prepared mustn't claim a booking made another way.
     await admin
       .from("booking_drafts")
       .update({
         completed_at: now,
-        completed_booking_id: input.bookingId,
         updated_at: now,
       })
       .eq("user_id", input.userId)

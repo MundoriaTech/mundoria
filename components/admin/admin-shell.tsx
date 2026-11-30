@@ -25,6 +25,7 @@ import {
   UsersRound,
   X,
   type LucideIcon,
+  TrendingUp,
 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
@@ -72,6 +73,7 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
         match: (p) => p === "/admin/matching" || p.startsWith("/admin/matching/"),
       },
       { href: "/admin/bookings", icon: BookOpenCheck, label: "Bookings" },
+      { href: "/admin/sales", icon: TrendingUp, label: "Sales" },
       {
         area: "leads",
         href: "/admin/leads",
@@ -173,6 +175,7 @@ const PAGE_SUBTITLES: Record<string, string> = {
   "/admin/dashboard": "Jobs running today, cleaners waiting for review, and money coming in.",
   "/admin/matching": "Bookings that need a cleaner, a chase, or a human on the desk.",
   "/admin/bookings": "Search, inspect, and resolve booking edge cases.",
+  "/admin/sales": "Bookings won by reps versus self-serve, and by rep.",
   "/admin/abandoned-bookings": "Leads who started the booking flow but didn't complete it.",
   "/admin/callback-leads": "Ads callbacks. Filter To call when you sit down to ring; All is the full list.",
   "/admin/meta-leads": "Callback requests from the Meta 20% off page, with campaign results.",
