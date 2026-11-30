@@ -12,6 +12,7 @@ import {
   canCustomerReschedule,
 } from "@/lib/bookings/schedule";
 import { runMatchingEngine } from "@/lib/matching/engine";
+import { sendBrandedEmail } from "@/lib/email/send-email";
 import { createInAppNotification } from "@/lib/notifications/send";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -136,6 +137,30 @@ export async function POST(
       `A customer moved a clean to ${parsed.data.scheduledDate} at ${time}. It will be offered again if you are still the best match.`,
       { booking_id: params.id },
     );
+    // Take the old visit out of their calendar; a new invite follows if
+    // they accept the new time.
+    const { data: cleaner } = await admin
+      .from("profiles")
+      .select("email,full_name,notification_preferences")
+      .eq("id", previousCleanerId)
+      .maybeSingle();
+    const prefs = (cleaner?.notification_preferences ?? {}) as { email?: boolean };
+    if (cleaner?.email && prefs.email !== false) {
+      const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://www.mundoria.co.uk";
+      await sendBrandedEmail({
+        calendar: { audience: "cleaner", bookingId: params.id, kind: "booking", method: "CANCEL" },
+        data: {
+          actionLabel: "Open your jobs",
+          actionUrl: `${appUrl}/cleaner/dashboard`,
+          body: `${cleaner.full_name?.split(" ")[0] ? `Hi ${cleaner.full_name.split(" ")[0]}, ` : ""}a customer moved this clean to ${parsed.data.scheduledDate} at ${time}, so it's been taken out of your calendar. It will be offered again if you're still the best match.`,
+          bookingId: params.id,
+          subject: "Mundoria: a job time changed",
+          title: "Job time changed",
+        },
+        template: "system.generic",
+        to: cleaner.email,
+      }).catch(() => undefined);
+    }
   }
 
   await runMatchingEngine(params.id);

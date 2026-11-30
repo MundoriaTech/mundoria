@@ -881,6 +881,15 @@ export async function POST(request: Request) {
   try {
     if (process.env.RESEND_API_KEY && profile.email) {
       await sendBrandedEmail({
+        calendar: value.interview_scheduled_at
+          ? {
+              cleanerId: user.id,
+              host: false,
+              kind: "interview",
+              method: "REQUEST",
+              startsAt: value.interview_scheduled_at,
+            }
+          : false,
         data: {
           appUrl: process.env.NEXT_PUBLIC_APP_URL ?? new URL(request.url).origin,
           firstName: value.full_name.split(" ")[0],
@@ -899,6 +908,15 @@ export async function POST(request: Request) {
       const appUrl =
         process.env.NEXT_PUBLIC_APP_URL ?? new URL(request.url).origin;
       await sendBrandedEmail({
+        calendar: value.interview_scheduled_at
+          ? {
+              cleanerId: user.id,
+              host: true,
+              kind: "interview",
+              method: "REQUEST",
+              startsAt: value.interview_scheduled_at,
+            }
+          : false,
         data: {
           appUrl,
           cleanerEmail: profile.email,

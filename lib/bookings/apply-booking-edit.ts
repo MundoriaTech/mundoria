@@ -182,6 +182,8 @@ export async function applyBookingEdit({
     ? " We're checking the new details with your cleaner and will confirm shortly."
     : "";
   const customerTitle = actor === "admin" ? "Your booking was updated" : "Your booking changes are saved";
+  // A new time or address updates the event already in their calendars.
+  const whenOrWhereChanged = plan.timeChanged || "address_id" in plan.updates;
   const customerBody = `${
     actor === "admin" ? "We've updated your booking." : "You changed your booking."
   } ${summary(customerChanges)}.${reconfirmNote}`;
@@ -214,6 +216,9 @@ export async function applyBookingEdit({
       : null,
     customer?.email && customerPrefs.email !== false
       ? sendBrandedEmail({
+          calendar: whenOrWhereChanged
+            ? { audience: "customer", bookingId: booking.id, kind: "booking", method: "REQUEST" }
+            : false,
           data: {
             actionLabel: "View your booking",
             actionUrl: `${appUrl}/booking/${booking.id}`,
@@ -229,6 +234,9 @@ export async function applyBookingEdit({
       ? notifyCleanerDayOf({
           body: cleanerBody,
           bookingId: booking.id,
+          calendar: whenOrWhereChanged
+            ? { audience: "cleaner", bookingId: booking.id, kind: "booking", method: "REQUEST" }
+            : undefined,
           cleanerId: booking.cleaner_id,
           title: "Your job was updated",
         })

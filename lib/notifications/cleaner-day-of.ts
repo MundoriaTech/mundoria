@@ -1,3 +1,4 @@
+import type { CalendarRequest } from "@/lib/calendar/invites";
 import { sendBrandedEmail } from "@/lib/email/send-email";
 import { sendPushNotification, sendSMS } from "@/lib/notifications/send";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -13,6 +14,8 @@ export async function notifyCleanerDayOf(input: {
   /** Shown as the email button; defaults to opening the job. */
   actionLabel?: string;
   body: string;
+  /** A calendar update to attach to the email (e.g. the visit moved). */
+  calendar?: CalendarRequest;
   cleanerId: string;
   title: string;
 }) {
@@ -39,6 +42,7 @@ export async function notifyCleanerDayOf(input: {
     }).catch(() => undefined),
     profile?.email && prefs.email !== false
       ? sendBrandedEmail({
+          calendar: input.calendar ?? false,
           data: {
             actionLabel: input.actionLabel ?? "Open the job",
             actionUrl: jobUrl,

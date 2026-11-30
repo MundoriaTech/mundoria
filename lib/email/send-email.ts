@@ -1,5 +1,6 @@
 import { Resend } from "resend";
 
+import { calendarAttachment, calendarForTemplate, type CalendarRequest } from "@/lib/calendar/invites";
 import { filterDeliverableEmails } from "@/lib/email/deliverable";
 import { logEmail } from "@/lib/email/log";
 import {
@@ -10,6 +11,11 @@ import {
 const DEFAULT_FROM = "Mundoria <hello@mundoria.co.uk>";
 
 export interface SendBrandedEmailInput {
+  /**
+   * A calendar invite to attach (.ics). Booking emails get one automatically
+   * from their template and bookingId; pass false to leave it off.
+   */
+  calendar?: CalendarRequest | false;
   data?: Record<string, unknown>;
   from?: string;
   replyTo?: string;
@@ -19,6 +25,7 @@ export interface SendBrandedEmailInput {
 }
 
 export async function sendBrandedEmail({
+  calendar,
   data = {},
   from,
   replyTo,
@@ -52,6 +59,13 @@ export async function sendBrandedEmail({
     return true;
   }
 
+  // A calendar invite for one recipient: never blocks the email if it fails.
+  const calendarRequest = calendar === false ? null : (calendar ?? calendarForTemplate(template, data));
+  const attachment =
+    calendarRequest && recipients.length === 1
+      ? await calendarAttachment(calendarRequest, recipients[0]).catch(() => null)
+      : null;
+
   let sent: { id?: string } | null = null;
   let error: { message: string; name?: string } | null = null;
   try {
@@ -62,6 +76,7 @@ export async function sendBrandedEmail({
       subject: finalSubject,
       text: rendered.text,
       to: recipients.length === 1 ? recipients[0] : recipients,
+      ...(attachment ? { attachments: [attachment] } : {}),
     });
     sent = result.data;
     error = result.error;
