@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { RoundCheckbox } from "@/components/ui/round-checkbox";
 import { SERVICES, SERVICE_ADD_ONS } from "@/lib/customer/services";
+import { dayWindowSlots } from "@/components/shared/time-slot-picker";
 
 const ASSISTED_SERVICES = SERVICES.filter((service) =>
   ["residential", "moving_home", "short_term_rental"].includes(service.category),
@@ -43,6 +44,27 @@ export function AssistedCustomerForm() {
     street: "",
   });
   const [addOns, setAddOns] = useState<string[]>([]);
+  const [alternateTimes, setAlternateTimes] = useState<string[]>([]);
+  const [preferredCleanerId, setPreferredCleanerId] = useState("");
+  const [promoCode, setPromoCode] = useState("");
+  const [existing, setExisting] = useState<{
+    cleaners: Array<{ id: string; lastVisit: string; name: string; visits: number }>;
+    fullName: string | null;
+  } | null>(null);
+
+  /** An existing customer: show their previous cleaners to book again. */
+  async function lookUpEmail(email: string) {
+    setExisting(null);
+    setPreferredCleanerId("");
+    if (!email.includes("@")) return;
+    const response = await fetch(`/api/admin/customers/lookup?email=${encodeURIComponent(email)}`).catch(() => null);
+    const result = (await response?.json().catch(() => null)) as {
+      cleaners?: Array<{ id: string; lastVisit: string; name: string; visits: number }>;
+      exists?: boolean;
+      fullName?: string | null;
+    } | null;
+    if (result?.exists) setExisting({ cleaners: result.cleaners ?? [], fullName: result.fullName ?? null });
+  }
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<{ bookingLink: string | null; emailSent: boolean; newAccount: boolean } | null>(null);
@@ -77,6 +99,7 @@ export function AssistedCustomerForm() {
             ? {
                 accessNotes: booking.accessNotes,
                 addOns: addOns.filter((id) => availableAddOns.some((addOn) => addOn.id === id)),
+                alternateTimes: alternateTimes.filter((time) => time !== booking.scheduledTime),
                 bathrooms: Number(booking.bathrooms),
                 bedrooms: Number(booking.bedrooms),
                 city: booking.city,
@@ -87,6 +110,8 @@ export function AssistedCustomerForm() {
                 house: booking.house,
                 notes: booking.notes,
                 postcode: booking.postcode,
+                preferredCleanerId: preferredCleanerId || null,
+                promoCode,
                 propertyType: booking.propertyType,
                 scheduledDate: booking.scheduledDate,
                 scheduledTime: booking.scheduledTime,
@@ -167,7 +192,18 @@ export function AssistedCustomerForm() {
             <Input onChange={(e) => setPerson({ ...person, lastName: e.target.value })} value={person.lastName} />
           </Field>
           <Field label="Email">
-            <Input onChange={(e) => setPerson({ ...person, email: e.target.value })} required type="email" value={person.email} />
+            <Input
+              onBlur={(e) => void lookUpEmail(e.target.value.trim())}
+              onChange={(e) => setPerson({ ...person, email: e.target.value })}
+              required
+              type="email"
+              value={person.email}
+            />
+            {existing ? (
+              <span className="text-xs text-emerald-700">
+                Existing customer{existing.fullName ? `: ${existing.fullName}` : ""}. The booking goes on their account.
+              </span>
+            ) : null}
           </Field>
           <Field label="Mobile">
             <Input inputMode="tel" onChange={(e) => setPerson({ ...person, phone: e.target.value })} required value={person.phone} />
@@ -204,6 +240,35 @@ export function AssistedCustomerForm() {
               </Field>
               <Field label="Start time">
                 <Input onChange={(e) => setB("scheduledTime", e.target.value)} required step={1800} type="time" value={booking.scheduledTime} />
+              </Field>
+              <Field label="Other start times that work (optional)">
+                <SimpleSelect
+                  className={selectClass}
+                  disabled={alternateTimes.length >= 6}
+                  emptyLabel={alternateTimes.length >= 6 ? "Up to 6 other times" : "Add a time"}
+                  onChange={(time) => {
+                    if (time && !alternateTimes.includes(time)) setAlternateTimes([...alternateTimes, time].sort());
+                  }}
+                  options={dayWindowSlots
+                    .filter((slot) => slot !== booking.scheduledTime && !alternateTimes.includes(slot))
+                    .map((slot) => ({ label: slot, value: slot }))}
+                  value=""
+                />
+                {alternateTimes.length ? (
+                  <span className="mt-1 flex flex-wrap gap-1.5">
+                    {alternateTimes.map((time) => (
+                      <button
+                        className="rounded-full bg-[#efe6ff] px-2.5 py-0.5 text-xs font-medium text-[#6a45b8]"
+                        key={time}
+                        onClick={() => setAlternateTimes(alternateTimes.filter((item) => item !== time))}
+                        title="Remove"
+                        type="button"
+                      >
+                        {time} ×
+                      </button>
+                    ))}
+                  </span>
+                ) : null}
               </Field>
               <Field label="Session length (hours)">
                 <Input max={12} min={1} onChange={(e) => setB("durationHours", e.target.value)} required step={0.5} type="number" value={booking.durationHours} />
@@ -264,6 +329,29 @@ export function AssistedCustomerForm() {
                 <Input max={10} min={1} onChange={(e) => setB("bathrooms", e.target.value)} required type="number" value={booking.bathrooms} />
               </Field>
             </div>
+            {existing?.cleaners.length ? (
+              <Field label="Cleaner">
+                <SimpleSelect
+                  className={selectClass}
+                  emptyLabel="Best available cleaner"
+                  onChange={(value) => setPreferredCleanerId(value)}
+                  options={existing.cleaners.map((cleaner) => ({
+                    label: `${cleaner.name} (${cleaner.visits} visit${cleaner.visits === 1 ? "" : "s"}, last ${new Date(
+                      `${cleaner.lastVisit}T12:00:00`,
+                    ).toLocaleDateString("en-GB", { day: "numeric", month: "short" })})`,
+                    value: cleaner.id,
+                  }))}
+                  value={preferredCleanerId}
+                />
+              </Field>
+            ) : null}
+            <Field label="Promo code (optional)">
+              <Input
+                onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
+                placeholder="Checked when the customer confirms"
+                value={promoCode}
+              />
+            </Field>
             <Field label="Access notes (optional)">
               <Input
                 onChange={(e) => setB("accessNotes", e.target.value)}

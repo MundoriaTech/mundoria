@@ -32,6 +32,8 @@ const ASSISTED_SERVICES = SERVICES.filter((service) =>
 const bookingSchema = z.object({
   accessNotes: z.string().trim().max(500).optional().default(""),
   addOns: z.array(z.string()).max(20).default([]),
+  /** Other start times that would also work (up to 6). */
+  alternateTimes: z.array(z.string().regex(/^\d{2}:\d{2}$/)).max(6).optional().default([]),
   bathrooms: z.number().int().min(1).max(10),
   bedrooms: z.number().int().min(0).max(12),
   city: z.string().trim().min(2, "Enter the town or city."),
@@ -42,6 +44,9 @@ const bookingSchema = z.object({
   house: z.string().trim().min(1, "Enter the house or flat number / name."),
   notes: z.string().trim().max(1000).optional().default(""),
   postcode: z.string().trim().min(5, "Enter the postcode.").max(9),
+  /** A cleaner the customer has had before, to book again. */
+  preferredCleanerId: z.string().uuid().nullable().optional(),
+  promoCode: z.string().trim().max(40).optional().default(""),
   propertyType: z.enum(["house", "flat", "other"]),
   scheduledDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose a date."),
   scheduledTime: z.string().regex(/^\d{2}:\d{2}$/, "Choose a start time."),
@@ -193,9 +198,22 @@ export async function POST(request: Request) {
         (addOn) => addOn.id,
       ),
     );
+    // A previous cleaner only counts if they've actually cleaned for this customer.
+    let preferredCleanerId: string | null = null;
+    if (booking.preferredCleanerId) {
+      const { count: visitsTogether } = await admin
+        .from("bookings")
+        .select("id", { count: "exact", head: true })
+        .eq("customer_id", customerId)
+        .eq("cleaner_id", booking.preferredCleanerId)
+        .eq("status", "completed");
+      preferredCleanerId = visitsTogether ? booking.preferredCleanerId : null;
+    }
     const draft: Partial<BookingDraft> = {
       addressId: address.id as string,
-      alternateTimes: [],
+      alternateTimes: Array.from(new Set(booking.alternateTimes))
+        .filter((time) => time !== booking.scheduledTime)
+        .sort(),
       cleaningStandard: booking.cleaningStandard ?? recommendedStandardFor(booking.serviceType),
       contactEmail: input.email,
       customRecurrenceDates: [],
@@ -209,9 +227,10 @@ export async function POST(request: Request) {
       officeSpaces: [],
       otherRoomTypes: [],
       petTypes: [],
-      preferSameCleaner: booking.frequency !== "once",
-      preferredCleanerId: null,
-      promoCode: "",
+      preferSameCleaner: booking.frequency !== "once" || Boolean(preferredCleanerId),
+      preferredCleanerId,
+      ...(preferredCleanerId ? { rebookCleanerChoice: "same" as const } : {}),
+      promoCode: booking.promoCode.toUpperCase(),
       recommendationOutcome: "not_shown",
       recurrencePattern: booking.frequency === "once" ? null : booking.frequency,
       scheduledDate: booking.scheduledDate,
