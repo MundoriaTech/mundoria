@@ -163,6 +163,13 @@ export default async function AdminCleanerPage({
         : ([
             ["Government ID", null, "storage"],
           ] as Array<[string, string | null, "storage" | "public"]>)),
+      ...parseDocumentList(cleaner.right_to_work_document_url).map(
+        (path, index, all): [string, string | null, "storage" | "public"] => [
+          all.length > 1 ? `Right to work page ${index + 1}` : "Right to work",
+          path,
+          "storage",
+        ],
+      ),
       ["UTR proof", cleaner.utr_document_url ?? null, "storage"],
       [
         "Insurance certificate",
@@ -199,6 +206,7 @@ export default async function AdminCleanerPage({
     headshot: signed.filter((doc) => doc.label === "Headshot"),
     id: signed.filter((doc) => doc.label.startsWith("ID") || doc.label === "Government ID"),
     insurance: signed.filter((doc) => doc.label.startsWith("Insurance")),
+    rightToWork: signed.filter((doc) => doc.label.startsWith("Right to work")),
     utr: signed.filter((doc) => doc.label.startsWith("UTR")),
   };
 
@@ -418,10 +426,14 @@ export default async function AdminCleanerPage({
                   .filter(Boolean)
                   .join(" · ")
               : "Not provided yet",
-            documents:
-              cleaner.right_to_work_route === "british_irish"
+            // Their own right-to-work uploads, plus the ID for British/Irish
+            // cleaners (a UK or Irish passport proves it on its own).
+            documents: [
+              ...docsByPrefix.rightToWork,
+              ...(cleaner.right_to_work_route === "british_irish"
                 ? docsByPrefix.id
-                : [],
+                : []),
+            ],
             facts: cleaner.right_to_work_route
               ? [
                   {

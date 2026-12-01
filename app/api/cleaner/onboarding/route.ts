@@ -1,4 +1,5 @@
 import {
+  MAX_RIGHT_TO_WORK_DOCUMENT_PAGES,
   normaliseShareCode,
   rightToWorkIssue,
   type RightToWorkRoute,
@@ -31,7 +32,11 @@ import {
   SKILLS_EXAM_PASS_SCORE,
   SKILLS_EXAM_QUESTIONS,
 } from "@/lib/cleaner/skills-exam";
-import { hasAnyDocument } from "@/lib/cleaner/document-urls";
+import {
+  hasAnyDocument,
+  parseDocumentList,
+  serializeDocumentList,
+} from "@/lib/cleaner/document-urls";
 import { trackUserActivity } from "@/lib/analytics/user-activity";
 import {
   resolveAdminNotificationEmail,
@@ -110,6 +115,7 @@ const schema = z
       .enum(["british_irish", "share_code", ""])
       .optional()
       .default(""),
+    right_to_work_document_url: z.string().trim().optional().default(""),
     right_to_work_share_code: z.string().trim().optional().default(""),
     right_to_work_visa_type: z.string().trim().optional().default(""),
     emergency_alt_phone: z.string().trim().optional().default(""),
@@ -597,6 +603,15 @@ export async function POST(request: Request) {
   const referenceProvided = Boolean(
     value.reference_name || value.reference_email || value.reference_phone,
   );
+  // Right-to-work files are optional; keep only the cleaner's own uploads.
+  const rightToWorkDocument =
+    value.right_to_work_route
+      ? serializeDocumentList(
+          parseDocumentList(value.right_to_work_document_url)
+            .filter((path) => path.startsWith(`${user.id}/`))
+            .slice(0, MAX_RIGHT_TO_WORK_DOCUMENT_PAGES),
+        ) || null
+      : null;
   const baseUpdate = {
       agreement_acceptances: agreementAcceptances,
       bio: value.bio,
@@ -655,6 +670,7 @@ export async function POST(request: Request) {
           ? value.right_to_work_visa_type || null
           : null,
       right_to_work_restriction: null,
+      right_to_work_document_url: rightToWorkDocument,
       insurance_activity_confirmed:
         value.insurance_path === "have"
           ? value.insurance_activity_confirmed

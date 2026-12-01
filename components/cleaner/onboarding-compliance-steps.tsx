@@ -34,7 +34,9 @@ import {
 } from "@/lib/cleaner/onboarding-compliance";
 import {
   formatShareCode,
+  MAX_RIGHT_TO_WORK_DOCUMENT_PAGES,
   RIGHT_TO_WORK_SHARE_CODE_URL,
+  RIGHT_TO_WORK_UPLOAD_HINTS,
   type RightToWorkRoute,
   VISA_TYPES,
 } from "@/lib/cleaner/right-to-work";
@@ -46,6 +48,7 @@ import {
   DecisionStrip,
   ChipMultiSelect,
   DocumentUpload,
+  type DocumentUploadFileRow,
   ExternalCta,
   FaqAccordion,
   InfoCallout,
@@ -106,9 +109,13 @@ function SectionHeading({
 /** Standard UK right-to-work check (part of the identity step). */
 export function RightToWorkSection({
   dateOfBirth,
+  documentProgress,
+  documents,
+  documentUploading,
   error,
   expiresOn,
   onDateOfBirth,
+  onDocument,
   onExpiresOn,
   onRoute,
   onShareCode,
@@ -118,9 +125,14 @@ export function RightToWorkSection({
   visaType,
 }: {
   dateOfBirth: string;
+  documentProgress?: number;
+  /** Uploaded right-to-work files, one row each. */
+  documents: DocumentUploadFileRow[];
+  documentUploading: boolean;
   error?: string;
   expiresOn: string;
   onDateOfBirth: (next: string) => void;
+  onDocument: (file: File) => void;
   onExpiresOn: (next: string) => void;
   onRoute: (next: RightToWorkRoute) => void;
   onShareCode: (next: string) => void;
@@ -203,6 +215,29 @@ export function RightToWorkSection({
             settled status.
           </InfoCallout>
           <ExternalCta href={RIGHT_TO_WORK_SHARE_CODE_URL} label="Get a share code on GOV.UK" secondary />
+        </div>
+      ) : null}
+      {route ? (
+        <div className="space-y-2">
+          <p className="text-sm font-semibold text-[#1c133b]">
+            Upload your right to work{" "}
+            <span className="font-normal text-[#6f6a82]">(optional)</span>
+          </p>
+          <p className="text-xs leading-5 text-[#6f6a82]">
+            {RIGHT_TO_WORK_UPLOAD_HINTS[route]}
+          </p>
+          <DocumentUpload
+            files={documents}
+            label="Right to work document"
+            maxFiles={MAX_RIGHT_TO_WORK_DOCUMENT_PAGES}
+            onFile={(file) => {
+              if (documents.length >= MAX_RIGHT_TO_WORK_DOCUMENT_PAGES) return;
+              onDocument(file);
+            }}
+            progress={documentProgress}
+            uploaded={documents.length > 0}
+            uploading={documentUploading}
+          />
         </div>
       ) : null}
       {error ? <FieldError message={error} /> : null}

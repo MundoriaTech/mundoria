@@ -229,12 +229,20 @@ function servicesForMainCategory(
   return servicesForCategory(main);
 }
 
-type DocKind = "dbs" | "id" | "headshot" | "utr" | "insurance" | "training";
+type DocKind =
+  | "dbs"
+  | "id"
+  | "headshot"
+  | "utr"
+  | "insurance"
+  | "training"
+  | "right_to_work";
 type DocSlotKey =
   | "headshot"
   | "id:0"
   | "id:1"
   | `dbs:${number}`
+  | `right_to_work:${number}`
   | "utr:0"
   | "insurance:0"
   | "training:0";
@@ -242,6 +250,19 @@ type DocSlotKey =
 function docSlotKey(kind: DocKind, side = 0): DocSlotKey {
   if (kind === "headshot") return "headshot";
   return `${kind}:${side}` as DocSlotKey;
+}
+
+/** "uid/right_to_work-page-1-123-passport.pdf" → "passport.pdf". */
+function uploadedFileName(stored: string, fallback: string) {
+  const last = stored.split("?")[0].split("/").filter(Boolean).pop() ?? "";
+  let name = last;
+  try {
+    name = decodeURIComponent(last);
+  } catch {
+    /* keep raw */
+  }
+  name = name.replace(/^[a-z_]+(?:-page-\d+)?-\d+-/, "");
+  return name || fallback;
 }
 
 function isSingleDocKind(kind: DocKind) {
@@ -254,7 +275,7 @@ function isSingleDocKind(kind: DocKind) {
 }
 
 function isListDocKind(kind: DocKind) {
-  return kind === "dbs" || kind === "id";
+  return kind === "dbs" || kind === "id" || kind === "right_to_work";
 }
 
 const MAX_ID_DOCUMENT_PAGES = 2;
@@ -488,6 +509,7 @@ type OnboardingData = {
   full_name: string;
   headshot_url: string;
   id_document_url: string;
+  right_to_work_document_url: string;
   insurance_certificate_url: string;
   insurance_cover_amount: string;
   insurance_expiry_date: string;
@@ -625,6 +647,7 @@ export function OnboardingWizard({
     full_name: profile.full_name,
     headshot_url: cleaner.headshot_url ?? "",
     id_document_url: cleaner.id_document_url ?? "",
+    right_to_work_document_url: cleaner.right_to_work_document_url ?? "",
     insurance_certificate_url: cleaner.insurance_certificate_url ?? "",
     insurance_cover_amount: cleaner.insurance_cover_amount ?? "",
     insurance_expiry_date: cleaner.insurance_expiry_date ?? "",
@@ -828,8 +851,12 @@ export function OnboardingWizard({
   useEffect(() => {
     const idUrls = parseDocumentList(data.id_document_url);
     const dbsUrls = parseDocumentList(data.dbs_document_url);
+    const rtwUrls = parseDocumentList(data.right_to_work_document_url);
     idUrls.forEach((url, index) => {
       void resolveDocPreview("id", url, index);
+    });
+    rtwUrls.forEach((url, index) => {
+      void resolveDocPreview("right_to_work", url, index);
     });
     dbsUrls.forEach((url, index) => {
       void resolveDocPreview("dbs", url, index);
@@ -843,9 +870,12 @@ export function OnboardingWizard({
           ? "dbs"
           : key.startsWith("id:")
             ? "id"
-            : null;
+            : key.startsWith("right_to_work:")
+              ? "right_to_work"
+              : null;
         if (!listKind) continue;
-        const urls = listKind === "dbs" ? dbsUrls : idUrls;
+        const urls =
+          listKind === "dbs" ? dbsUrls : listKind === "id" ? idUrls : rtwUrls;
         const index = Number(key.slice(listKind.length + 1));
         if (!Number.isInteger(index) || index < 0 || index >= urls.length) {
           delete next[key as DocSlotKey];
@@ -862,6 +892,7 @@ export function OnboardingWizard({
   }, [
     data.id_document_url,
     data.dbs_document_url,
+    data.right_to_work_document_url,
     data.utr_document_url,
     data.insurance_certificate_url,
     data.training_certificate_url,
@@ -2007,6 +2038,7 @@ function StepBody({
   }
 
   if (stepId === "identity") {
+    const rtwPages = parseDocumentList(data.right_to_work_document_url);
     return (
       <div className="space-y-8">
         <IdentityStep
@@ -2020,9 +2052,31 @@ function StepBody({
         />
         <RightToWorkSection
           dateOfBirth={data.date_of_birth}
+          documentProgress={
+            uploadingSlot === `right_to_work:${rtwPages.length}`
+              ? uploadProgress
+              : undefined
+          }
+          documents={rtwPages.map((url, index) => {
+            const slotKey = `right_to_work:${index}` as DocSlotKey;
+            const uploadingHere = uploadingSlot === slotKey;
+            return {
+              key: slotKey,
+              name: uploadedFileName(url, `File ${index + 1}`),
+              onRemove: () => onRemove("right_to_work", index),
+              progress: uploadingHere ? uploadProgress : undefined,
+              uploading: uploadingHere,
+            };
+          })}
+          documentUploading={
+            uploadingSlot === `right_to_work:${rtwPages.length}`
+          }
           error={issueFor("right_to_work")}
           expiresOn={data.right_to_work_expires_on}
           onDateOfBirth={(next) => onUpdate("date_of_birth", next)}
+          onDocument={(file) =>
+            onFile("right_to_work", file, rtwPages.length)
+          }
           onExpiresOn={(next) => onUpdate("right_to_work_expires_on", next)}
           onRoute={(next) => onUpdate("right_to_work_route", next)}
           onShareCode={(next) =>
@@ -3833,6 +3887,9 @@ function sanitizeOnboardingData(value: OnboardingData): OnboardingData {
     full_name: String(value.full_name ?? "").trim(),
     headshot_url: String(value.headshot_url ?? "").trim(),
     id_document_url: String(value.id_document_url ?? "").trim(),
+    right_to_work_document_url: String(
+      value.right_to_work_document_url ?? "",
+    ).trim(),
     insurance_certificate_url: String(
       value.insurance_certificate_url ?? "",
     ).trim(),

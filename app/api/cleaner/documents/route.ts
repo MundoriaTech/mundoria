@@ -3,7 +3,9 @@ import { z } from "zod";
 
 import { CLEANER_DOCUMENT_LABELS, documentStatusColumn } from "@/lib/cleaner/document-reviews";
 import { MAX_DBS_DOCUMENT_PAGES } from "@/lib/cleaner/document-urls";
+import { serializeDocumentList } from "@/lib/cleaner/document-urls";
 import {
+  MAX_RIGHT_TO_WORK_DOCUMENT_PAGES,
   normaliseShareCode,
   rightToWorkIssue,
 } from "@/lib/cleaner/right-to-work";
@@ -29,6 +31,12 @@ const schema = z.discriminatedUnion("kind", [
   z.object({
     date_of_birth: z.string().trim(),
     kind: z.literal("right_to_work"),
+    // Optional evidence files (share-code PDF, eVisa, birth certificate…).
+    paths: z
+      .array(z.string().trim().min(1))
+      .max(MAX_RIGHT_TO_WORK_DOCUMENT_PAGES)
+      .optional()
+      .default([]),
     right_to_work_expires_on: z.string().trim().optional().default(""),
     right_to_work_route: z.enum(["british_irish", "share_code"]),
     right_to_work_share_code: z.string().trim().optional().default(""),
@@ -81,6 +89,13 @@ export async function POST(request: Request) {
       right_to_work_visa_type: input.right_to_work_visa_type,
     });
     if (issue) return NextResponse.json({ error: issue }, { status: 400 });
+    if (input.paths.some((path) => !path.startsWith(`${user.id}/`))) {
+      return NextResponse.json({ error: "Upload the file again." }, { status: 400 });
+    }
+    // New files replace the old ones; no new files keeps what's on file.
+    if (input.paths.length) {
+      updates.right_to_work_document_url = serializeDocumentList(input.paths);
+    }
     Object.assign(updates, {
       date_of_birth: input.date_of_birth,
       right_to_work_expires_on:

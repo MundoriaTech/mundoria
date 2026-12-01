@@ -13,8 +13,10 @@ import type { CleanerDocumentKind } from "@/lib/cleaner/document-reviews";
 import { sanitiseCleanerUploadFileName } from "@/lib/cleaner/document-urls";
 import {
   formatShareCode,
+  MAX_RIGHT_TO_WORK_DOCUMENT_PAGES,
   normaliseShareCode,
   RIGHT_TO_WORK_SHARE_CODE_URL,
+  RIGHT_TO_WORK_UPLOAD_HINTS,
   type RightToWorkRoute,
   VISA_TYPES,
 } from "@/lib/cleaner/right-to-work";
@@ -59,11 +61,36 @@ export function ReplaceDocument({
     setError(null);
     setBusy(true);
     try {
+      const supabase = createBrowserClient();
+      const uploadFiles = async () => {
+        const paths: string[] = [];
+        for (let index = 0; index < files.length; index += 1) {
+          const file = files[index];
+          const safeName = sanitiseCleanerUploadFileName(file.name);
+          const path = `${userId}/${kind}-replacement-${Date.now()}-${index + 1}-${safeName}`;
+          const { error: uploadError } = await supabase.storage
+            .from("cleaner-documents")
+            .upload(path, file, { upsert: false });
+          if (uploadError) {
+            setError(uploadError.message || "Upload failed. Try again.");
+            return null;
+          }
+          paths.push(path);
+        }
+        return paths;
+      };
       let body: Record<string, unknown>;
       if (kind === "right_to_work") {
+        if (files.length > MAX_RIGHT_TO_WORK_DOCUMENT_PAGES) {
+          setError(`Choose up to ${MAX_RIGHT_TO_WORK_DOCUMENT_PAGES} files.`);
+          return;
+        }
+        const paths = await uploadFiles();
+        if (!paths) return;
         body = {
           date_of_birth: dob,
           kind,
+          paths,
           right_to_work_expires_on: rtwExpiry,
           right_to_work_route: route,
           right_to_work_share_code: shareCode,
@@ -78,21 +105,8 @@ export function ReplaceDocument({
           setError("Enter the date your insurance expires.");
           return;
         }
-        const supabase = createBrowserClient();
-        const paths: string[] = [];
-        for (let index = 0; index < files.length; index += 1) {
-          const file = files[index];
-          const safeName = sanitiseCleanerUploadFileName(file.name);
-          const path = `${userId}/${kind}-replacement-${Date.now()}-${index + 1}-${safeName}`;
-          const { error: uploadError } = await supabase.storage
-            .from("cleaner-documents")
-            .upload(path, file, { upsert: false });
-          if (uploadError) {
-            setError(uploadError.message || "Upload failed. Try again.");
-            return;
-          }
-          paths.push(path);
-        }
+        const paths = await uploadFiles();
+        if (!paths) return;
         body = { kind, paths, ...(kind === "insurance" ? { expiry_date: expiry } : {}) };
       }
       const response = await fetch("/api/cleaner/documents", {
@@ -126,7 +140,7 @@ export function ReplaceDocument({
         type="button"
         variant="outline"
       >
-        {kind === "right_to_work" ? "Add right to work details" : "Upload a new one"}
+        {kind === "right_to_work" ? "Add or update right to work" : "Upload a new one"}
       </Button>
     );
   }
@@ -197,6 +211,22 @@ export function ReplaceDocument({
                 Get a share code on GOV.UK
               </a>
             </>
+          ) : null}
+          {route ? (
+            <label className="block text-sm">
+              <span className="mb-1 block font-medium text-[#1c133b]">
+                Upload your right to work (optional)
+              </span>
+              <Input
+                accept="image/*,application/pdf"
+                multiple
+                onChange={(event) => setFiles(Array.from(event.target.files ?? []))}
+                type="file"
+              />
+              <span className="mt-1 block text-xs text-[#5c5670]">
+                {RIGHT_TO_WORK_UPLOAD_HINTS[route]} Up to {MAX_RIGHT_TO_WORK_DOCUMENT_PAGES} files.
+              </span>
+            </label>
           ) : null}
         </>
       ) : (
