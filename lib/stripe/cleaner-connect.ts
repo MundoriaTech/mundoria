@@ -98,6 +98,11 @@ export function buildCleanerExpressAccountCreateParams(input: {
       role: "independent_cleaner",
       supabase_user_id: input.userId,
     },
+    // Pay out as soon as Stripe allows. New UK accounts start at 7 days;
+    // "minimum" follows Stripe's lowest permitted hold as it comes down.
+    settings: {
+      payouts: { schedule: { delay_days: "minimum", interval: "daily" } },
+    },
     type: "express",
   };
 }
