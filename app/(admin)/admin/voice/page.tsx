@@ -8,6 +8,7 @@ import { isMetaOfferSource } from "@/lib/bookings/percent-offer";
 import { callsConfigured, outreachEnabled } from "@/lib/outreach/config";
 import { voiceDashboardUrl, voiceHealth } from "@/lib/outreach/voice";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { zohoSyncBacklog } from "@/lib/zoho/sync-jobs";
 import { cn } from "@/lib/utils";
 
 export const metadata = { title: "Voice" };
@@ -54,7 +55,7 @@ export default async function AdminVoicePage() {
   const admin = createAdminClient();
   const monthAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
 
-  const [health, recent, month] = await Promise.all([
+  const [health, recent, month, zoho] = await Promise.all([
     voiceHealth(),
     admin
       .from("outreach_calls")
@@ -68,6 +69,7 @@ export default async function AdminVoicePage() {
       .select("status,outcome,duration_seconds,lead:leads(source)")
       .gte("created_at", monthAgo)
       .limit(5000),
+    zohoSyncBacklog().catch(() => null),
   ]);
 
   // 20%-off (Meta) leads are only for admins with that section.
@@ -106,6 +108,15 @@ export default async function AdminVoicePage() {
     },
     { label: "Call results", ok: webhookReady, off: "MUNDORIA_VOICE_WEBHOOK_SECRET missing (16+ characters)" },
     { label: "Automatic calls", ok: outreachEnabled(), off: "OUTREACH_ENABLED is off: only manual and test calls" },
+    {
+      label: zoho ? `Zoho sync${zoho.pending ? ` (${zoho.pending} waiting)` : ""}` : "Zoho sync",
+      ok: Boolean(zoho && !zoho.failedLastDay && (!zoho.oldestPendingAt || Date.now() - Date.parse(zoho.oldestPendingAt) < 60 * 60_000)),
+      off: zoho
+        ? `${zoho.failedLastDay} change(s) Zoho refused in the last day; ${zoho.pending} waiting${
+            zoho.oldestPendingAt ? `, oldest since ${ukDateTime(zoho.oldestPendingAt)}` : ""
+          }. See zoho_sync_jobs.last_error.`
+        : "Couldn't read the Zoho sync queue",
+    },
   ];
   const tiles = [
     { label: "Calls (30 days)", value: monthRows.length },

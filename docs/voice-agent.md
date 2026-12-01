@@ -122,6 +122,12 @@ Add a **Webhook** node to the agent:
 }
 ```
 
+If a result never arrives (voice server down, webhook missing), the
+`run-outreach` cron looks the run up on the voice server 20 minutes after the
+call started and records it the same way; a call with no run id, or no result
+after 2 hours, is marked failed with the reason. The webhook and this check can
+overlap safely: only the first marks the call ended and sends follow-ups.
+
 Publish the agent. Mundoria Voice sends this when every run ends, including
 calls nobody answered (`call_status` / `disposition` then say `no-answer`,
 `busy` or `failed`), and retries on errors up to 5 times. The website fetches

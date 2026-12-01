@@ -135,6 +135,55 @@ function transcriptText(raw: string) {
   }
 }
 
+let cachedWorkflowId: { agentUuid: string; id: number } | null = null;
+
+async function voiceGet<T>(config: VoiceConfig, path: string): Promise<T | null> {
+  const response = await fetch(`${config.url}${path}`, {
+    cache: "no-store",
+    headers: { "X-API-Key": config.apiKey },
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!response.ok) return null;
+  return (await response.json().catch(() => null)) as T | null;
+}
+
+/** The agent's numeric workflow id (run lookups need it), from its Agent UUID. */
+async function leadCallWorkflowId(config: VoiceConfig) {
+  if (cachedWorkflowId?.agentUuid === config.agentUuid) return cachedWorkflowId.id;
+  const workflows = await voiceGet<Array<{ id: number; workflow_uuid?: string | null }>>(config, "/api/v1/workflow/fetch");
+  const match = workflows?.find((workflow) => workflow.workflow_uuid === config.agentUuid);
+  if (!match) return null;
+  cachedWorkflowId = { agentUuid: config.agentUuid, id: match.id };
+  return match.id;
+}
+
+export type VoiceRun = {
+  cost_info?: { call_duration_seconds?: number | string | null } | null;
+  gathered_context?: Record<string, unknown> | null;
+  id: number;
+  is_completed: boolean;
+  recording_public_url?: string | null;
+  recording_url?: string | null;
+  transcript_public_url?: string | null;
+  transcript_url?: string | null;
+};
+
+/**
+ * One run of the lead-call agent, read from the voice server. Used to recover
+ * a call's result when its webhook never arrived. Null when unreachable.
+ */
+export async function fetchVoiceRun(runId: string): Promise<VoiceRun | null> {
+  const config = voiceConfig();
+  if (!config || !/^\d+$/.test(runId)) return null;
+  try {
+    const workflowId = await leadCallWorkflowId(config);
+    if (!workflowId) return null;
+    return await voiceGet<VoiceRun>(config, `/api/v1/workflow/${workflowId}/runs/${runId}`);
+  } catch {
+    return null;
+  }
+}
+
 /** Is the voice server up? Used by the admin Voice page. */
 export async function voiceHealth() {
   const config = voiceConfig();

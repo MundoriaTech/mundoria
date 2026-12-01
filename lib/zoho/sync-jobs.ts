@@ -1,5 +1,6 @@
 import * as Sentry from "@sentry/nextjs";
 
+import { alertAdmins } from "@/lib/notifications/admin";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { loadCleanerSnapshot } from "@/lib/zoho/cleaner-snapshot";
 import {
@@ -56,12 +57,21 @@ export type ZohoSyncJob =
   /** A lead added by hand in admin becomes a Sales lead (callbacks have their own intake). */
   | { kind: "sales_lead_create"; payload: { addedBy: string; leadId: string; notes?: string | null; source: string } };
 
-type JobRow = { attempts: number; id: string | null; kind: ZohoSyncJob["kind"]; payload: ZohoSyncJob["payload"] };
+type JobRow = {
+  attempts: number;
+  id: string | null;
+  kind: ZohoSyncJob["kind"];
+  payload: ZohoSyncJob["payload"];
+  /** zoho_sync_jobs.version when this run took the row (see persist). */
+  version: number;
+};
 
 const TABLE = "zoho_sync_jobs";
 const MAX_ATTEMPTS = 8;
-/** While a job runs inline it is leased this long, so the cron leaves it alone. */
+/** While a job runs it is leased this long, so another run leaves it alone. */
 const LEASE_MS = 5 * 60_000;
+/** Finished rows are kept this long for the audit trail, then pruned. */
+const KEEP_DONE_DAYS = 60;
 
 class Skip extends Error {}
 
@@ -83,7 +93,7 @@ function configuredFor(kind: ZohoSyncJob["kind"]) {
 export async function queueZohoSync(job: ZohoSyncJob) {
   if (!configuredFor(job.kind)) return;
   const row = await persist(job).catch(() => null);
-  await runJob(row ?? { attempts: 0, id: null, kind: job.kind, payload: job.payload });
+  await runJob(row ?? { attempts: 0, id: null, kind: job.kind, payload: job.payload, version: 0 });
 }
 
 /** Several changes from one action, run one after another. */
@@ -94,88 +104,186 @@ export async function queueZohoSyncs(jobs: ZohoSyncJob[]) {
 async function persist(job: ZohoSyncJob): Promise<JobRow | null> {
   const admin = createAdminClient();
   const dedupeKey = dedupeKeyFor(job);
-  const leaseUntil = new Date(Date.now() + LEASE_MS).toISOString();
-  const { data, error } = await admin
-    .from(TABLE)
-    .insert({ dedupe_key: dedupeKey, kind: job.kind, next_attempt_at: leaseUntil, payload: job.payload })
-    .select("id,attempts")
-    .single();
-  if (data) return { attempts: 0, id: data.id as string, kind: job.kind, payload: job.payload };
-  if (error?.code === "23505" && dedupeKey) {
-    // An open job for the same record: it now carries the latest change.
+  const leaseUntil = () => new Date(Date.now() + LEASE_MS).toISOString();
+  let lastCode: string | undefined;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const { data, error } = await admin
+      .from(TABLE)
+      .insert({ dedupe_key: dedupeKey, kind: job.kind, next_attempt_at: leaseUntil(), payload: job.payload })
+      .select("id,attempts,version")
+      .single();
+    if (data) {
+      return { attempts: 0, id: data.id as string, kind: job.kind, payload: job.payload, version: Number(data.version ?? 0) };
+    }
+    lastCode = error?.code;
+    if (error?.code !== "23505" || !dedupeKey) break;
+    // An open job for the same record takes this newer change. Bumping the
+    // version (compare-and-set) means a run still sending the older change
+    // cannot mark this one done; this call then runs the newer one itself.
     const { data: open } = await admin
       .from(TABLE)
-      .update({ next_attempt_at: leaseUntil, payload: job.payload })
+      .select("id,attempts,version")
       .eq("dedupe_key", dedupeKey)
       .is("completed_at", null)
       .is("failed_at", null)
-      .select("id,attempts")
       .maybeSingle();
-    if (open) return { attempts: Number(open.attempts ?? 0), id: open.id as string, kind: job.kind, payload: job.payload };
+    // Finished in between: the slot is free again, so insert on the next pass.
+    if (!open) continue;
+    const version = Number(open.version ?? 0) + 1;
+    const { data: taken } = await admin
+      .from(TABLE)
+      .update({ next_attempt_at: leaseUntil(), payload: job.payload, version })
+      .eq("id", open.id)
+      .eq("version", Number(open.version ?? 0))
+      .select("id")
+      .maybeSingle();
+    if (taken) {
+      return { attempts: Number(open.attempts ?? 0), id: open.id as string, kind: job.kind, payload: job.payload, version };
+    }
   }
-  if (error) Sentry.captureMessage(`Zoho sync job not saved (${error.code ?? "unknown"}); running once without retries`, "warning");
+  Sentry.captureMessage(`Zoho sync job not saved (${lastCode ?? "unknown"}); running once without retries`, "warning");
   return null;
 }
 
 async function runJob(row: JobRow) {
   const admin = createAdminClient();
-  const now = new Date().toISOString();
+  const now = () => new Date().toISOString();
+  // Only the run holding the current version may close or reschedule the
+  // row; if a newer change arrived meanwhile, its own run owns the row now.
+  const settle = (fields: Record<string, unknown>) =>
+    row.id ? admin.from(TABLE).update(fields).eq("id", row.id).eq("version", row.version) : Promise.resolve();
   try {
     await perform({ kind: row.kind, payload: row.payload } as ZohoSyncJob);
-    if (row.id) await admin.from(TABLE).update({ completed_at: now, last_error: null }).eq("id", row.id);
+    await settle({ completed_at: now(), last_error: null });
     return "done" as const;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (error instanceof Skip) {
-      if (row.id) await admin.from(TABLE).update({ completed_at: now, last_error: `skipped: ${message}` }).eq("id", row.id);
+      await settle({ completed_at: now(), last_error: `skipped: ${message}` });
       return "skipped" as const;
     }
     const attempts = row.attempts + 1;
     const permanent = error instanceof ZohoPermanentError || attempts >= MAX_ATTEMPTS;
     if (permanent) Sentry.captureMessage(`Zoho sync gave up (${row.kind}): ${message}`, "warning");
     else if (!row.id) Sentry.captureException(error);
-    if (row.id) {
-      const backoffMinutes = Math.min(360, 5 * 2 ** (attempts - 1));
-      await admin
-        .from(TABLE)
-        .update({
-          attempts,
-          last_error: message.slice(0, 500),
-          ...(permanent
-            ? { failed_at: now }
-            : { next_attempt_at: new Date(Date.now() + backoffMinutes * 60_000).toISOString() }),
-        })
-        .eq("id", row.id);
-    }
+    const backoffMinutes = Math.min(360, 5 * 2 ** (attempts - 1));
+    await settle({
+      attempts,
+      last_error: message.slice(0, 500),
+      ...(permanent ? { failed_at: now() } : { next_attempt_at: new Date(Date.now() + backoffMinutes * 60_000).toISOString() }),
+    });
     return permanent ? ("failed" as const) : ("retry" as const);
   }
 }
 
-/** Cron: retry due jobs. */
+/** Cron (run-outreach, every 5 minutes): retry due jobs, prune old finished ones. */
 export async function drainZohoSyncJobs(limit = 30) {
   const admin = createAdminClient();
+  const nowIso = new Date().toISOString();
   const { data, error } = await admin
     .from(TABLE)
-    .select("id,kind,payload,attempts")
+    .select("id,kind,payload,attempts,version")
     .is("completed_at", null)
     .is("failed_at", null)
-    .lte("next_attempt_at", new Date().toISOString())
+    .lte("next_attempt_at", nowIso)
     .order("next_attempt_at", { ascending: true })
     .limit(limit);
   if (error) return { error: error.code ?? "unknown" };
   const counts = { done: 0, failed: 0, retry: 0, skipped: 0 };
   for (const row of data ?? []) {
-    // Lease it first so an overlapping run does not send it twice.
-    await admin.from(TABLE).update({ next_attempt_at: new Date(Date.now() + LEASE_MS).toISOString() }).eq("id", row.id);
+    // Lease it only if nobody else did since the read (overlapping runs).
+    const { data: leased } = await admin
+      .from(TABLE)
+      .update({ next_attempt_at: new Date(Date.now() + LEASE_MS).toISOString() })
+      .eq("id", row.id)
+      .eq("version", Number(row.version ?? 0))
+      .lte("next_attempt_at", nowIso)
+      .is("completed_at", null)
+      .select("id")
+      .maybeSingle();
+    if (!leased) continue;
     const result = await runJob({
       attempts: Number(row.attempts ?? 0),
       id: row.id as string,
       kind: row.kind as ZohoSyncJob["kind"],
       payload: row.payload as ZohoSyncJob["payload"],
+      version: Number(row.version ?? 0),
     });
     counts[result] += 1;
   }
+  await alertFailuresOncePerDay().catch((error) => Sentry.captureException(error));
+  // Failed rows stay for review; delivered and skipped ones are pruned.
+  await admin
+    .from(TABLE)
+    .delete()
+    .not("completed_at", "is", null)
+    .lt("completed_at", new Date(Date.now() - KEEP_DONE_DAYS * 24 * 60 * 60 * 1000).toISOString());
   return counts;
+}
+
+const FAILURE_ALERT_KIND = "failure_alert";
+
+/**
+ * One admin alert a day at most when Zoho refused changes for good (a missing
+ * scope or a value the org rejects), so a whole class of failures never goes
+ * unseen and never floods the team. The day's marker is a finished row in the
+ * same table, pruned with the others.
+ */
+async function alertFailuresOncePerDay() {
+  const admin = createAdminClient();
+  const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  const { data: alerted } = await admin
+    .from(TABLE)
+    .select("id")
+    .eq("kind", FAILURE_ALERT_KIND)
+    .gte("created_at", dayAgo)
+    .limit(1);
+  if (alerted?.length) return;
+  const { data: failed } = await admin
+    .from(TABLE)
+    .select("kind,last_error,failed_at")
+    .gte("failed_at", dayAgo)
+    .order("failed_at", { ascending: false })
+    .limit(200);
+  if (!failed?.length) return;
+  const byKind = new Map<string, number>();
+  for (const row of failed) byKind.set(row.kind as string, (byKind.get(row.kind as string) ?? 0) + 1);
+  const kinds = Array.from(byKind.entries()).map(([kind, count]) => `${kind.replaceAll("_", " ")}: ${count}`).join(", ");
+  await admin.from(TABLE).insert({
+    completed_at: new Date().toISOString(),
+    kind: FAILURE_ALERT_KIND,
+    payload: { failed: failed.length },
+  });
+  await alertAdmins(
+    "zoho.sync_failed",
+    `Zoho refused ${failed.length} change${failed.length === 1 ? "" : "s"} in the last day`,
+    `These didn't reach Zoho and won't be retried (${kinds}). Latest reason: ${String(failed[0].last_error ?? "unknown").slice(0, 300)}. ` +
+      "A missing Notes scope or a picklist value Zoho doesn't have are the usual causes; see docs/zoho-crm.md.",
+    { failed: failed.length },
+  );
+}
+
+/** Counts for admin › Voice / health checks: what is waiting or stuck. */
+export async function zohoSyncBacklog() {
+  const admin = createAdminClient();
+  const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  const [pending, failed, oldest] = await Promise.all([
+    admin.from(TABLE).select("id", { count: "exact", head: true }).is("completed_at", null).is("failed_at", null),
+    admin.from(TABLE).select("id", { count: "exact", head: true }).gte("failed_at", dayAgo),
+    admin
+      .from(TABLE)
+      .select("created_at")
+      .is("completed_at", null)
+      .is("failed_at", null)
+      .order("created_at", { ascending: true })
+      .limit(1)
+      .maybeSingle(),
+  ]);
+  return {
+    failedLastDay: failed.count ?? 0,
+    oldestPendingAt: (oldest.data?.created_at as string | undefined) ?? null,
+    pending: pending.count ?? 0,
+  };
 }
 
 async function perform(job: ZohoSyncJob) {

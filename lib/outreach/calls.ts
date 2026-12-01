@@ -27,7 +27,7 @@ import {
   updateLead,
   type LeadRow,
 } from "@/lib/outreach/leads";
-import { fetchVoiceTranscript, startVoiceRun } from "@/lib/outreach/voice";
+import { fetchVoiceRun, fetchVoiceTranscript, startVoiceRun } from "@/lib/outreach/voice";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { CRM_ENQUIRY_STATUS, CRM_LEAD_STATUS } from "@/lib/zoho/mapping";
 import { noteSalesLeadInZoho, setSalesLeadStatusInZoho } from "@/lib/zoho/sync-jobs";
@@ -190,12 +190,15 @@ export async function handleVoiceCallEnded(body: VoiceCallEndedPayload) {
   };
   const transcript = await fetchVoiceTranscript(field(body.transcript_url) || null);
 
-  await admin
+  // Claim the result atomically: the webhook (and its retries) and the
+  // reconcile job can arrive together, and only one may send follow-ups.
+  const { data: claimed, error: claimError } = await admin
     .from("outreach_calls")
     .update({
       duration_seconds: duration,
       ended_at: new Date().toISOString(),
       ended_reason: endedReason || null,
+      error: null,
       outcome: outcome || (connected ? "connected" : "not_connected"),
       provider_call_id: runId || undefined,
       recording_url: field(body.recording_url) || null,
@@ -203,7 +206,13 @@ export async function handleVoiceCallEnded(body: VoiceCallEndedPayload) {
       summary: analysis.summary ?? null,
       transcript,
     })
-    .eq("id", call.id);
+    .eq("id", call.id)
+    .neq("status", "ended")
+    .select("id")
+    .maybeSingle();
+  // A database error is thrown so the webhook answers 500 and is retried.
+  if (claimError) throw new Error(`Could not save the call result (${claimError.code})`);
+  if (!claimed) return { duplicate: true, ok: true };
 
   let lead = await getLead(call.lead_id as string);
   if (!lead) return { ok: true };
@@ -313,4 +322,59 @@ export async function handleVoiceCallEnded(body: VoiceCallEndedPayload) {
       break;
   }
   return { ok: true };
+}
+
+/**
+ * Safety net for lost results (run-outreach cron, every 5 minutes). A call
+ * still open 20 minutes after it started is looked up on the voice server:
+ * a finished run is recorded exactly as if its webhook had arrived. A call
+ * that never got a run id, or has no result after 2 hours, is marked failed
+ * with the reason, so nothing sits "in progress" forever.
+ */
+export async function reconcileVoiceCalls(limit = 20) {
+  const admin = createAdminClient();
+  const now = Date.now();
+  const { data } = await admin
+    .from("outreach_calls")
+    .select("id,provider_call_id,created_at,status,lead_id")
+    .eq("provider", VOICE_PROVIDER)
+    .not("status", "in", "(ended,failed)")
+    .lt("created_at", new Date(now - 20 * 60_000).toISOString())
+    .order("created_at", { ascending: true })
+    .limit(limit);
+  const counts = { failed: 0, recovered: 0, waiting: 0 };
+  for (const call of data ?? []) {
+    const age = now - Date.parse(call.created_at as string);
+    const runId = (call.provider_call_id as string | null) ?? "";
+    const run = runId ? await fetchVoiceRun(runId) : null;
+    if (run?.is_completed) {
+      const context = run.gathered_context ?? {};
+      const pick = (key: string) => (typeof context[key] === "string" ? (context[key] as string) : "");
+      await handleVoiceCallEnded({
+        call_row_id: call.id as string,
+        call_status: pick("call_status"),
+        callback_time: pick("callback_time"),
+        disposition: pick("call_disposition"),
+        duration: run.cost_info?.call_duration_seconds ?? undefined,
+        notes: pick("notes"),
+        recording_url: run.recording_public_url ?? run.recording_url ?? undefined,
+        run_id: runId,
+        summary: pick("call_summary"),
+        transcript_url: run.transcript_public_url ?? run.transcript_url ?? undefined,
+      });
+      counts.recovered += 1;
+      continue;
+    }
+    if (!runId || age > 2 * 60 * 60_000) {
+      const error = runId
+        ? "No result from Mundoria Voice after 2 hours (webhook not received and the run is not finished)"
+        : "The call never got a run id from Mundoria Voice";
+      await admin.from("outreach_calls").update({ error, status: "failed" }).eq("id", call.id).neq("status", "ended");
+      await logLeadEvent(call.lead_id as string, "call.failed", `AI call failed: ${error}`);
+      counts.failed += 1;
+      continue;
+    }
+    counts.waiting += 1;
+  }
+  return counts;
 }

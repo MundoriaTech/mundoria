@@ -2,6 +2,7 @@ import * as Sentry from "@sentry/nextjs";
 import { NextResponse } from "next/server";
 
 import { isAuthorizedCron } from "@/lib/cron/auth";
+import { reconcileVoiceCalls } from "@/lib/outreach/calls";
 import { outreachEnabled } from "@/lib/outreach/config";
 import { markBookedLeads, runDueEnrollments, syncDraftLeads } from "@/lib/outreach/engine";
 import { syncZohoSalesEnquiries } from "@/lib/zoho/sales-intake";
@@ -15,8 +16,9 @@ export const maxDuration = 300;
  * 1. mark leads that booked (stops their follow-ups),
  * 2. pull in unfinished booking drafts,
  * 3. run every due journey step (emails, texts, AI calls, staff alerts).
- * Before that it retries Zoho work: website callbacks waiting for a Sales
- * lead, and admin / booking changes waiting to reach Zoho (zoho_sync_jobs).
+ * Before that it retries Zoho work (website callbacks waiting for a Sales
+ * lead, admin / booking changes in zoho_sync_jobs) and recovers AI call
+ * results the voice server's webhook didn't deliver.
  */
 export async function GET(request: Request) {
   if (!isAuthorizedCron(request)) {
@@ -24,6 +26,9 @@ export async function GET(request: Request) {
   }
   await syncZohoSalesEnquiries().catch((error) => Sentry.captureException(error));
   await drainZohoSyncJobs().catch((error) => Sentry.captureException(error));
+  // AI call results whose webhook never arrived (runs even with automation
+  // off, since staff can place calls by hand).
+  await reconcileVoiceCalls().catch((error) => Sentry.captureException(error));
   try {
     const booked = await markBookedLeads();
     if (!outreachEnabled()) {

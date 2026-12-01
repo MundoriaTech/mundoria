@@ -24,6 +24,14 @@ tried at once; anything Zoho refuses or times out on is kept in
 up to 8 tries). A refusal retrying cannot fix (missing scope, rejected value)
 stops at once with the reason in `last_error`.
 
+Safeguards: a newer change for the same cleaner or Sales lead merges into the
+open job and bumps its `version`, so a run still sending the older change
+cannot close it (only the run holding the current version settles a row);
+overlapping cron runs lease each row with a compare-and-set; finished rows are
+pruned after 60 days, failed ones are kept. If anything failed for good in the
+last 24 hours, admins get one alert a day ("Zoho refused N changes"), and
+admin › Voice shows a **Zoho sync** chip with what is waiting or failed.
+
 | Mundoria action | Zoho CRM | Values set |
 | --- | --- | --- |
 | Call desk: call status / outcome | Sales Lead | No answer → `Attempting Contact` / Enquiry `Contacted`; Spoke → `Connected — Qualifying` / `Contacted`; Pending booking → `Ready to Book` / `Qualifies`; Future booking → `Callback Agreed` / `Qualifies`; Customer → `Booked` / `Converted`; Out of area or Closed → `Nurture / Closed` / `Unqualified`. Plus a note with the call, outcome, area and desk notes |
@@ -31,6 +39,7 @@ stops at once with the reason in `last_error`.
 | Admin Leads page: message sent, AI draft approved, call started, follow-up started or stopped, consent recorded | Sales Lead | Note |
 | Lead added by hand (phone call, walk-in, referral...) | New Sales Lead keyed by `Mundoria_Prospect_ID`, routed by the intake rule | `New — Untouched`, Enquiry `New`, Cleaning Enquiry; source `External Referral` / `Trade Show` where one fits |
 | AI call ends | Sales Lead | Note (outcome, duration, summary); stage `Ready to Book`, `Callback Agreed`, `Connected — Qualifying` or `Nurture / Closed` |
+| Booking edited (admin or customer) or rescheduled by the customer | Customer's Contact | Note with what changed |
 | Booking made, cancelled (customer, admin, no cleaner, no-show, card failure, safety review, series cancel), paused, cleaner change, completed (customer or automatic), admin status or cleaner changes | Customer's Contact | Note with service, date, total, reason, refund or fee, and the admin link |
 | Dispute opened / resolved / refunded | Customer's Contact | Note |
 | Customer account deleted in admin | Contact | Note; `Account_Status` only when `ZOHO_CRM_ACCOUNT_STATUS_DELETED` names a value the org has added (the stock list is Verified / Unverified) |
