@@ -79,7 +79,7 @@ export default async function AdminLeadsPage({ searchParams }: { searchParams: {
     { label: "Email", ok: emailConfigured(), off: "RESEND_API_KEY missing" },
     { label: "Texts", ok: smsConfigured(), off: "Twilio keys missing" },
     { label: `AI replies (${aiReplyMode()})`, ok: aiConfigured(), off: "ANTHROPIC_API_KEY missing" },
-    { label: "AI calls", ok: callsConfigured(), off: "Vapi keys missing" },
+    { label: "AI calls", ok: callsConfigured(), off: "Mundoria Voice not connected (MUNDORIA_VOICE_* settings)" },
   ];
   const tiles = [
     { label: "New leads (7 days)", value: newWeek.count ?? 0 },

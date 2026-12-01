@@ -248,7 +248,7 @@ async function draftChannel(leadId: string, eventId: string) {
 
 function friendlyReason(reason?: string) {
   const map: Record<string, string> = {
-    calls_not_configured: "AI calling isn't set up yet (Vapi keys missing).",
+    calls_not_configured: "AI calling isn't set up yet (Mundoria Voice isn't connected).",
     do_not_contact: "This lead asked not to be contacted.",
     email_not_configured: "Email sending isn't set up (RESEND_API_KEY).",
     no_call_consent: "No consent to call this person on record.",

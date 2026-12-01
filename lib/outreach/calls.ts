@@ -1,8 +1,9 @@
 /**
- * AI phone calls through Vapi (https://vapi.ai), placed from a saved assistant
- * on a saved phone number (a Twilio number imported into Vapi works).
- * The assistant itself (voice, prompt, transfer-to-human, structured outcome)
- * is configured in the Vapi dashboard; see docs/lead-automation-playbook.md.
+ * AI phone calls through Mundoria Voice (the self-hosted voice agent server,
+ * repo mundoria-technologies/mundoria-voice). The lead-call agent (voice,
+ * prompt, transfer to a person, call outcomes) is built in the Mundoria Voice
+ * dashboard; the website starts it per lead and receives the result on
+ * /api/webhooks/voice. Setup: docs/voice-agent.md.
  */
 
 import { isMetaOfferSource } from "@/lib/bookings/percent-offer";
@@ -26,13 +27,14 @@ import {
   updateLead,
   type LeadRow,
 } from "@/lib/outreach/leads";
+import { fetchVoiceTranscript, startVoiceRun } from "@/lib/outreach/voice";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { CRM_ENQUIRY_STATUS, CRM_LEAD_STATUS } from "@/lib/zoho/mapping";
 import { noteSalesLeadInZoho, setSalesLeadStatusInZoho } from "@/lib/zoho/sync-jobs";
 
-const VAPI_API = "https://api.vapi.ai";
+export const VOICE_PROVIDER = "mundoria_voice";
 
-/** Outcomes the Vapi assistant reports in analysis.structuredData.outcome. */
+/** The lead-call agent's call dispositions (Settings → Call disposition). */
 export const CALL_OUTCOMES = [
   "wants_to_book",
   "booking_link_requested",
@@ -45,7 +47,31 @@ export const CALL_OUTCOMES = [
 ] as const;
 export type CallOutcome = (typeof CALL_OUTCOMES)[number];
 
-const NOT_CONNECTED = /no-answer|did-not-answer|busy|voicemail|failed|error|not-found|invalid|silence-timed-out/i;
+/** Upstream starter codes some agents keep, as our outcome. */
+const OUTCOME_ALIASES: Record<string, CallOutcome> = {
+  callback: "callback_requested",
+  do_not_call: "do_not_contact",
+  qualified: "wants_to_book",
+  voicemail_detected: "voicemail",
+};
+
+/** Call statuses for a call nobody (human) answered. */
+const NOT_CONNECTED = /no-answer|no_answer|busy|voicemail|failed|error|canceled|cancelled|not[-_]found|invalid|silence|unreachable/i;
+
+/** Everything a lead call needs to know, as the agent's {{initial_context.*}} values. */
+export function leadCallContext(lead: LeadRow, purpose: string, callRowId: string | null) {
+  return {
+    booking_url: `${appUrl()}/booking/new`,
+    call_row_id: callRowId ?? "",
+    first_name: lead.first_name || "there",
+    lead_id: lead.id,
+    // Free hour (ads page, site popup) and 20% off the first clean (Meta page).
+    offer_eligible: /free|book-2-get-1|1h/i.test(lead.source) ? "yes" : "no",
+    percent_offer: isMetaOfferSource(lead.source) ? "yes" : "no",
+    purpose,
+    source: lead.source,
+  };
+}
 
 export async function startLeadCall(lead: LeadRow, purpose: string, enrollmentId?: string | null) {
   const admin = createAdminClient();
@@ -58,6 +84,8 @@ export async function startLeadCall(lead: LeadRow, purpose: string, enrollmentId
   const blocked = await channelBlocked(lead, "call");
   if (blocked) return skip(blocked);
   if (!withinSendingHours()) return skip("outside_calling_hours");
+  const phone = toE164(lead.phone ?? "");
+  if (!phone) return skip("no_valid_phone");
   const { count } = await admin
     .from("outreach_calls")
     .select("id", { count: "exact", head: true })
@@ -67,47 +95,25 @@ export async function startLeadCall(lead: LeadRow, purpose: string, enrollmentId
 
   const { data: row } = await admin
     .from("outreach_calls")
-    .insert({ lead_id: lead.id, purpose, status: "queued" })
+    .insert({ lead_id: lead.id, provider: VOICE_PROVIDER, purpose, status: "queued" })
     .select("id")
     .single();
 
   try {
-    const response = await fetch(`${VAPI_API}/call`, {
-      body: JSON.stringify({
-        assistantId: process.env.VAPI_ASSISTANT_ID,
-        assistantOverrides: {
-          metadata: { callRowId: row?.id, leadId: lead.id },
-          variableValues: {
-            bookingUrl: `${appUrl()}/booking/new`,
-            firstName: lead.first_name || "there",
-            offerEligible: /free|book-2-get-1|1h/i.test(lead.source) ? "yes" : "no",
-            // 20% off the first clean (Meta page); see the playbook for the prompt line.
-            percentOffer: isMetaOfferSource(lead.source) ? "yes" : "no",
-            purpose,
-            source: lead.source,
-          },
-        },
-        customer: { name: leadName(lead) || undefined, number: toE164(lead.phone ?? "") },
-        phoneNumberId: process.env.VAPI_PHONE_NUMBER_ID,
-      }),
-      headers: {
-        Authorization: `Bearer ${process.env.VAPI_API_KEY}`,
-        "Content-Type": "application/json",
-      },
-      method: "POST",
+    const started = await startVoiceRun({
+      context: leadCallContext(lead, purpose, (row?.id as string | undefined) ?? null),
+      phone,
     });
-    const payload = (await response.json().catch(() => ({}))) as { id?: string; message?: unknown; status?: string };
-    if (!response.ok || !payload.id) {
-      const error = typeof payload.message === "string" ? payload.message : `HTTP ${response.status}`;
-      await admin.from("outreach_calls").update({ error, status: "failed" }).eq("id", row?.id);
-      await logLeadEvent(lead.id, "call.failed", `AI call could not start: ${error}`);
-      return { ok: false, reason: error };
+    if (!started.ok) {
+      await admin.from("outreach_calls").update({ error: started.error, status: "failed" }).eq("id", row?.id);
+      await logLeadEvent(lead.id, "call.failed", `AI call could not start: ${started.error}`);
+      return { ok: false, reason: started.error };
     }
     await admin
       .from("outreach_calls")
-      .update({ provider_call_id: payload.id, status: payload.status ?? "queued" })
+      .update({ provider_call_id: started.runId, status: started.status })
       .eq("id", row?.id);
-    await logLeadEvent(lead.id, "call.started", `AI call placed (${purpose})`, { vapiCallId: payload.id });
+    await logLeadEvent(lead.id, "call.started", `AI call placed (${purpose})`, { voiceRunId: started.runId });
     return { ok: true };
   } catch (error) {
     Sentry.captureException(error);
@@ -116,80 +122,86 @@ export async function startLeadCall(lead: LeadRow, purpose: string, enrollmentId
   }
 }
 
-/** Accepts Vapi's Bearer credential or the legacy X-Vapi-Secret header. */
-export function vapiRequestAuthorized(request: Request) {
-  const secret = process.env.VAPI_WEBHOOK_SECRET;
-  if (!secret) return false;
-  const bearer = request.headers.get("authorization");
-  return bearer === `Bearer ${secret}` || request.headers.get("x-vapi-secret") === secret;
+/**
+ * What the lead-call agent's webhook node posts when a run ends (answered or
+ * not). The template lives in docs/voice-agent.md. Unset template variables
+ * can arrive empty or as the literal "{{...}}", so every field is optional.
+ */
+export type VoiceCallEndedPayload = {
+  call_row_id?: string;
+  call_status?: string;
+  call_time?: string;
+  callback_time?: string;
+  disposition?: string;
+  call_disposition?: string;
+  duration?: string | number;
+  lead_id?: string;
+  notes?: string;
+  recording_url?: string;
+  run_id?: string | number;
+  summary?: string;
+  transcript_url?: string;
+};
+
+function field(value: unknown) {
+  if (value === null || value === undefined) return "";
+  const text = String(value).trim();
+  return /^\{\{.*\}\}$/.test(text) || text === "None" || text === "null" ? "" : text;
 }
 
-type VapiMessage = {
-  analysis?: VapiAnalysis;
-  artifact?: { recording?: { url?: string; stereoUrl?: string } | string; recordingUrl?: string; transcript?: string };
-  call?: { analysis?: VapiAnalysis; endedAt?: string; id?: string; startedAt?: string };
-  durationSeconds?: number;
-  endedReason?: string;
-  recordingUrl?: string;
-  startedAt?: string;
-  endedAt?: string;
-  status?: string;
-  summary?: string;
-  transcript?: string;
-  type?: string;
-};
-type VapiAnalysis = {
-  structuredData?: { callback_time?: string; notes?: string; outcome?: string };
-  successEvaluation?: unknown;
-  summary?: string;
-};
+function outcomeFrom(raw: string): CallOutcome | "" {
+  const code = raw.toLowerCase();
+  if ((CALL_OUTCOMES as readonly string[]).includes(code)) return code as CallOutcome;
+  return OUTCOME_ALIASES[code] ?? "";
+}
 
-export async function handleVapiEvent(body: { message?: VapiMessage }) {
-  const message = body.message;
-  const callId = message?.call?.id;
-  if (!message || !callId) return { ignored: true };
+export async function handleVoiceCallEnded(body: VoiceCallEndedPayload) {
+  const runId = field(body.run_id);
+  const callRowId = field(body.call_row_id);
+  if (!runId && !callRowId) return { ignored: true };
   const admin = createAdminClient();
-  const { data: call } = await admin
-    .from("outreach_calls")
-    .select("id,lead_id,status")
-    .eq("provider_call_id", callId)
-    .maybeSingle();
-  if (!call) return { ignored: true };
-
-  if (message.type === "status-update" && message.status) {
-    await admin.from("outreach_calls").update({ status: message.status }).eq("id", call.id);
-    return { ok: true };
+  let query = admin.from("outreach_calls").select("id,lead_id,status");
+  query = runId ? query.eq("provider_call_id", runId) : query.eq("id", callRowId);
+  const { data: found } = await query.maybeSingle();
+  let call = found;
+  if (!call && runId && /^[0-9a-f-]{36}$/i.test(callRowId)) {
+    // The trigger response was lost; the row id from the context still matches.
+    const { data } = await admin.from("outreach_calls").select("id,lead_id,status").eq("id", callRowId).maybeSingle();
+    call = data;
   }
-  if (message.type !== "end-of-call-report") return { ignored: true };
+  if (!call) return { ignored: true };
+  // Webhooks are retried: a second delivery for an ended call changes nothing.
+  if (call.status === "ended") return { duplicate: true, ok: true };
 
-  const analysis = message.analysis ?? message.call?.analysis ?? {};
-  const outcome = (analysis.structuredData?.outcome ?? "") as CallOutcome | "";
-  const recording =
-    message.artifact?.recordingUrl ??
-    message.recordingUrl ??
-    (typeof message.artifact?.recording === "string"
-      ? message.artifact.recording
-      : message.artifact?.recording?.url ?? message.artifact?.recording?.stereoUrl);
-  const startedAt = message.startedAt ?? message.call?.startedAt;
-  const endedAt = message.endedAt ?? message.call?.endedAt ?? new Date().toISOString();
-  const duration =
-    message.durationSeconds ??
-    (startedAt ? Math.max(0, Math.round((Date.parse(endedAt) - Date.parse(startedAt)) / 1000)) : null);
-  const endedReason = message.endedReason ?? "";
+  const disposition = field(body.disposition) || field(body.call_disposition);
+  const callStatus = field(body.call_status);
+  const outcome = outcomeFrom(disposition);
+  const durationNumber = Number.parseFloat(field(body.duration));
+  const duration = Number.isFinite(durationNumber) ? Math.max(0, Math.round(durationNumber)) : null;
+  const endedReason = callStatus || disposition;
   const connected =
-    !NOT_CONNECTED.test(endedReason) && outcome !== "voicemail" && outcome !== "no_conversation" && (duration ?? 0) >= 15;
+    !NOT_CONNECTED.test(`${callStatus} ${outcome ? "" : disposition}`) &&
+    outcome !== "voicemail" &&
+    outcome !== "no_conversation" &&
+    (duration ?? 0) >= 15;
+  const analysis = {
+    structuredData: { callback_time: field(body.callback_time) || undefined, notes: field(body.notes) || undefined },
+    summary: field(body.summary) || undefined,
+  };
+  const transcript = await fetchVoiceTranscript(field(body.transcript_url) || null);
 
   await admin
     .from("outreach_calls")
     .update({
       duration_seconds: duration,
-      ended_at: endedAt,
+      ended_at: new Date().toISOString(),
       ended_reason: endedReason || null,
       outcome: outcome || (connected ? "connected" : "not_connected"),
-      recording_url: recording ?? null,
+      provider_call_id: runId || undefined,
+      recording_url: field(body.recording_url) || null,
       status: "ended",
-      summary: analysis.summary ?? message.summary ?? null,
-      transcript: (message.artifact?.transcript ?? message.transcript ?? "").slice(0, 20000) || null,
+      summary: analysis.summary ?? null,
+      transcript,
     })
     .eq("id", call.id);
 

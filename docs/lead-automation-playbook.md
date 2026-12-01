@@ -143,44 +143,31 @@ Every follow-up email has a one-click unsubscribe header, which Gmail and Yahoo 
 4. Keep Twilio's **Advanced Opt-Out** on. STOP and START are mirrored into Mundoria's consent records.
 5. Set `OUTREACH_ONCALL_PHONE` to the mobile that should get an instant text for each callback request.
 
-### 5. AI calls (Vapi)
-1. Create a Vapi account at dashboard.vapi.ai. Set `VAPI_API_KEY` to the **private** key.
-2. **Phone number:** import your Twilio number (Phone Numbers › Import › Twilio), or buy one in Vapi. Set its ID as `VAPI_PHONE_NUMBER_ID`.
-3. **Webhook credential:** in Integrations › Server Configuration, add a Bearer-token credential with a long random token. Set the same token as `VAPI_WEBHOOK_SECRET`.
-4. **Assistant:** create one with the settings below, and set its ID as `VAPI_ASSISTANT_ID`.
-   - **Server URL:** `https://www.mundoria.co.uk/api/webhooks/vapi`, using the credential from step 3. Server messages must include `end-of-call-report` and `status-update`.
-   - **First message:** "Hi {{firstName}}, this is Mundoria's automated assistant calling about your cleaning enquiry. Is now a good time for a quick chat?"
-   - **System prompt:** use the text in the next section.
-   - **Transfer call tool:** destination is your on-call number, so the assistant can pass the caller to a person.
-   - **Analysis › Structured data schema:**
-     ```json
-     {
-       "type": "object",
-       "properties": {
-         "outcome": {
-           "type": "string",
-           "enum": ["wants_to_book", "booking_link_requested", "callback_requested", "question_for_team", "not_interested", "do_not_contact", "voicemail", "no_conversation"]
-         },
-         "callback_time": { "type": "string", "description": "When they want a call from the team, in their words" },
-         "notes": { "type": "string", "description": "Anything the team needs to know" }
-       },
-       "required": ["outcome"]
-     }
-     ```
-   - **Voicemail:** turn on voicemail detection, and leave a short message: "Hi, it's Mundoria returning your request. We'll text you a booking link. Thanks!"
-   - **Recording:** on. The privacy notice must mention it (Part 3).
+### 5. AI calls (Mundoria Voice)
+Calls run on Mundoria Voice, Mundoria's self-hosted voice agent server (it
+replaced Vapi). The main developer hosts it with the voice repo's
+`docs-mundoria/deploy-playbook.md`; `docs/voice-agent.md` here covers the agent
+and the website settings:
+1. **Agent:** in Mundoria Voice, create the "Lead call" agent: first message,
+   the prompt below, a transfer-to-person tool, the extracted variables and the
+   eight call outcomes (`docs/voice-agent.md` section 2).
+2. **Results:** add its Webhook node to `https://www.mundoria.co.uk/api/webhooks/voice`
+   with the payload template in `docs/voice-agent.md` section 3.
+3. **Website:** set the four `MUNDORIA_VOICE_*` variables (table below), then
+   use admin › **Voice** › Test the agent.
+4. **Recording:** on. The privacy notice must mention it (Part 3).
 
-**Assistant system prompt** (paste and adjust):
+**Agent prompt** (paste and adjust; Mundoria Voice fills the `{{...}}` values):
 
-> You are Mundoria's automated phone assistant. Mundoria is a cleaning marketplace in Birmingham; customers book online and vetted, insured independent cleaners do the work. You are calling {{firstName}}, who asked us to get in touch (source: {{source}}; purpose: {{purpose}}).
+> You are Mundoria's automated phone assistant. Mundoria is a cleaning marketplace in Birmingham; customers book online and vetted, insured independent cleaners do the work. You are calling {{first_name}}, who asked us to get in touch (source: {{source}}; purpose: {{purpose}}).
 >
 > Always say at the start that you are an automated assistant. If they'd rather talk to a person at any point, transfer the call, or note a good time for the team to call.
 >
-> Goal: understand what cleaning they need (type of clean, rough size of home, when) and help them book. You cannot take payment or create the booking yourself. Offer to text and email the booking link ({{bookingUrl}}); booking takes a couple of minutes.
+> Goal: understand what cleaning they need (type of clean, rough size of home, when) and help them book. You cannot take payment or create the booking yourself. Offer to text and email the booking link ({{booking_url}}); booking takes a couple of minutes.
 >
-> If {{offerEligible}} is "yes", they asked about our offer: book 2 hours of house cleaning and get 1 hour free. There's no code; the team adds the free hour to their booking.
+> If {{offer_eligible}} is "yes", they asked about our offer: book 2 hours of house cleaning and get 1 hour free. There's no code; the team adds the free hour to their booking.
 >
-> If {{percentOffer}} is "yes", they asked about our Meta offer: 20% off the total of their first clean. There's no code; when they book online with the same email or phone number, the 20% comes off automatically at checkout. It's for the first visit only and can't be combined with the free hour.
+> If {{percent_offer}} is "yes", they asked about our Meta offer: 20% off the total of their first clean. There's no code; when they book online with the same email or phone number, the 20% comes off automatically at checkout. It's for the first visit only and can't be combined with the free hour.
 >
 > Facts you may use: the card is saved at booking with no charge; a hold is placed from 48 hours before once a cleaner is assigned; payment is taken the day after the clean; cancelling is free 24 hours or more before, and the full price applies within 24 hours; cleaners have identity, right-to-work and Basic DBS checks where applicable, at least £1 million public liability insurance, and an interview before approval. Prices are shown in the booking flow. Don't quote prices unless they ask, and then say "from" the hourly rate shown on the site. Never promise discounts, refunds or specific cleaners.
 >
@@ -213,10 +200,10 @@ Every follow-up email has a one-click unsubscribe header, which Gmail and Yahoo 
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` | Texts, inbound texts | Twilio console |
 | `OUTREACH_SMS_FROM` (or `TWILIO_PHONE_NUMBER`) | Texts | Your Twilio UK number |
 | `OUTREACH_ONCALL_PHONE` | Instant callback texts to staff | The on-call mobile, e.g. `+447700900123` |
-| `VAPI_API_KEY` | AI calls | Vapi › API keys (private) |
-| `VAPI_ASSISTANT_ID` | AI calls | Vapi › Assistants |
-| `VAPI_PHONE_NUMBER_ID` | AI calls | Vapi › Phone Numbers |
-| `VAPI_WEBHOOK_SECRET` | Call results | The token you put in the Vapi credential |
+| `MUNDORIA_VOICE_URL` | AI calls | `https://voice.mundoria.co.uk` |
+| `MUNDORIA_VOICE_API_KEY` | AI calls | Mundoria Voice › Developer portal › API keys |
+| `MUNDORIA_VOICE_AGENT_UUID` | AI calls | The lead-call agent › Settings › Agent UUID |
+| `MUNDORIA_VOICE_WEBHOOK_SECRET` | Call results | The token in the agent's Webhook credential |
 | `OUTREACH_REPORT_EMAILS` | Optional | Extra report recipients, comma-separated |
 | `OUTREACH_SEND_FROM_HOUR`, `OUTREACH_SEND_UNTIL_HOUR` | Optional | Sending hours, default 8 and 20 (UK) |
 | `OUTREACH_WEEKLY_LIMIT` | Optional | Max automated touches per lead per 7 days, default 6 |
@@ -229,8 +216,8 @@ Every follow-up email has a one-click unsubscribe header, which Gmail and Yahoo 
 These are estimates to check against each provider's current pricing.
 - **Claude:** pennies per reply, plus one report a week. Set a spend limit in the Anthropic console.
 - **Resend:** the free tier covers 3,000 emails a month; Pro is about $20 a month.
-- **Twilio:** about 4p per UK text sent, a monthly number fee, and per-minute calls if Vapi uses your Twilio number.
-- **Vapi:** charged per call minute, including voice and model.
+- **Twilio:** about 4p per UK text sent, a monthly number fee, and per-minute UK calls placed by Mundoria Voice.
+- **Mundoria Voice:** the server (about £15 to £40 a month for a 4 vCPU / 8 GB VPS) plus the AI models: Managed AI credits, or your own LLM, speech-to-text and voice provider keys, billed per minute.
 
 Calls are capped at 2 per lead and about 4 minutes each.
 
@@ -251,7 +238,7 @@ This summary is not legal advice. Have a solicitor confirm the consent wording.
 - **Quiet hours:** 08:00 to 20:00 UK.
 - **Limits:** at most 6 automated touches per lead per week, and at most 2 AI calls per lead.
 - **AI calls** always say they're automated and offer a person. They're only made to people who asked us to call.
-- **Privacy notice:** update `/privacy` to cover follow-up emails, texts and calls; AI-written replies; call recording and transcripts; and the processors (Anthropic, Resend, Twilio, Vapi, and Zoho if used).
+- **Privacy notice:** update `/privacy` to cover follow-up emails, texts and calls; AI-written replies; call recording and transcripts; and the processors (Anthropic, Resend, Twilio, the AI model providers behind Mundoria Voice, and Zoho if used).
 - **Data protection fee:** make sure the ICO fee is paid.
 - **TPS:** live sales calls to numbers on the Telephone Preference Service need specific consent. Our AI calls only go to people who requested a callback.
 
@@ -267,6 +254,6 @@ This summary is not legal advice. Have a solicitor confirm the consent wording.
 | Timeline shows `outside_calling_hours` | It will retry in the morning; quiet hours apply |
 | Replies don't appear | Resend receiving on, `OUTREACH_REPLY_TO` set, webhook pointing at `/api/webhooks/resend` with the right secret |
 | Text replies don't appear | Twilio "A message comes in" URL exactly `https://www.mundoria.co.uk/api/webhooks/twilio/sms` |
-| Calls start but no outcome arrives | Vapi assistant Server URL and credential; token equals `VAPI_WEBHOOK_SECRET`; structured data schema added |
+| Calls start but no outcome arrives | The agent's Webhook node points at `/api/webhooks/voice` with the token equal to `MUNDORIA_VOICE_WEBHOOK_SECRET`, and the agent is published (`docs/voice-agent.md` section 5) |
 | Customers get two "finish your booking" emails | The old Abandoned Bookings job stops emailing when `OUTREACH_ENABLED=true`; confirm the variable is set in Production |
 | The weekly report didn't arrive | Weekly Lead Report job on cron-job.org; admins have email addresses; check Leads › Weekly reports |
