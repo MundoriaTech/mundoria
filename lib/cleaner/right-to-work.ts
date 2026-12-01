@@ -6,7 +6,7 @@ export const RIGHT_TO_WORK_CHECK_URL = "https://www.gov.uk/view-right-to-work";
 export const RIGHT_TO_WORK_SHARE_CODE_URL = "https://www.gov.uk/prove-right-to-work";
 
 /** Files a cleaner can upload as right-to-work evidence. */
-export const MAX_RIGHT_TO_WORK_DOCUMENT_PAGES = 3;
+export const MAX_RIGHT_TO_WORK_DOCUMENT_PAGES = 6;
 
 /** What to upload for each route; the upload itself is optional. */
 export const RIGHT_TO_WORK_UPLOAD_HINTS: Record<RightToWorkRoute, string> = {

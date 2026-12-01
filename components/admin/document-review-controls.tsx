@@ -148,7 +148,10 @@ export function DocumentReviewControls({
             <DocumentViewerButton
               className="h-9 px-3"
               files={documents}
-              label="Open"
+              label={(() => {
+                const count = documents.filter((document) => document.url || document.path).length;
+                return count > 1 ? `Open ${count} files` : "Open";
+              })()}
             />
           ) : null}
           {checkLink ? (

@@ -10,7 +10,7 @@ import { SimpleSelect } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { CleanerDocumentKind } from "@/lib/cleaner/document-reviews";
-import { sanitiseCleanerUploadFileName } from "@/lib/cleaner/document-urls";
+import { MAX_DOCUMENT_FILES, sanitiseCleanerUploadFileName } from "@/lib/cleaner/document-urls";
 import {
   formatShareCode,
   MAX_RIGHT_TO_WORK_DOCUMENT_PAGES,
@@ -22,7 +22,8 @@ import {
 } from "@/lib/cleaner/right-to-work";
 import { createBrowserClient } from "@/lib/supabase/client";
 
-const MULTI_PAGE: CleanerDocumentKind[] = ["id", "dbs"];
+/** Sections that take several files (all but the headshot). */
+const MULTI_PAGE: CleanerDocumentKind[] = ["id", "dbs", "utr", "insurance"];
 
 /**
  * Lets a cleaner replace a rejected, missing, pending or expired document
@@ -99,6 +100,10 @@ export function ReplaceDocument({
       } else {
         if (!files.length) {
           setError("Choose a file to upload.");
+          return;
+        }
+        if (files.length > MAX_DOCUMENT_FILES) {
+          setError(`Choose up to ${MAX_DOCUMENT_FILES} files.`);
           return;
         }
         if (kind === "dbs" && !expiry) {
@@ -248,7 +253,7 @@ export function ReplaceDocument({
           />
           {MULTI_PAGE.includes(kind) ? (
             <p className="text-xs text-[#5c5670]">
-              You can choose several files, for example the front and back.
+              You can choose up to {MAX_DOCUMENT_FILES} files, for example the front and back or every page.
             </p>
           ) : null}
           {kind === "dbs" ? (

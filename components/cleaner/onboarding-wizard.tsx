@@ -39,6 +39,7 @@ import {
 } from "@/lib/auth/uk-phone";
 import {
   hasAnyDocument,
+  MAX_DOCUMENT_FILES,
   parseDocumentList,
   parseDocumentUrls,
   removeDocumentAt,
@@ -251,8 +252,8 @@ type DocSlotKey =
   | "id:1"
   | `dbs:${number}`
   | `right_to_work:${number}`
-  | "utr:0"
-  | "insurance:0"
+  | `utr:${number}`
+  | `insurance:${number}`
   | "training:0";
 
 function docSlotKey(kind: DocKind, side = 0): DocSlotKey {
@@ -273,20 +274,43 @@ function uploadedFileName(stored: string, fallback: string) {
   return name || fallback;
 }
 
+/** One row per uploaded file, for a multi-file DocumentUpload. */
+function listFileRows(
+  kind: DocKind,
+  pages: string[],
+  uploadingSlot: DocSlotKey | null,
+  uploadProgress: number,
+  onRemove: (kind: DocKind, side: number) => void,
+) {
+  return pages.map((url, index) => {
+    const slotKey = `${kind}:${index}` as DocSlotKey;
+    const uploadingHere = uploadingSlot === slotKey;
+    return {
+      key: slotKey,
+      name: uploadedFileName(url, `File ${index + 1}`),
+      onRemove: () => onRemove(kind, index),
+      progress: uploadingHere ? uploadProgress : undefined,
+      uploading: uploadingHere,
+    };
+  });
+}
+
 function isSingleDocKind(kind: DocKind) {
+  return kind === "headshot" || kind === "training";
+}
+
+/** Every document section takes several files (front/back, extra pages…). */
+function isListDocKind(kind: DocKind) {
   return (
-    kind === "headshot" ||
+    kind === "dbs" ||
+    kind === "id" ||
+    kind === "right_to_work" ||
     kind === "utr" ||
-    kind === "insurance" ||
-    kind === "training"
+    kind === "insurance"
   );
 }
 
-function isListDocKind(kind: DocKind) {
-  return kind === "dbs" || kind === "id" || kind === "right_to_work";
-}
-
-const MAX_ID_DOCUMENT_PAGES = 2;
+const MAX_ID_DOCUMENT_PAGES = MAX_DOCUMENT_FILES;
 
 function setMultiDocValue(
   kind: DocKind,
@@ -860,6 +884,14 @@ export function OnboardingWizard({
     const idUrls = parseDocumentList(data.id_document_url);
     const dbsUrls = parseDocumentList(data.dbs_document_url);
     const rtwUrls = parseDocumentList(data.right_to_work_document_url);
+    const utrUrls = parseDocumentList(data.utr_document_url);
+    const insuranceUrls = parseDocumentList(data.insurance_certificate_url);
+    utrUrls.forEach((url, index) => {
+      void resolveDocPreview("utr", url, index);
+    });
+    insuranceUrls.forEach((url, index) => {
+      void resolveDocPreview("insurance", url, index);
+    });
     idUrls.forEach((url, index) => {
       void resolveDocPreview("id", url, index);
     });
@@ -880,10 +912,19 @@ export function OnboardingWizard({
             ? "id"
             : key.startsWith("right_to_work:")
               ? "right_to_work"
-              : null;
+              : key.startsWith("utr:")
+                ? "utr"
+                : key.startsWith("insurance:")
+                  ? "insurance"
+                  : null;
         if (!listKind) continue;
-        const urls =
-          listKind === "dbs" ? dbsUrls : listKind === "id" ? idUrls : rtwUrls;
+        const urls = {
+          dbs: dbsUrls,
+          id: idUrls,
+          insurance: insuranceUrls,
+          right_to_work: rtwUrls,
+          utr: utrUrls,
+        }[listKind];
         const index = Number(key.slice(listKind.length + 1));
         if (!Number.isInteger(index) || index < 0 || index >= urls.length) {
           delete next[key as DocSlotKey];
@@ -892,8 +933,6 @@ export function OnboardingWizard({
       }
       return changed ? next : current;
     });
-    void resolveDocPreview("utr", data.utr_document_url, 0);
-    void resolveDocPreview("insurance", data.insurance_certificate_url, 0);
     void resolveDocPreview("training", data.training_certificate_url, 0);
     void resolveDocPreview("headshot", data.headshot_url);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- resolve when stored refs change
@@ -2007,6 +2046,7 @@ function StepBody({
   }
 
   if (stepId === "utr") {
+    const utrPages = parseDocumentList(data.utr_document_url);
     return (
       <UtrComplianceStep
         clarityConfirmed={data.utr_clarity_confirmed}
@@ -2017,8 +2057,9 @@ function StepBody({
           onUpdate("utr_path", next);
           if (next === "none") onUpdate("utr_number", "");
         }}
-        onProofFile={(file) => onFile("utr", file, 0)}
+        onProofFile={(file) => onFile("utr", file, utrPages.length)}
         onProofRemove={() => onRemove("utr", 0)}
+        proofFiles={listFileRows("utr", utrPages, uploadingSlot, uploadProgress, onRemove)}
         onUtrChange={(next) => onUpdate("utr_number", next)}
         onWaiting={(waiting) =>
           onUpdate("utr_path", waiting ? "waiting" : "none")
@@ -2033,10 +2074,8 @@ function StepBody({
               )
             : null
         }
-        proofUploaded={Boolean(
-          docPreviews["utr:0"]?.url || data.utr_document_url,
-        )}
-        proofUploading={uploadingSlot === "utr:0"}
+        proofUploaded={utrPages.length > 0}
+        proofUploading={uploadingSlot === `utr:${utrPages.length}`}
         successMessage={stepSuccess}
         uploadProgress={uploadProgress}
         utrNumber={data.utr_number}
@@ -2124,6 +2163,7 @@ function StepBody({
   }
 
   if (stepId === "insurance") {
+    const insurancePages = parseDocumentList(data.insurance_certificate_url);
     return (
       <InsuranceComplianceStep
         activityConfirmed={data.insurance_activity_confirmed}
@@ -2137,7 +2177,8 @@ function StepBody({
         onCoverAmount={(next) => onUpdate("insurance_cover_amount", next)}
         onDefer={() => onDefer("insurance")}
         onExpiryDate={(next) => onUpdate("insurance_expiry_date", next)}
-        onFile={(file) => onFile("insurance", file, 0)}
+        files={listFileRows("insurance", insurancePages, uploadingSlot, uploadProgress, onRemove)}
+        onFile={(file) => onFile("insurance", file, insurancePages.length)}
         onInsuredName={(next) => onUpdate("insurance_insured_name", next)}
         onPath={(next) => onUpdate("insurance_path", next)}
         onPolicyNumber={(next) => onUpdate("insurance_policy_number", next)}
@@ -2148,10 +2189,8 @@ function StepBody({
         preview={docPreviews["insurance:0"]}
         provider={data.insurance_provider}
         successMessage={stepSuccess}
-        uploaded={Boolean(
-          docPreviews["insurance:0"]?.url || data.insurance_certificate_url,
-        )}
-        uploading={uploadingSlot === "insurance:0"}
+        uploaded={insurancePages.length > 0}
+        uploading={uploadingSlot === `insurance:${insurancePages.length}`}
         uploadProgress={uploadProgress}
       />
     );

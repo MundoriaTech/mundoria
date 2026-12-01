@@ -119,6 +119,19 @@ export default async function AdminCleanerPage({
   const idSlots = parseDocumentList(cleaner.id_document_url);
   const dbsFilled = dbsSlots;
   const idFilled = idSlots;
+  // One entry per uploaded file ("UTR proof page 2"…), or a placeholder.
+  const listEntries = (
+    label: string,
+    stored: string | null | undefined,
+  ): Array<[string, string | null, "storage" | "public"]> => {
+    const paths = parseDocumentList(stored);
+    if (!paths.length) return [[label, null, "storage"]];
+    return paths.map((path, index) => [
+      paths.length > 1 ? `${label} page ${index + 1}` : label,
+      path,
+      "storage",
+    ]);
+  };
   const documentEntries: Array<[string, string | null, "storage" | "public"]> =
     [
       ...(dbsFilled.length
@@ -172,12 +185,8 @@ export default async function AdminCleanerPage({
           "storage",
         ],
       ),
-      ["UTR proof", cleaner.utr_document_url ?? null, "storage"],
-      [
-        "Insurance certificate",
-        cleaner.insurance_certificate_url ?? null,
-        "storage",
-      ],
+      ...listEntries("UTR proof", cleaner.utr_document_url),
+      ...listEntries("Insurance certificate", cleaner.insurance_certificate_url),
       ["Headshot", cleaner.headshot_url ?? null, "public"],
     ];
 

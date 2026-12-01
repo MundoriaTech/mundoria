@@ -29,7 +29,7 @@ const schema = z.discriminatedUnion("kind", [
   z.object({
     expiry_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     kind: z.literal("insurance"),
-    paths: z.array(z.string().trim().min(1)).length(1),
+    paths: z.array(z.string().trim().min(1)).min(1).max(MAX_DBS_DOCUMENT_PAGES),
   }),
   z.object({
     date_of_birth: z.string().trim(),
@@ -155,7 +155,7 @@ export async function POST(request: Request) {
         updates.dbs_issued_on = input.issued_on;
       }
     } else if (input.kind === "utr") {
-      updates.utr_document_url = input.paths[0];
+      updates.utr_document_url = serializeDocumentList(input.paths);
       updates.utr_path = "have";
     } else if (input.kind === "insurance") {
       if (input.expiry_date <= new Date().toISOString().slice(0, 10)) {
@@ -164,7 +164,7 @@ export async function POST(request: Request) {
           { status: 400 },
         );
       }
-      updates.insurance_certificate_url = input.paths[0];
+      updates.insurance_certificate_url = serializeDocumentList(input.paths);
       updates.insurance_expiry_date = input.expiry_date;
       updates.insurance_path = "have";
     }

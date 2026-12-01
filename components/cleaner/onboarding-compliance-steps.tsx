@@ -4,7 +4,7 @@ import { FormField } from "@/components/auth/form-field";
 import { FieldError, invalidControlClass } from "@/components/shared/action-error";
 import { Input } from "@/components/ui/input";
 import type { InputProps } from "@/components/ui/input";
-import { MAX_DBS_DOCUMENT_PAGES } from "@/lib/cleaner/document-urls";
+import { MAX_DBS_DOCUMENT_PAGES, MAX_DOCUMENT_FILES } from "@/lib/cleaner/document-urls";
 import {
   CLEANER_AGREEMENT_DOCS,
   DBS_APPLY_URL,
@@ -254,6 +254,7 @@ export function UtrComplianceStep({
   onProofFile,
   onProofRemove,
   onUtrChange,
+  proofFiles,
   onWaiting,
   path,
   proofPreview,
@@ -273,6 +274,8 @@ export function UtrComplianceStep({
   onProofFile: (file: File) => void;
   onProofRemove: () => void;
   onUtrChange: (next: string) => void;
+  /** Uploaded proof files (several allowed). */
+  proofFiles?: DocumentUploadFileRow[];
   onWaiting: (waiting: boolean) => void;
   path: UtrPath | null;
   proofPreview?: { isPdf?: boolean; url?: string };
@@ -347,11 +350,13 @@ export function UtrComplianceStep({
             </p>
           </div>
           <DocumentUpload
+            files={proofFiles}
             label="Upload proof of UTR"
+            maxFiles={MAX_DOCUMENT_FILES}
             onFile={onProofFile}
-            onRemove={onProofRemove}
+            onRemove={proofFiles ? undefined : onProofRemove}
             previewIsPdf={proofPreview?.isPdf}
-            previewUrl={proofPreview?.url}
+            previewUrl={proofFiles ? undefined : proofPreview?.url}
             progress={proofUploading ? uploadProgress : undefined}
             uploaded={proofUploaded}
             uploading={proofUploading}
@@ -647,6 +652,7 @@ export function InsuranceComplianceStep({
   coverAmount,
   error,
   expiryDate,
+  files,
   insuredName,
   onActivityConfirmed,
   onCoverAmount,
@@ -676,6 +682,8 @@ export function InsuranceComplianceStep({
   onCoverAmount: (next: string) => void;
   onDefer?: () => void;
   onExpiryDate: (next: string) => void;
+  /** Uploaded certificate files (several allowed). */
+  files?: DocumentUploadFileRow[];
   onFile: (file: File) => void;
   onInsuredName: (next: string) => void;
   onPath: (next: InsurancePath) => void;
@@ -847,11 +855,13 @@ export function InsuranceComplianceStep({
           </div>
 
           <DocumentUpload
+            files={files}
             label="Upload insurance certificate"
+            maxFiles={MAX_DOCUMENT_FILES}
             onFile={onFile}
-            onRemove={onRemove}
+            onRemove={files ? undefined : onRemove}
             previewIsPdf={preview?.isPdf}
-            previewUrl={preview?.url}
+            previewUrl={files ? undefined : preview?.url}
             progress={uploading ? uploadProgress : undefined}
             uploaded={uploaded}
             uploading={uploading}
