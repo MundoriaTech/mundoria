@@ -1,6 +1,7 @@
 import * as Sentry from "@sentry/nextjs";
 import { NextResponse } from "next/server";
 
+import { runDocumentExpiryChecks } from "@/lib/cleaner/document-expiry";
 import { isAuthorizedCron } from "@/lib/cron/auth";
 import { sendBrandedEmail } from "@/lib/email/send-email";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -94,5 +95,11 @@ export async function GET(request: Request) {
     }
   }
 
-  return NextResponse.json({ sent });
+  // Right to work and DBS (every 3 years): reminders, expiry, admin emails.
+  const documents = await runDocumentExpiryChecks(appUrl).catch((error) => {
+    Sentry.captureException(error);
+    return null;
+  });
+
+  return NextResponse.json({ documents, sent });
 }

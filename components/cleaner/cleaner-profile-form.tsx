@@ -6,6 +6,7 @@ import { useState } from "react";
 
 import { ChangeEmailForm } from "@/components/auth/change-email-form";
 import { InfoRequestCard } from "@/components/cleaner/info-request-card";
+import { documentDueDate, documentRenewableEarly } from "@/lib/cleaner/document-due";
 import { ReplaceDocument } from "@/components/cleaner/replace-document";
 import {
   StripeEmbeddedPayouts,
@@ -570,11 +571,25 @@ export function CleanerProfileForm({
                       </p>
                     ) : null}
                     {kind !== "headshot" &&
+                    docStatus === "verified" &&
+                    documentRenewableEarly(kind, cleaner) ? (
+                      <p className="m-0 mt-2 text-[13px] leading-5 text-amber-800">
+                        {kind === "dbs" ? "Renewal due" : "Runs out"} on{" "}
+                        {new Date(`${documentDueDate(kind, cleaner)}T12:00:00Z`).toLocaleDateString("en-GB", {
+                          day: "numeric",
+                          month: "long",
+                          year: "numeric",
+                        })}
+                        . Upload the new one now so you keep receiving jobs.
+                      </p>
+                    ) : null}
+                    {kind !== "headshot" &&
                     (docStatus === "rejected" ||
                       docStatus === "missing" ||
                       docStatus === "expired" ||
                       docStatus === "pending" ||
-                      !docStatus) ? (
+                      !docStatus ||
+                      (docStatus === "verified" && documentRenewableEarly(kind, cleaner))) ? (
                       <ReplaceDocument
                         initial={
                           kind === "right_to_work"

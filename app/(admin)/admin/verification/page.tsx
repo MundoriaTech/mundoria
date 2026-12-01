@@ -3,6 +3,8 @@ import {
   VerificationQueueTable,
   type VerificationQueueRow,
 } from "@/components/admin/verification-queue-table";
+import { ExpiringDocuments } from "@/components/admin/expiring-documents";
+import { listExpiringDocuments } from "@/lib/cleaner/document-expiry";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
@@ -22,9 +24,11 @@ export default async function AdminVerificationQueuePage() {
   );
 
   const rows = (data ?? []) as VerificationQueueRow[];
+  const expiring = await listExpiringDocuments();
 
   return (
-    <div className="min-w-0">
+    <div className="min-w-0 space-y-5">
+      <ExpiringDocuments items={expiring} />
       <VerificationQueueTable rows={rows} />
     </div>
   );

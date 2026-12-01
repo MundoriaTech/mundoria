@@ -101,13 +101,22 @@ export function ReplaceDocument({
           setError("Choose a file to upload.");
           return;
         }
+        if (kind === "dbs" && !expiry) {
+          setError("Enter the date your DBS certificate was issued.");
+          return;
+        }
         if (kind === "insurance" && !expiry) {
           setError("Enter the date your insurance expires.");
           return;
         }
         const paths = await uploadFiles();
         if (!paths) return;
-        body = { kind, paths, ...(kind === "insurance" ? { expiry_date: expiry } : {}) };
+        body = {
+          kind,
+          paths,
+          ...(kind === "insurance" ? { expiry_date: expiry } : {}),
+          ...(kind === "dbs" ? { issued_on: expiry } : {}),
+        };
       }
       const response = await fetch("/api/cleaner/documents", {
         body: JSON.stringify(body),
@@ -241,6 +250,17 @@ export function ReplaceDocument({
             <p className="text-xs text-[#5c5670]">
               You can choose several files, for example the front and back.
             </p>
+          ) : null}
+          {kind === "dbs" ? (
+            <label className="block text-sm">
+              <span className="mb-1 block font-medium text-[#1c133b]">Date the certificate was issued</span>
+              <DatePickerField
+                max={new Date().toISOString().slice(0, 10)}
+                min="2000-01-01"
+                onChange={setExpiry}
+                value={expiry}
+              />
+            </label>
           ) : null}
           {kind === "insurance" ? (
             <label className="block text-sm">

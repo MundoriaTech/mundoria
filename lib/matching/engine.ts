@@ -62,7 +62,7 @@ export async function runMatchingEngine(
     admin
       .from("profiles")
       .select(
-        "id,email,full_name,notification_preferences,onesignal_player_id,cleaner_profiles!cleaner_profiles_id_fkey!inner(tier,status,dbs_verified,insurance_status,insurance_expiry_date,working_radius_km,location_tracking_consent_at,cancellation_count,specialist_review_required,skills_assessment_status,transport_mode,equipment_ownership,equipment_transport),cleaner_services!inner(service_type,is_active),cleaner_availability!inner(day_of_week,start_time,end_time,is_available),cleaner_working_areas(postcode_prefix,latitude,longitude)",
+        "id,email,full_name,notification_preferences,onesignal_player_id,cleaner_profiles!cleaner_profiles_id_fkey!inner(tier,status,dbs_verified,insurance_status,insurance_expiry_date,right_to_work_status,right_to_work_expires_on,working_radius_km,location_tracking_consent_at,cancellation_count,specialist_review_required,skills_assessment_status,transport_mode,equipment_ownership,equipment_transport),cleaner_services!inner(service_type,is_active),cleaner_availability!inner(day_of_week,start_time,end_time,is_available),cleaner_working_areas(postcode_prefix,latitude,longitude)",
       )
       .eq("role", "cleaner")
       .in("cleaner_profiles.status", ["certified", "active"])
@@ -210,6 +210,11 @@ export async function runMatchingEngine(
       Boolean(
         insuranceExpiry && insuranceExpiry < new Date().toISOString().slice(0, 10),
       );
+    // Permission to work in the UK must not have ended.
+    const rtwExpiry = cleanerProfile.right_to_work_expires_on as string | null;
+    const rightToWorkEnded =
+      cleanerProfile.right_to_work_status === "expired" ||
+      Boolean(rtwExpiry && rtwExpiry < new Date().toISOString().slice(0, 10));
     const reliability = Math.max(
       0,
       100 - Number(cleanerProfile.cancellation_count ?? 0) * 10,
@@ -246,6 +251,7 @@ export async function runMatchingEngine(
       !excluded.has(candidate.id) &&
       !absentCleaners.has(candidate.id) &&
       !insuranceExpired &&
+      !rightToWorkEnded &&
       slotAvailable &&
       !conflict &&
       tierOk &&
@@ -273,6 +279,7 @@ export async function runMatchingEngine(
           in_radius: inRadius,
           equipment_gap: equipmentGap,
           insurance_expired: insuranceExpired,
+          right_to_work_ended: rightToWorkEnded,
           postcode_match: postcodeMatch,
           reliability_ok: reliabilityOk,
           slot_available: slotAvailable,

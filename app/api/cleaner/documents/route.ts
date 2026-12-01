@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { CLEANER_DOCUMENT_LABELS, documentStatusColumn } from "@/lib/cleaner/document-reviews";
 import { MAX_DBS_DOCUMENT_PAGES, serializeDocumentList } from "@/lib/cleaner/document-urls";
+import { DBS_RENEWAL_YEARS, dbsRenewalDate, documentRenewableEarly } from "@/lib/cleaner/document-due";
 import { openInfoRequest, withInfoResponse } from "@/lib/cleaner/info-request";
 import {
   MAX_RIGHT_TO_WORK_DOCUMENT_PAGES,
@@ -20,6 +21,8 @@ import { getRequestUser } from "@/lib/supabase/request-client";
  */
 const schema = z.discriminatedUnion("kind", [
   z.object({
+    // A new DBS needs its issue date: it's renewed every 3 years from it.
+    issued_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     kind: z.enum(["id", "dbs", "utr"]),
     paths: z.array(z.string().trim().min(1)).min(1).max(MAX_DBS_DOCUMENT_PAGES),
   }),
@@ -72,7 +75,11 @@ export async function POST(request: Request) {
 
   const statusColumn = documentStatusColumn(input.kind);
   const currentStatus = String(cleaner[statusColumn] ?? "missing");
-  if (!REPLACEABLE.has(currentStatus)) {
+  // An approved document can be renewed from 60 days before it runs out.
+  if (
+    !REPLACEABLE.has(currentStatus) &&
+    !(currentStatus === "verified" && documentRenewableEarly(input.kind, cleaner))
+  ) {
     return NextResponse.json(
       { error: "This has already been approved." },
       { status: 409 },
@@ -121,7 +128,32 @@ export async function POST(request: Request) {
     if (input.kind === "id" || input.kind === "dbs") {
       updates[input.kind === "id" ? "id_document_url" : "dbs_document_url"] =
         input.paths.length === 1 ? input.paths[0] : JSON.stringify(input.paths);
-      if (input.kind === "dbs") updates.dbs_path = "have";
+      if (input.kind === "dbs") {
+        const today = new Date().toISOString().slice(0, 10);
+        if (!input.issued_on) {
+          return NextResponse.json(
+            { error: "Enter the date your DBS certificate was issued." },
+            { status: 400 },
+          );
+        }
+        if (input.issued_on > today) {
+          return NextResponse.json(
+            { error: "The issue date can't be in the future." },
+            { status: 400 },
+          );
+        }
+        const renewal = dbsRenewalDate(input.issued_on);
+        if (renewal && renewal <= today) {
+          return NextResponse.json(
+            {
+              error: `This certificate is more than ${DBS_RENEWAL_YEARS} years old. Apply for a new DBS check and upload that one.`,
+            },
+            { status: 400 },
+          );
+        }
+        updates.dbs_path = "have";
+        updates.dbs_issued_on = input.issued_on;
+      }
     } else if (input.kind === "utr") {
       updates.utr_document_url = input.paths[0];
       updates.utr_path = "have";
