@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { logAdminAction, requireAdmin } from "@/lib/admin/auth";
+import { cleanerApprovalBlockers } from "@/lib/admin/cleaner-approval";
 import {
   CLEANER_DOCUMENT_LABELS,
   documentStatusColumn,
@@ -15,7 +16,6 @@ import {
   mergeVerificationFlags,
   reasonSuggestsUnreadableDoc,
 } from "@/lib/cleaner/onboarding-compliance";
-import { parseDocumentUrls } from "@/lib/cleaner/document-urls";
 import { sendBrandedEmail } from "@/lib/email/send-email";
 import {
   createInAppNotification,
@@ -31,6 +31,7 @@ const schema = z.object({
     "set_tier",
     "complete_interview",
     "fail_interview",
+    "reopen_interview",
     "approve_skills",
     "request_info",
     "review_document",
@@ -57,6 +58,7 @@ const DEFAULT_ACTION_NOTES: Record<string, string> = {
   approve: "Approved for live jobs after onboarding call and document checks.",
   approve_skills: "Specialist skills approved.",
   complete_interview: "Onboarding call marked complete.",
+  reopen_interview: "Onboarding call reopened.",
   review_document: "Approved.",
   set_tier: "Tier updated by admin.",
 };
@@ -112,7 +114,7 @@ export async function POST(
   const { data: current } = await auth.admin
     .from("cleaner_profiles")
     .select(
-      "tier,performance_score,total_jobs,interview_status,skills_exam_passed,headshot_url,headshot_status,utr_number,utr_document_url,utr_document_status,dbs_document_url,dbs_document_status,id_document_url,id_document_status,insurance_certificate_url,insurance_status,right_to_work_route,right_to_work_status,right_to_work_restriction,verification_flags,insurance_expiry_date",
+      "tier,performance_score,total_jobs,interview_status,skills_exam_passed,status,headshot_url,headshot_status,utr_number,utr_document_url,utr_document_status,dbs_document_url,dbs_document_status,id_document_url,id_document_status,insurance_certificate_url,insurance_status,right_to_work_route,right_to_work_status,right_to_work_restriction,verification_flags,insurance_expiry_date",
     )
     .eq("id", params.id)
     .single();
@@ -133,103 +135,11 @@ export async function POST(
   }
 
   if (action === "approve") {
-    if (current?.interview_status !== "completed") {
+    // Same checklist the admin page shows next to the button.
+    const blockers = cleanerApprovalBlockers(current);
+    if (blockers.length > 0) {
       return NextResponse.json(
-        {
-          error:
-            "Mark the onboarding call as completed before approving for live jobs.",
-        },
-        { status: 400 },
-      );
-    }
-    if (!current?.skills_exam_passed) {
-      return NextResponse.json(
-        { error: "Cleaner has not passed the skills exam." },
-        { status: 400 },
-      );
-    }
-    if (!current?.headshot_url) {
-      return NextResponse.json(
-        { error: "Cleaner has not uploaded a headshot." },
-        { status: 400 },
-      );
-    }
-    if (
-      current?.utr_document_status !== "verified" &&
-      !current?.utr_number
-    ) {
-      return NextResponse.json(
-        { error: "Cleaner has not provided a UTR." },
-        { status: 400 },
-      );
-    }
-
-    const pendingDocs: string[] = [];
-    const requireVerified = (
-      label: string,
-      status: string | null | undefined,
-      hasFile: boolean,
-    ) => {
-      if (!hasFile) return;
-      if (status !== "verified") pendingDocs.push(label);
-    };
-    requireVerified(
-      "Headshot",
-      current?.headshot_status,
-      Boolean(current?.headshot_url),
-    );
-    requireVerified(
-      "Government ID",
-      current?.id_document_status,
-      parseDocumentUrls(current?.id_document_url).some(Boolean),
-    );
-    requireVerified(
-      "DBS",
-      current?.dbs_document_status,
-      parseDocumentUrls(current?.dbs_document_url).some(Boolean),
-    );
-    requireVerified(
-      "UTR proof",
-      current?.utr_document_status,
-      Boolean(current?.utr_document_url),
-    );
-    requireVerified(
-      "Insurance",
-      current?.insurance_status,
-      Boolean(current?.insurance_certificate_url),
-    );
-    // Identity and right to work are always required.
-    if (!parseDocumentUrls(current?.id_document_url).some(Boolean)) {
-      pendingDocs.push("Government ID (not uploaded)");
-    }
-    if (current?.right_to_work_status !== "verified") {
-      pendingDocs.push(
-        current?.right_to_work_route
-          ? "Right to work"
-          : "Right to work (not provided yet)",
-      );
-    } else if (
-      current?.right_to_work_route === "share_code" &&
-      current?.right_to_work_restriction !== "unrestricted" &&
-      current?.right_to_work_restriction !== "restricted"
-    ) {
-      pendingDocs.push(
-        "Right to work (record restricted or non-restricted work from the GOV.UK check)",
-      );
-    }
-    // An uploaded policy that has already run out doesn't cover live jobs.
-    if (
-      current?.insurance_certificate_url &&
-      current?.insurance_expiry_date &&
-      String(current.insurance_expiry_date) < new Date().toISOString().slice(0, 10)
-    ) {
-      pendingDocs.push("Insurance (expired: ask for the renewed certificate)");
-    }
-    if (pendingDocs.length > 0) {
-      return NextResponse.json(
-        {
-          error: `Approve or reject each uploaded document first: ${pendingDocs.join(", ")}.`,
-        },
+        { error: `Before going live, finish: ${blockers.join(", ")}.` },
         { status: 400 },
       );
     }
@@ -253,6 +163,13 @@ export async function POST(
     updates.interview_notes = reason;
     updates.interview_completed_at = new Date().toISOString();
     updates.interview_completed_by = auth.user.id;
+  }
+
+  // Undo a call outcome marked by mistake (or give a second call).
+  if (action === "reopen_interview") {
+    updates.interview_status = "awaiting";
+    updates.interview_completed_at = null;
+    updates.interview_completed_by = null;
   }
 
   if (action === "fail_interview") {
@@ -394,6 +311,12 @@ export async function POST(
     },
     reason,
   });
+
+  // Reopening a call is internal; the cleaner isn't told.
+  if (action === "reopen_interview") {
+    revalidatePath(`/admin/cleaners/${params.id}`);
+    return NextResponse.json({ success: true });
+  }
 
   const documentLabel =
     document_kind && isCleanerDocumentKind(document_kind)

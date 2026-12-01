@@ -30,6 +30,7 @@ import {
   adminVisibleVerificationFlags,
   documentReviewNoteFor,
 } from "@/lib/cleaner/document-reviews";
+import { cleanerApprovalBlockers } from "@/lib/admin/cleaner-approval";
 import { parseDocumentList } from "@/lib/cleaner/document-urls";
 import {
   DBS_CHECK_URL,
@@ -238,27 +239,35 @@ export default async function AdminCleanerPage({
       </div>
 
       <CleanerReviewPanel
+        approvalBlockers={cleanerApprovalBlockers(cleaner)}
         bio={cleaner.bio}
         cleanerId={params.id}
         currentStatus={cleaner.status}
         currentTier={cleaner.tier as CleanerTier}
         documentChecks={[
           {
-            done: cleaner.utr_document_status === "verified",
+            done:
+              cleaner.utr_document_status === "verified" ||
+              (!cleaner.utr_document_url && Boolean(cleaner.utr_number)),
             label: "UTR",
             detail: reviewLabel(cleaner.utr_document_status, cleaner.utr_path, {
               kind: "utr",
             }),
           },
           {
-            done: cleaner.dbs_document_status === "verified",
+            // Optional: only an uploaded certificate needs approving.
+            done:
+              cleaner.dbs_document_status === "verified" ||
+              !dbsFilled.length,
             label: "DBS",
             detail: reviewLabel(cleaner.dbs_document_status, cleaner.dbs_path, {
               kind: "dbs",
             }),
           },
           {
-            done: cleaner.insurance_status === "verified",
+            done:
+              cleaner.insurance_status === "verified" ||
+              !cleaner.insurance_certificate_url,
             label: "Insurance",
             detail: reviewLabel(cleaner.insurance_status, cleaner.insurance_path, {
               kind: "insurance",
