@@ -99,7 +99,7 @@ export const SEO_AREA_REDIRECTS: Record<string, string> = {
   sparkbrook: "moseley-and-kings-heath",
   sparkhill: "moseley-and-kings-heath",
   springfield: "moseley-and-kings-heath",
-  "hall-green": "moseley-and-kings-heath",
+  "hall-green": "hall-green-solihull-border",
   "wake-green": "moseley-and-kings-heath",
   billesley: "moseley-and-kings-heath",
   brandwood: "moseley-and-kings-heath",
