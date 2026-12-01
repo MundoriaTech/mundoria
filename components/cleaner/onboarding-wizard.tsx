@@ -101,6 +101,7 @@ import {
 } from "@/lib/cleaner/right-to-work";
 import { ownStoragePath } from "@/lib/storage/own-object";
 import { uploadWithProgress } from "@/lib/storage/upload-with-progress";
+import { CITY_COVERAGE_POSTCODES } from "@/lib/geo/coverage-postcodes";
 import { createBrowserClient } from "@/lib/supabase/client";
 import {
   DAY_WINDOW_END_MINUTES,
@@ -125,10 +126,17 @@ const DEFAULT_RADIUS_MILES = 8;
 const MAX_WORKING_DISTRICTS = 6;
 const MILES_TO_METRES = 1609.344;
 
-const COVERAGE_SHORTCUTS = birminghamPostcodesForPicker().map((item) => ({
-  label: `${item.name} · ${item.prefix}`,
-  prefix: item.prefix,
-}));
+const COVERAGE_SHORTCUTS = [
+  ...birminghamPostcodesForPicker().map((item) => ({
+    label: `${item.name} · ${item.prefix}`,
+    prefix: item.prefix,
+  })),
+  // Searchable by city name too ("Coventry", "Nottingham"…).
+  ...CITY_COVERAGE_POSTCODES.map((item) => ({
+    label: `${item.city}: ${item.name} · ${item.prefix}`,
+    prefix: item.prefix,
+  })),
+];
 
 function ukOutwardCode(value: string) {
   const cleaned = value.trim().toUpperCase().replace(/\s+/g, " ");
