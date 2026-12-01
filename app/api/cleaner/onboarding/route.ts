@@ -28,10 +28,11 @@ import {
 } from "@/lib/cleaner/onboarding-compliance";
 import {
   CHARTER_AGREEMENTS,
-  scoreSkillsExam,
   SKILLS_EXAM_PASS_SCORE,
   SKILLS_EXAM_QUESTIONS,
 } from "@/lib/cleaner/skills-exam";
+import { listSkillsExamAttempts, skillsExamLock } from "@/lib/cleaner/skills-exam-attempts";
+import { scoreSkillsExam } from "@/lib/cleaner/skills-exam-key";
 import {
   hasAnyDocument,
   parseDocumentList,
@@ -516,6 +517,16 @@ export async function POST(request: Request) {
     );
   }
 
+  // Marked here with the server-side answer key, and the quiz lock applies.
+  const examLock = skillsExamLock(await listSkillsExamAttempts(admin, user.id));
+  if (examLock.lockedUntil) {
+    return NextResponse.json(
+      {
+        error: `The skills check is locked until ${new Date(examLock.lockedUntil).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/London" })}. Re-read the training, then try again.`,
+      },
+      { status: 423 },
+    );
+  }
   const exam = scoreSkillsExam(parsed.data.skills_exam_answers);
   if (!exam.passed) {
     return NextResponse.json(

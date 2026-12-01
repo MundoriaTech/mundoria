@@ -44,6 +44,7 @@ export function CleanerReviewPanel({
   medallionScore,
   skillsAssessmentStatus = null,
   skillsExamPassed,
+  skillsExamHistory = null,
   skillsExamScore,
   specialistReviewRequired = false,
   totalJobs,
@@ -64,6 +65,14 @@ export function CleanerReviewPanel({
   medallionScore: number;
   skillsAssessmentStatus?: string | null;
   skillsExamPassed: boolean;
+  /** Server-marked quiz attempts: how they got on and what to go over. */
+  skillsExamHistory?: {
+    attempts: number;
+    best: number;
+    passedOnAttempt: number | null;
+    total: number;
+    weakTopics: Array<{ times: number; topic: string }>;
+  } | null;
   skillsExamScore: number | null;
   specialistReviewRequired?: boolean;
   totalJobs: number;
@@ -218,9 +227,13 @@ export function CleanerReviewPanel({
     {
       done: skillsExamPassed,
       label: "Skills exam",
-      detail: skillsExamPassed
-        ? `Passed${skillsExamScore != null ? ` (${skillsExamScore})` : ""}`
-        : "Not passed",
+      detail: skillsExamHistory
+        ? skillsExamHistory.passedOnAttempt
+          ? `Passed on attempt ${skillsExamHistory.passedOnAttempt} of ${skillsExamHistory.attempts}${skillsExamScore != null ? ` (${skillsExamScore}/${skillsExamHistory.total})` : ""}`
+          : `Not passed yet: ${skillsExamHistory.attempts} attempt${skillsExamHistory.attempts === 1 ? "" : "s"}, best ${skillsExamHistory.best}/${skillsExamHistory.total}`
+        : skillsExamPassed
+          ? `Passed${skillsExamScore != null ? ` (${skillsExamScore})` : ""}`
+          : "Not passed",
     },
     ...documentChecks.map((check) => ({
       done: check.done,
@@ -299,6 +312,17 @@ export function CleanerReviewPanel({
                 : "No call booked yet. Mark the outcome after you’ve spoken to them."
             }
           >
+            {skillsExamHistory?.weakTopics.length ? (
+              <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs leading-5">
+                <p className="font-semibold text-foreground">Go over on the call</p>
+                <p className="mt-0.5 text-muted-foreground">
+                  From their quiz attempts:{" "}
+                  {skillsExamHistory.weakTopics
+                    .map((item) => (item.times > 1 ? `${item.topic} (missed ${item.times} times)` : item.topic))
+                    .join(", ")}
+                </p>
+              </div>
+            ) : null}
             <Button
               className="min-h-11 w-full"
               disabled={busy}

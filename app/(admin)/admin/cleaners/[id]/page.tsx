@@ -32,6 +32,8 @@ import {
 } from "@/lib/cleaner/document-reviews";
 import { cleanerApprovalBlockers } from "@/lib/admin/cleaner-approval";
 import { readInfoRequest } from "@/lib/cleaner/info-request";
+import { listSkillsExamAttempts, weakTopics } from "@/lib/cleaner/skills-exam-attempts";
+import { scoreSkillsExam } from "@/lib/cleaner/skills-exam-key";
 import { parseDocumentList } from "@/lib/cleaner/document-urls";
 import {
   DBS_CHECK_URL,
@@ -191,6 +193,18 @@ export default async function AdminCleanerPage({
     ];
 
   const reviewLabel = verificationLifecycleLabel;
+  // Quiz history for the Decide panel: attempts and topics to go over.
+  const examAttempts = await listSkillsExamAttempts(admin, params.id);
+  const passIndex = examAttempts.findIndex((attempt) => attempt.passed);
+  const examHistory = examAttempts.length
+    ? {
+        attempts: examAttempts.length,
+        best: Math.max(...examAttempts.map((attempt) => attempt.score)),
+        passedOnAttempt: passIndex >= 0 ? examAttempts.length - passIndex : null,
+        total: examAttempts[0].total,
+        weakTopics: weakTopics(examAttempts),
+      }
+    : null;
   const verificationFlags =
     (cleaner.verification_flags ?? {}) as Record<string, unknown>;
   const verificationFlagList = adminVisibleVerificationFlags(verificationFlags);
@@ -328,6 +342,7 @@ export default async function AdminCleanerPage({
         }
         skillsExamPassed={Boolean(cleaner.skills_exam_passed)}
         skillsExamScore={cleaner.skills_exam_score ?? null}
+        skillsExamHistory={examHistory}
         specialistReviewRequired={Boolean(cleaner.specialist_review_required)}
         totalJobs={cleaner.total_jobs}
         yearsExperience={cleaner.years_experience ?? 0}
@@ -642,6 +657,13 @@ export default async function AdminCleanerPage({
           (cleaner.skills_exam_answers as Record<string, number | number[]> | null) ?? null
         }
         skillsExamScore={cleaner.skills_exam_score}
+        skillsExamWrongIds={
+          cleaner.skills_exam_answers
+            ? scoreSkillsExam(
+                cleaner.skills_exam_answers as Record<string, number | number[]>,
+              ).wrongIds
+            : null
+        }
         transportMode={cleaner.transport_mode}
         utrNumber={cleaner.utr_number}
         utrPath={cleaner.utr_path}

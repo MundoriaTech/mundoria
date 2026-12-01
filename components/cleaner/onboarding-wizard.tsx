@@ -84,10 +84,8 @@ import {
 } from "@/lib/cleaner/onboarding-compliance";
 import {
   CHARTER_AGREEMENTS,
-  SKILLS_EXAM_PASS_SCORE,
   SKILLS_EXAM_QUESTIONS,
   answerIsComplete,
-  scoreSkillsExam,
   type SkillsExamAnswer,
 } from "@/lib/cleaner/skills-exam";
 import {
@@ -562,6 +560,8 @@ type OnboardingData = {
   safety_acknowledged: boolean;
   services: string[];
   skills_exam_answers: Record<string, SkillsExamAnswer>;
+  /** Set when the server marked the current answers as a pass. */
+  skills_exam_passed_check: boolean;
   specialised_equipment: string[];
   specialised_training: string;
   training_agreements: boolean[];
@@ -702,6 +702,7 @@ export function OnboardingWizard({
     safety_acknowledged: Boolean(cleaner.safety_acknowledged_at),
     services: [] as string[],
     skills_exam_answers: {},
+    skills_exam_passed_check: false,
     specialised_equipment: cleaner.specialised_equipment ?? [],
     specialised_training: cleaner.specialised_training ?? "",
     training_agreements: CHARTER_AGREEMENTS.map(() => false),
@@ -2039,8 +2040,14 @@ function StepBody({
         agreements={data.training_agreements}
         answers={data.skills_exam_answers}
         error={issueFor("quiz")}
+        examPassed={data.skills_exam_passed_check}
         onAgreements={(next) => onUpdate("training_agreements", next)}
-        onAnswers={(next) => onUpdate("skills_exam_answers", next)}
+        onAnswers={(next) => {
+          onUpdate("skills_exam_answers", next);
+          // Changed answers need checking again.
+          if (data.skills_exam_passed_check) onUpdate("skills_exam_passed_check", false);
+        }}
+        onExamPassed={() => onUpdate("skills_exam_passed_check", true)}
       />
     );
   }
@@ -3967,6 +3974,8 @@ function sanitizeOnboardingData(value: OnboardingData): OnboardingData {
       .map((service) => service.trim())
       .filter(Boolean),
     skills_exam_answers: sanitizeExamAnswers(value.skills_exam_answers),
+    // Re-checked with the server after a reload.
+    skills_exam_passed_check: false,
     specialised_equipment: stringList(value.specialised_equipment),
     specialised_training: String(value.specialised_training ?? "").trim(),
     training_agreements: CHARTER_AGREEMENTS.map(
@@ -4156,11 +4165,10 @@ function validateStep(stepId: StepId, value: OnboardingData): FieldIssue | null 
     if (!data.training_agreements.every(Boolean)) {
       return issue("quiz", "Tick every agreement on the Mundoria Pro charter.");
     }
-    const exam = scoreSkillsExam(data.skills_exam_answers);
-    if (!exam.passed) {
+    if (!data.skills_exam_passed_check) {
       return issue(
         "quiz",
-        `You scored ${exam.score}/${exam.total}. You need ${SKILLS_EXAM_PASS_SCORE} or more. Review and try again.`,
+        "Check your answers first: go to the Cleaning skills page and press Next.",
       );
     }
   }
