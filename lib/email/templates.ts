@@ -24,6 +24,7 @@ export type EmailTemplateId =
   | "cleaner.account_update"
   | "cleaner.application_approved"
   | "cleaner.application_needs_info"
+  | "cleaner.application_on_hold"
   | "cleaner.application_rejected"
   | "cleaner.application_submitted"
   | "cleaner.job_accepted"
@@ -632,17 +633,51 @@ function resolveTemplate(
       };
     case "cleaner.application_needs_info":
       return {
-        body:
-          string(data.reason) ||
-          "We need a little more information before we can finish reviewing your application. Please check the details below and update your profile.",
+        body: [
+          "We need a little more from you. What we need is below.",
+          "You can reply or upload what's needed from your Mundoria profile. Once you do, we'll pick it up straight away.",
+        ].join("\n\n"),
         buttonHref: `${appUrl}/cleaner/profile`,
-        buttonLabel: "Update application",
+        buttonLabel: "Reply or upload",
         cards: [{ label: "What we need", value: data.reason }],
-        preview: "Mundoria needs more information on your application.",
+        intro: hello,
+        preview: "Mundoria needs a little more information from you.",
         subject: "Action required: more information needed",
         title: "Action required",
         tone: "warning",
       };
+    case "cleaner.application_on_hold":
+      return data.live
+        ? {
+            body: [
+              "We've paused your Mundoria account from new jobs for now. The reason is below.",
+              "We'll be in touch about any jobs you've already accepted. Once this is sorted, we'll put you back on live jobs.",
+              "If you have questions, reach us at hello@mundoria.co.uk or call 0121 798 9039.",
+            ].join("\n\n"),
+            buttonHref: `${appUrl}/cleaner/profile`,
+            buttonLabel: "Open my profile",
+            cards: [{ label: "Note from Mundoria", value: data.reason }],
+            intro: hello,
+            preview: "Your account is paused from new jobs for now.",
+            subject: "Your Mundoria account is paused from new jobs",
+            title: "Paused from live jobs",
+            tone: "warning",
+          }
+        : {
+            body: [
+              "Thank you for applying to clean with Mundoria. We've put your application on hold for now. This isn't a final decision.",
+              "The note below explains why. Once it's sorted, we'll carry on with your review.",
+              "If you have questions, reach us at hello@mundoria.co.uk or call 0121 798 9039.",
+            ].join("\n\n"),
+            buttonHref: `${appUrl}/cleaner/profile`,
+            buttonLabel: "View my application",
+            cards: [{ label: "Note from Mundoria", value: data.reason }],
+            intro: hello,
+            preview: "Your application is on hold for now. Here's why.",
+            subject: "Your Mundoria application is on hold",
+            title: "Application on hold",
+            tone: "warning",
+          };
     case "cleaner.application_rejected":
       return {
         body: [

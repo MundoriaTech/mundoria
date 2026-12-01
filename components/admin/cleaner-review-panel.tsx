@@ -11,6 +11,7 @@ import {
   ADMIN_INTERVIEW_STATUS_LABEL,
   adminCleanerStatusLabel,
 } from "@/lib/admin/cleaner-status";
+import type { InfoRequest } from "@/lib/cleaner/info-request";
 import { formatInterviewSlot } from "@/lib/cleaner/interview-slots";
 import { cn } from "@/lib/utils";
 import type { CleanerTier, InterviewStatus } from "@/types/cleaner";
@@ -36,6 +37,7 @@ export function CleanerReviewPanel({
   currentStatus,
   currentTier,
   documentChecks = [],
+  infoRequest = null,
   onboardingComplete = true,
   interviewScheduledAt = null,
   interviewStatus,
@@ -54,6 +56,8 @@ export function CleanerReviewPanel({
   currentStatus: string;
   currentTier: CleanerTier;
   documentChecks?: Array<{ detail: string; done: boolean; label: string }>;
+  /** The latest "Request more info" and the cleaner's reply, if any. */
+  infoRequest?: InfoRequest | null;
   onboardingComplete?: boolean;
   interviewScheduledAt?: string | null;
   interviewStatus: InterviewStatus;
@@ -399,8 +403,30 @@ export function CleanerReviewPanel({
         {!isRemoved ? (
           <DecisionPhase
             title="Follow up"
-            hint="Your note is sent to the cleaner."
+            hint="Your note is sent to the cleaner by email, in the app and as a push notification."
           >
+            {infoRequest ? (
+              <div
+                className={cn(
+                  "rounded-lg border px-3 py-2.5 text-xs leading-5",
+                  infoRequest.responded_at
+                    ? "border-emerald-200 bg-emerald-50"
+                    : "border-amber-200 bg-amber-50",
+                )}
+              >
+                <p className="font-semibold text-foreground">
+                  {infoRequest.responded_at
+                    ? `Cleaner replied ${formatShortDate(infoRequest.responded_at)}`
+                    : `Waiting on the cleaner since ${formatShortDate(infoRequest.requested_at)}`}
+                </p>
+                <p className="mt-1 text-muted-foreground">You asked: {infoRequest.note}</p>
+                {infoRequest.response ? (
+                  <p className="mt-1 whitespace-pre-line text-foreground">
+                    They said: {infoRequest.response}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
             <Input
               onChange={(event) => setFollowNote(event.target.value)}
               placeholder="e.g. Please re-upload a clearer DBS certificate"
@@ -471,6 +497,16 @@ export function CleanerReviewPanel({
       </section>
     </div>
   );
+}
+
+function formatShortDate(value: string) {
+  return new Date(value).toLocaleString("en-GB", {
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    month: "short",
+    timeZone: "Europe/London",
+  });
 }
 
 function DecisionPhase({

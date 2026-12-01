@@ -6,6 +6,11 @@ import { z } from "zod";
 import { logAdminAction, requireAdmin } from "@/lib/admin/auth";
 import { cleanerApprovalBlockers } from "@/lib/admin/cleaner-approval";
 import {
+  readInfoRequest,
+  withInfoRequest,
+  withoutInfoRequest,
+} from "@/lib/cleaner/info-request";
+import {
   CLEANER_DOCUMENT_LABELS,
   documentStatusColumn,
   documentVerifiedColumn,
@@ -258,6 +263,30 @@ export async function POST(
       );
     }
   }
+  // Track the request so admins see it's waiting on the cleaner, and the
+  // cleaner sees what was asked and can reply. Going live closes it.
+  if (action === "request_info") {
+    updates.verification_flags = withInfoRequest(
+      (updates.verification_flags as Record<string, unknown> | undefined) ??
+        (current?.verification_flags as Record<string, unknown> | null),
+      reason,
+      auth.user.id,
+    );
+  }
+  // Putting someone on hold settles a request they've already answered.
+  if (action === "reject") {
+    const flags =
+      (updates.verification_flags as Record<string, unknown> | undefined) ??
+      (current?.verification_flags as Record<string, unknown> | null);
+    if (readInfoRequest(flags)?.responded_at) {
+      updates.verification_flags = withoutInfoRequest(flags);
+    }
+  }
+  if (action === "approve") {
+    updates.verification_flags = withoutInfoRequest(
+      current?.verification_flags as Record<string, unknown> | null,
+    );
+  }
   if (action === "approve_skills") {
     updates.skills_assessment_status = "approved";
     updates.specialist_review_required = false;
@@ -318,6 +347,10 @@ export async function POST(
     return NextResponse.json({ success: true });
   }
 
+  // Status before this action: "on hold" reads differently for a live cleaner.
+  const wasLive =
+    current?.status === "certified" || current?.status === "active";
+
   const documentLabel =
     document_kind && isCleanerDocumentKind(document_kind)
       ? CLEANER_DOCUMENT_LABELS[document_kind]
@@ -327,7 +360,9 @@ export async function POST(
     action === "approve"
       ? "You are approved and can now receive cleaning jobs."
       : action === "reject"
-        ? `Your application is on hold. Note from Mundoria: ${reason}`
+        ? wasLive
+          ? `You've been taken off live jobs for now. Note from Mundoria: ${reason}`
+          : `Your application is on hold. Note from Mundoria: ${reason}`
         : action === "request_info"
           ? `We need a little more information to finish reviewing your application: ${reason}`
           : action === "review_document" && document_decision === "verified"
@@ -350,7 +385,9 @@ export async function POST(
     action === "approve"
       ? "You're approved"
       : action === "reject"
-        ? "Application on hold"
+        ? wasLive
+          ? "Paused from live jobs"
+          : "Application on hold"
         : action === "request_info"
           ? "More information needed"
           : action === "review_document" && document_decision === "verified"
@@ -435,13 +472,14 @@ export async function POST(
             action === "review_document"
               ? `${documentLabel}: ${reason}`
               : reason,
+          live: action === "reject" && wasLive ? "yes" : undefined,
           tier: action === "approve" ? "Silver" : undefined,
         },
         template:
           action === "approve"
             ? "cleaner.application_approved"
             : action === "reject"
-              ? "cleaner.application_rejected"
+              ? "cleaner.application_on_hold"
               : "cleaner.application_needs_info",
         to: recipient.email as string,
       });

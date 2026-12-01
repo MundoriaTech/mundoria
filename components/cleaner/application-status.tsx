@@ -1,6 +1,7 @@
 import { CheckCircle2, Clock3, FileWarning, PhoneCall } from "lucide-react";
 import Link from "next/link";
 
+import { InfoRequestCard } from "@/components/cleaner/info-request-card";
 import { verificationLifecycleLabel } from "@/lib/cleaner/onboarding-compliance";
 import { formatInterviewSlot } from "@/lib/cleaner/interview-slots";
 import type { CleanerProfile } from "@/types/cleaner";
@@ -59,6 +60,8 @@ export function ApplicationStatus({ cleaner, firstName }: { cleaner: CleanerProf
         </p>
         {reference ? <p className="mt-3 text-xs text-[#6f6a82]">Reference {reference}</p> : null}
       </section>
+
+      <InfoRequestCard flags={cleaner.verification_flags} />
 
       <section className="rounded-[1.5rem] border border-[#e8e0f5] bg-white p-6 text-[#1c133b] shadow-sm">
         <div className="flex gap-3">

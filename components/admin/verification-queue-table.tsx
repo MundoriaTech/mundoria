@@ -5,10 +5,16 @@ import Link from "next/link";
 import { PagedTable } from "@/components/shared/paged-list";
 import { ukDate } from "@/lib/admin/format";
 import { PAGE_SIZES } from "@/lib/pagination";
+import { readInfoRequest } from "@/lib/cleaner/info-request";
 import { cn } from "@/lib/utils";
 
 // Flags the detail page handles separately; not real warnings.
-const HIDDEN_FLAGS = new Set(["document_reviews", "unreadable_doc_hint", "unreadable_doc_kind"]);
+const HIDDEN_FLAGS = new Set([
+  "document_reviews",
+  "info_request",
+  "unreadable_doc_hint",
+  "unreadable_doc_kind",
+]);
 
 const CHECKS = [
   { column: "id_document_status", label: "ID" },
@@ -54,6 +60,7 @@ export function VerificationQueueTable({
           const profile = Array.isArray(row.profile)
             ? row.profile[0]
             : row.profile;
+          const request = readInfoRequest(row.verification_flags);
           const flags = Object.entries(row.verification_flags ?? {})
             .filter(([flag, on]) => Boolean(on) && !HIDDEN_FLAGS.has(flag))
             .map(([flag]) => flag.replaceAll("_", " "));
@@ -67,6 +74,19 @@ export function VerificationQueueTable({
                   {profile?.full_name ?? "Cleaner"}
                 </Link>
                 <p className="text-xs text-muted-foreground">{profile?.email}</p>
+                {request ? (
+                  <span
+                    className={cn(
+                      "mt-1 inline-block rounded-full px-2 py-0.5 text-xs font-semibold",
+                      request.responded_at
+                        ? "bg-emerald-100 text-emerald-900"
+                        : "bg-amber-100 text-amber-900",
+                    )}
+                    title={request.note}
+                  >
+                    {request.responded_at ? "Cleaner replied" : "Waiting on cleaner"}
+                  </span>
+                ) : null}
               </td>
               {CHECKS.map((check) => {
                 const value = String(row[check.column] ?? "missing");

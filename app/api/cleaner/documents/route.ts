@@ -2,8 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { CLEANER_DOCUMENT_LABELS, documentStatusColumn } from "@/lib/cleaner/document-reviews";
-import { MAX_DBS_DOCUMENT_PAGES } from "@/lib/cleaner/document-urls";
-import { serializeDocumentList } from "@/lib/cleaner/document-urls";
+import { MAX_DBS_DOCUMENT_PAGES, serializeDocumentList } from "@/lib/cleaner/document-urls";
+import { openInfoRequest, withInfoResponse } from "@/lib/cleaner/info-request";
 import {
   MAX_RIGHT_TO_WORK_DOCUMENT_PAGES,
   normaliseShareCode,
@@ -148,10 +148,19 @@ export async function POST(request: Request) {
     updates.verification_flags = flags;
   }
 
+  // An upload answers an open "more info" request.
+  const label = CLEANER_DOCUMENT_LABELS[input.kind];
+  const answersRequest = Boolean(openInfoRequest(flags));
+  if (answersRequest) {
+    updates.verification_flags = withInfoResponse(
+      flags,
+      `Sent a new ${label.toLowerCase()} for review.`,
+    );
+  }
+
   const { error } = await admin.from("cleaner_profiles").update(updates).eq("id", user.id);
   if (error) return NextResponse.json({ error: error.message }, { status: 400 });
 
-  const label = CLEANER_DOCUMENT_LABELS[input.kind];
   await alertAdmins(
     "cleaner_document_uploaded",
     `A cleaner sent a new ${label.toLowerCase()} to review`,

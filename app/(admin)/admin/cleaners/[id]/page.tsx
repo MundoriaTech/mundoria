@@ -31,6 +31,7 @@ import {
   documentReviewNoteFor,
 } from "@/lib/cleaner/document-reviews";
 import { cleanerApprovalBlockers } from "@/lib/admin/cleaner-approval";
+import { readInfoRequest } from "@/lib/cleaner/info-request";
 import { parseDocumentList } from "@/lib/cleaner/document-urls";
 import {
   DBS_CHECK_URL,
@@ -240,6 +241,7 @@ export default async function AdminCleanerPage({
 
       <CleanerReviewPanel
         approvalBlockers={cleanerApprovalBlockers(cleaner)}
+        infoRequest={readInfoRequest(cleaner.verification_flags)}
         bio={cleaner.bio}
         cleanerId={params.id}
         currentStatus={cleaner.status}

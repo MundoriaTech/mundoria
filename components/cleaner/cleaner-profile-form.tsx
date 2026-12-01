@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { ChangeEmailForm } from "@/components/auth/change-email-form";
+import { InfoRequestCard } from "@/components/cleaner/info-request-card";
 import { ReplaceDocument } from "@/components/cleaner/replace-document";
 import {
   StripeEmbeddedPayouts,
@@ -520,6 +521,8 @@ export function CleanerProfileForm({
               ))}
             </div>
           </section>
+
+          <InfoRequestCard flags={cleaner.verification_flags} />
 
           <section className="flex flex-col gap-4 rounded-[22px] bg-white p-4 sm:p-5">
             <SectionBanner title="Documents" />
