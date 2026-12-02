@@ -1,6 +1,7 @@
 import { AdminExtraTime } from "@/components/shared/extra-time";
 import type { ExtraTimeRow } from "@/lib/bookings/extra-time";
 import { PagedSimpleTable } from "@/components/admin/paged-simple-table";
+import { DOC_TYPE_LABELS } from "@/lib/finance-docs/issue";
 import { filterCleanersForBooking, sameAudience } from "@/lib/matching/seed-accounts";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -172,6 +173,11 @@ export default async function AdminBookingPage({ params }: { params: { id: strin
       .order("created_at", { ascending: false })
       .limit(100),
   ]);
+  const { data: financialDocs } = await admin
+    .from("financial_documents")
+    .select("id,doc_type,number,issued_at,total_pence,cleaner_id")
+    .eq("booking_id", params.id)
+    .order("issued_at");
   const emailUserIds = Array.from(
     new Set((emailRows ?? []).map((row) => row.user_id as string | null).filter((id): id is string => Boolean(id))),
   );
@@ -686,6 +692,34 @@ export default async function AdminBookingPage({ params }: { params: { id: strin
             {booking.stripe_setup_intent_id ? <p className="break-all">Setup: {booking.stripe_setup_intent_id}</p> : null}
             {booking.stripe_payment_method_id ? <p className="break-all">Card: {booking.stripe_payment_method_id}</p> : null}
           </div>
+        )}
+      </section>
+      <section className="rounded-xl border bg-card p-4 sm:p-5">
+        <h2 className="font-semibold">Invoices and statements</h2>
+        {financialDocs?.length ? (
+          <ul className="mt-3 divide-y text-sm">
+            {financialDocs.map((doc) => (
+              <li className="flex flex-wrap items-center justify-between gap-2 py-2" key={doc.id}>
+                <span>
+                  <span className="font-mono text-xs font-semibold">{doc.number}</span>{" "}
+                  {DOC_TYPE_LABELS[doc.doc_type as keyof typeof DOC_TYPE_LABELS] ?? doc.doc_type}
+                  {doc.cleaner_id ? ` · ${decisionNames[doc.cleaner_id] ?? "cleaner"}` : ""}
+                  <span className="text-muted-foreground"> · {ukDateTime(doc.issued_at)}</span>
+                </span>
+                <span className="flex items-center gap-3">
+                  <span className="tabular-nums">{formatMoney(Number(doc.total_pence))}</span>
+                  <a className="font-medium text-primary hover:underline" href={`/api/documents/${doc.id}?view=1`} rel="noreferrer" target="_blank">
+                    PDF
+                  </a>
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-2 text-sm text-muted-foreground">
+            None yet. The invoice, commission invoice and settlement statement are issued when payment is taken; credit
+            notes when money is refunded.
+          </p>
         )}
       </section>
       <MatchingDecisionLog

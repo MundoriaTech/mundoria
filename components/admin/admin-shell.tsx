@@ -219,6 +219,7 @@ function pageTitle(pathname: string) {
       return pathname.includes("/new") ? "New Mag post" : "Edit Mag post";
     }
     if (match.href === "/admin/finance" && pathname === "/admin/finance/transactions") return "Transactions";
+    if (match.href === "/admin/finance" && pathname === "/admin/finance/documents") return "Documents";
     if (match.href === "/admin/payouts" && pathname !== "/admin/payouts") return "Payout";
     if (match.href === "/admin/cleaners" && pathname !== "/admin/cleaners") return "Cleaner";
     if (match.href === "/admin/customers" && pathname !== "/admin/customers") return "Customer";
