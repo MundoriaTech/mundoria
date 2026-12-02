@@ -1,6 +1,8 @@
 import Link from "next/link";
 
+import { AccountantPackDownload } from "@/components/admin/accountant-pack-download";
 import { FinanceNav, PeriodChips, StatCard } from "@/components/admin/finance-nav";
+import { packMonths } from "@/lib/admin/accountant-pack";
 import { financeSummary, FINANCE_PERIODS, type FinancePeriod } from "@/lib/admin/finance-summary";
 import { requireAdminArea } from "@/lib/admin/page-access";
 import { formatMoney } from "@/lib/customer/services";
@@ -138,10 +140,21 @@ export default async function AdminFinancePage({ searchParams }: { searchParams:
           </section>
 
           <section className={card}>
+            <h2 className="font-semibold text-[#1E1848]">Monthly accountant pack</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              One zip for the month: a summary, every Stripe transaction, each visit with cleaner pay and margin,
+              cleaner payouts and their booking lines, and a README explaining each file.
+            </p>
+            <div className="mt-4">
+              <AccountantPackDownload months={packMonths()} />
+            </div>
+          </section>
+
+          <section className={card}>
             <h2 className="font-semibold text-[#1E1848]">Not here yet</h2>
             <p className="mt-1 text-sm text-muted-foreground">
               Customer invoices, cleaner settlement statements, commission invoices and credit notes are waiting on the
-              accountant&apos;s answer on VAT (agent or principal). Until then, export Transactions as CSV for the accountant.
+              accountant&apos;s answer on VAT (agent or principal). Until then, send the accountant the monthly pack above.
             </p>
           </section>
         </>

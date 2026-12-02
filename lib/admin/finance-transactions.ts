@@ -172,15 +172,23 @@ const CSV_HEADERS = [
   "Stripe ID",
 ];
 
-export function transactionsCsv(rows: FinanceTransaction[]) {
-  const label = new Map(TRANSACTION_CATEGORIES.map((item) => [item.key, item.label]));
-  const pounds = (pence: number) => (pence / 100).toFixed(2);
-  const cell = (value: string) => {
+/** CSV text with spreadsheet-formula injection guarded. */
+export function toCsv(headers: string[], rows: Array<Array<string | number | null | undefined>>) {
+  const cell = (raw: string | number | null | undefined) => {
+    const value = raw === null || raw === undefined ? "" : String(raw);
     const safe = /^[=+\-@\t\r]/.test(value) && !/^-?\d/.test(value) ? `'${value}` : value;
     return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
   };
-  const lines = rows.map((row) =>
-    [
+  return [headers, ...rows].map((row) => row.map(cell).join(",")).join("\r\n");
+}
+
+export const pounds = (pence: number | null | undefined) => (Number(pence ?? 0) / 100).toFixed(2);
+
+export function transactionsCsv(rows: FinanceTransaction[]) {
+  const label = new Map(TRANSACTION_CATEGORIES.map((item) => [item.key, item.label]));
+  return toCsv(
+    CSV_HEADERS,
+    rows.map((row) => [
       new Date(row.created).toLocaleString("en-GB", { timeZone: "Europe/London" }),
       label.get(row.category) ?? row.category,
       row.description,
@@ -192,9 +200,6 @@ export function transactionsCsv(rows: FinanceTransaction[]) {
       row.bookingId ?? "",
       row.payoutId ?? "",
       row.stripeId,
-    ]
-      .map((value) => cell(String(value)))
-      .join(","),
+    ]),
   );
-  return [CSV_HEADERS.join(","), ...lines].join("\r\n");
 }
