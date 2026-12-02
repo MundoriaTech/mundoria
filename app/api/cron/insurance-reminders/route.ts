@@ -2,6 +2,7 @@ import * as Sentry from "@sentry/nextjs";
 import { NextResponse } from "next/server";
 
 import { runDocumentExpiryChecks } from "@/lib/cleaner/document-expiry";
+import { sweepFinancialDocuments } from "@/lib/finance-docs/issue";
 import { isAuthorizedCron } from "@/lib/cron/auth";
 import { sendBrandedEmail } from "@/lib/email/send-email";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -101,5 +102,10 @@ export async function GET(request: Request) {
     return null;
   });
 
-  return NextResponse.json({ documents, sent });
+  // Daily catch-up for invoices, statements and credit notes.
+  const financial = await sweepFinancialDocuments().catch((error) => {
+    console.error("[insurance-reminders] financial documents sweep failed", error);
+    return null;
+  });
+  return NextResponse.json({ documents, financial, sent });
 }

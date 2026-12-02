@@ -1,5 +1,6 @@
 "use client";
 
+import { BookingDocuments } from "@/components/customer/booking-documents";
 import {
   Bell,
   Check,
@@ -638,6 +639,7 @@ export function BookingDetail({
               </a>
             </div>
           ) : null}
+          <BookingDocuments bookingId={booking.id} />
         </div>
 
         <aside className="space-y-4">

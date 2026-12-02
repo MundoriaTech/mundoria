@@ -3,6 +3,9 @@ import { NextResponse } from "next/server";
 import { paymentStatusLabel } from "@/lib/customer/payment-status";
 import { receiptAvailable } from "@/lib/customer/receipt";
 import { bookingServiceName } from "@/lib/customer/services";
+import { documentFilename } from "@/lib/finance-docs/access";
+import { issueBookingDocuments, type FinancialDocument } from "@/lib/finance-docs/issue";
+import { renderFinancialDocumentPdf } from "@/lib/finance-docs/pdf";
 import { buildBookingInvoicePdf, type InvoiceLine } from "@/lib/invoices/booking-invoice-pdf";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getRequestUser } from "@/lib/supabase/request-client";
@@ -16,9 +19,9 @@ function hoursLabel(hours: number) {
 }
 
 /**
- * The customer's PDF invoice for a booking, available once the clean is done
- * or paid for (same rule as the receipt page). The invoice number is issued
- * on the first download and kept for every later one.
+ * The customer's PDF invoice for a booking: the numbered MND-INV document
+ * once payment is taken, or the earlier MUN- invoice for bookings that
+ * already had one.
  */
 export async function GET(
   request: Request,
@@ -46,6 +49,37 @@ export async function GET(
       { error: "Your invoice is available once the clean is completed." },
       { status: 409 },
     );
+  }
+
+  // New numbered invoices (MND-INV-…). Bookings that already have an
+  // earlier MUN- invoice keep it, below.
+  const { data: legacy } = await admin
+    .from("booking_invoices")
+    .select("booking_id")
+    .eq("booking_id", booking.id)
+    .maybeSingle();
+  if (!legacy) {
+    await issueBookingDocuments(booking.id);
+    const { data: doc } = await admin
+      .from("financial_documents")
+      .select("*")
+      .eq("source_ref", `invoice:booking:${booking.id}`)
+      .maybeSingle();
+    if (!doc) {
+      return NextResponse.json(
+        { error: "Your invoice is ready once payment is taken, usually the day after your clean." },
+        { status: 409 },
+      );
+    }
+    const document = doc as FinancialDocument;
+    const pdf = await renderFinancialDocumentPdf(document);
+    return new NextResponse(Buffer.from(pdf), {
+      headers: {
+        "Cache-Control": "private, no-store",
+        "Content-Disposition": `attachment; filename="${documentFilename(document)}"`,
+        "Content-Type": "application/pdf",
+      },
+    });
   }
 
   const [{ data: addOns }, { data: extraTime }] = await Promise.all([

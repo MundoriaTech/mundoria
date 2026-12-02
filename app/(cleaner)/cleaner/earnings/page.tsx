@@ -6,7 +6,9 @@ import {
   CompletedJobsHistory,
   PayoutHistoryList,
 } from "@/components/cleaner/earnings-history";
+import { StatementsList, type CleanerStatementRow } from "@/components/cleaner/statements-list";
 import { SectionHeading } from "@/components/customer/dashboard/section-banner";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { getCleanerContext, getCleanerJobs } from "@/lib/cleaner/server";
 import { formatMoney } from "@/lib/customer/services";
 import { refreshCleanerStripeStatus } from "@/lib/stripe/cleaner-connect";
@@ -24,7 +26,7 @@ export default async function CleanerEarningsPage() {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
-  const [ctx, jobs, { data: payouts }] = await Promise.all([
+  const [ctx, jobs, { data: payouts }, { data: statements }] = await Promise.all([
     getCleanerContext(supabase, user.id),
     getCleanerJobs(user.id),
     supabase
@@ -32,6 +34,14 @@ export default async function CleanerEarningsPage() {
       .select("*")
       .eq("cleaner_id", user.id)
       .order("created_at", { ascending: false }),
+    // Server-only table: read with the service role, filtered to this cleaner.
+    createAdminClient()
+      .from("financial_documents")
+      .select("id,doc_type,number,booking_id,issued_at,total_pence")
+      .eq("cleaner_id", user.id)
+      .in("doc_type", ["settlement", "commission"])
+      .order("issued_at", { ascending: false })
+      .limit(500),
   ]);
   if (!ctx.cleanerProfile || !ctx.profile) redirect("/");
 
@@ -91,6 +101,14 @@ export default async function CleanerEarningsPage() {
       <section className="flex flex-col gap-3 rounded-[22px] bg-white p-4 sm:p-5">
         <SectionHeading title="Payout history" />
         <PayoutHistoryList payouts={payoutRows} />
+      </section>
+
+      <section className="flex flex-col gap-3 rounded-[22px] bg-white p-4 sm:p-5">
+        <SectionHeading title="Statements" />
+        <p className="m-0 text-[13px] leading-5 text-[#6B6B70]">
+          One settlement statement per job, plus Mundoria&apos;s commission invoice. Keep them for your tax return.
+        </p>
+        <StatementsList rows={(statements ?? []) as CleanerStatementRow[]} />
       </section>
     </div>
   );
