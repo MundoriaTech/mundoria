@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { isAuthorizedCron } from "@/lib/cron/auth";
 import { alertAdmins } from "@/lib/notifications/admin";
 import { sendPushNotification } from "@/lib/notifications/send";
+import { markPayoutFailed, payoutsReady } from "@/lib/payments/payout-run";
 import { processCleanerPayout } from "@/lib/payments/service";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -31,7 +32,7 @@ export async function GET(request: Request) {
       const transfer = await processCleanerPayout(payout.id);
       results.push({ id: payout.id, status: "paid", transfer: transfer.id });
     } catch (error) {
-      await admin.from("payouts").update({ status: "failed" }).eq("id", payout.id);
+      await markPayoutFailed(admin, payout.id, error);
       // Tell the cleaner too, so they can check their payout details.
       const { data: failed } = await admin
         .from("payouts")
@@ -74,15 +75,6 @@ export async function GET(request: Request) {
 }
 
 type Admin = ReturnType<typeof createAdminClient>;
-
-/** A payout can only go out once the cleaner's Stripe account takes payouts. */
-async function payoutsReady(admin: Admin, cleanerId: string) {
-  const [{ data: profile }, { data: cleaner }] = await Promise.all([
-    admin.from("profiles").select("stripe_account_id").eq("id", cleanerId).maybeSingle(),
-    admin.from("cleaner_profiles").select("stripe_onboarding_complete").eq("id", cleanerId).maybeSingle(),
-  ]);
-  return Boolean(profile?.stripe_account_id && cleaner?.stripe_onboarding_complete);
-}
 
 async function remindToConnect(admin: Admin, cleanerId: string, netPence: number) {
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
