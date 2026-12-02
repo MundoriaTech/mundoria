@@ -1,9 +1,9 @@
 # AI calls: Mundoria Voice
 
-The lead automation's phone calls run on **Mundoria Voice**, Mundoria's
-self-hosted voice agent server (repo `mundoria-technologies/mundoria-voice`,
-built on Dograh). It replaced Vapi in November 2026. Hosting it is covered by
-that repo's `docs-mundoria/deploy-playbook.md`; this page is the website side.
+The lead automation's phone calls run on **Mundoria Voice**, our own
+self-hosted voice agent server (repo `MundoriaTech/mundoria-voice`). It
+replaced Vapi in November 2026. Hosting it is covered by that repo's
+`docs-mundoria/deploy-playbook.md`; this page is the website side.
 
 ```
 lead automation / Leads page "Call now"

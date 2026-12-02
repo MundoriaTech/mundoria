@@ -1,6 +1,6 @@
 /**
  * AI phone calls through Mundoria Voice (the self-hosted voice agent server,
- * repo mundoria-technologies/mundoria-voice). The lead-call agent (voice,
+ * repo MundoriaTech/mundoria-voice). The lead-call agent (voice,
  * prompt, transfer to a person, call outcomes) is built in the Mundoria Voice
  * dashboard; the website starts it per lead and receives the result on
  * /api/webhooks/voice. Setup: docs/voice-agent.md.

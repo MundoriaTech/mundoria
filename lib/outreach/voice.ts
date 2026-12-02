@@ -2,7 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 
 /**
  * Client for Mundoria Voice, Mundoria's self-hosted voice agent server
- * (repo mundoria-technologies/mundoria-voice). Calls are placed by running the
+ * (repo MundoriaTech/mundoria-voice). Calls are placed by running the
  * lead-call agent by its Agent UUID; the agent's webhook node posts the
  * result to /api/webhooks/voice. Setup: docs/voice-agent.md.
  */
