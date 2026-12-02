@@ -10,7 +10,7 @@ export const metadata: Metadata = buildPageMetadata({
   description:
     "Get 20% off the total of your first house clean with Mundoria. Request a callback or book online with the same email or phone and the discount is applied automatically.",
   noIndex: true,
-  path: "/20-off-first-clean",
+  path: "/offers/20-off-first-clean",
   title: "20% Off Your First Clean | Mundoria",
 });
 
