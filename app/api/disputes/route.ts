@@ -2,13 +2,25 @@ import { getRequestUser } from "@/lib/supabase/request-client";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
+import { caseView, DISPUTE_CASE_COLUMNS } from "@/lib/disputes/case-view";
 import { findDisputeOption } from "@/lib/disputes/options";
 import { createAdminClient } from "@/lib/supabase/admin";
+
+const photoUrl = z
+  .string()
+  .url()
+  .max(2000)
+  .refine((url) => url.includes("/storage/v1/object/public/message-media/"));
 
 const schema = z.object({
   booking_id: z.string().uuid(),
   category_path: z.array(z.string().min(1)).min(1),
   description: z.string().trim().max(3000).optional(),
+  /** Photos of the affected areas (uploaded to message-media). */
+  evidence_urls: z.array(photoUrl).max(6).default([]),
+  preferred_resolution: z
+    .enum(["reclean", "payment_review", "discuss", "not_sure"])
+    .optional(),
   rating_id: z.string().uuid().optional(),
   selected_option_key: z.string().min(1),
 });
@@ -51,13 +63,15 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Booking not found." }, { status: 404 });
   }
 
-  const { error } = await admin.from("disputes").insert({
+  const { data: created, error } = await admin.from("disputes").insert({
     booking_id: value.booking_id,
     category_path: value.category_path,
     description:
       description ||
       value.category_path[value.category_path.length - 1] ||
       "Structured dispute submitted.",
+    evidence_urls: value.evidence_urls,
+    preferred_resolution: value.preferred_resolution ?? null,
     raised_by: user.id,
     rating_id: value.rating_id ?? null,
     selected_option_key: value.selected_option_key,
@@ -65,7 +79,7 @@ export async function POST(request: Request) {
       selected_label: option?.label ?? value.selected_option_key,
     },
     type: inferDisputeType(value.category_path[0]),
-  });
+  }).select("id").single();
 
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 400 });
@@ -96,7 +110,27 @@ export async function POST(request: Request) {
       .eq("application_status", "pending_hold");
   }
 
-  return NextResponse.json({ success: true });
+  return NextResponse.json({ id: created?.id ?? null, success: true });
+}
+
+/** The customer's issue reports, newest first, for the case tracker. */
+export async function GET(request: Request) {
+  const { user } = await getRequestUser(request);
+  if (!user) {
+    return NextResponse.json({ error: "Authentication required" }, { status: 401 });
+  }
+  const bookingId = new URL(request.url).searchParams.get("bookingId");
+  let query = createAdminClient()
+    .from("disputes")
+    .select(DISPUTE_CASE_COLUMNS)
+    .eq("raised_by", user.id)
+    .is("rating_id", null)
+    .order("created_at", { ascending: false })
+    .limit(30);
+  if (bookingId) query = query.eq("booking_id", bookingId);
+  const { data, error } = await query;
+  if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+  return NextResponse.json({ cases: (data ?? []).map(caseView) });
 }
 
 function inferDisputeType(topLevelKey: string) {

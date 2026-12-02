@@ -19,6 +19,8 @@ const schema = z.object({
     "close",
     "uphold_rating",
     "reject_rating",
+    "request_info",
+    "offer_resolution",
   ]),
   amount: z.number().int().positive().optional(),
   notes: z.string().trim().min(3),
@@ -43,6 +45,46 @@ export async function POST(
     return NextResponse.json({ error: "Dispute not found" }, { status: 404 });
   }
   const { action, amount, notes } = parsed.data;
+
+  // Mid-case steps: the customer sees these in the app's case tracker.
+  if (action === "request_info" || action === "offer_resolution") {
+    const now = new Date().toISOString();
+    const { error } = await auth.admin
+      .from("disputes")
+      .update(
+        action === "request_info"
+          ? { info_request: notes, info_requested_at: now, status: "under_review" }
+          : {
+              resolution_offer: notes,
+              resolution_offer_status: "offered",
+              resolution_offered_at: now,
+              status: "under_review",
+            },
+      )
+      .eq("id", params.id);
+    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    const title =
+      action === "request_info"
+        ? "We need a little more information"
+        : "We've proposed a resolution";
+    await createInAppNotification(dispute.raised_by, "dispute_update", title, notes, {
+      booking_id: dispute.booking_id,
+      dispute_id: params.id,
+    }).catch(() => undefined);
+    await sendPushNotification(dispute.raised_by, title, notes.slice(0, 140), {
+      booking_id: dispute.booking_id,
+      dispute_id: params.id,
+    }).catch(() => undefined);
+    await logAdminAction({
+      action: `dispute_${action}`,
+      adminId: auth.user.id,
+      entityId: params.id,
+      entityType: "dispute",
+      metadata: {},
+      reason: notes,
+    });
+    return NextResponse.json({ success: true });
+  }
 
   if (action === "refund" && dispute.booking?.stripe_payment_intent_id) {
     const stripe = getStripe();

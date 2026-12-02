@@ -1,3 +1,8 @@
+import {
+  ensureFollowOnForParent,
+  SKIPPED_VISIT_REASON,
+} from "@/lib/bookings/recurring";
+import { alertAdmins } from "@/lib/notifications/admin";
 import { refundBookingPayment } from "@/lib/payments/service";
 import { runMatchingEngine } from "@/lib/matching/engine";
 import { sendPushNotification } from "@/lib/notifications/send";
@@ -230,4 +235,211 @@ export async function cancelSeriesVisits({
     .in("id", ids);
   if (error) throw new Error(error.message);
   return { cancelled: ids.length };
+}
+
+/**
+ * Skips one visit of a regular clean. The routine carries on afterwards and
+ * the date is never re-created by the follow-on cron.
+ */
+export async function skipVisit({
+  bookingId,
+  customerId,
+}: {
+  bookingId: string;
+  customerId: string;
+}) {
+  const admin = createAdminClient();
+  const { data: visit } = await admin
+    .from("bookings")
+    .select(
+      "id,parent_booking_id,is_recurring,status,payment_status,stripe_payment_intent_id,scheduled_date,cleaner_id",
+    )
+    .eq("id", bookingId)
+    .eq("customer_id", customerId)
+    .single();
+  if (!visit?.is_recurring) {
+    throw new Error("Only a visit in a regular routine can be skipped.");
+  }
+  if (!OPEN_STATUSES.includes(visit.status) || visit.status === "cleaner_en_route") {
+    throw new Error("This visit can no longer be skipped.");
+  }
+  if (visit.stripe_payment_intent_id && visit.payment_status === "held") {
+    try {
+      await refundBookingPayment(visit.id);
+    } catch {
+      // The visit is still skipped if the refund needs a manual follow-up.
+    }
+  }
+  const { error } = await admin
+    .from("bookings")
+    .update({
+      cancellation_reason: SKIPPED_VISIT_REASON,
+      cancelled_at: new Date().toISOString(),
+      cancelled_by: customerId,
+      payment_status:
+        visit.payment_status === "held" ? "refunded" : visit.payment_status,
+      status: "cancelled",
+    })
+    .eq("id", visit.id);
+  if (error) throw new Error(error.message);
+
+  if (visit.cleaner_id) {
+    await sendPushNotification(
+      visit.cleaner_id,
+      "Visit skipped",
+      `The customer skipped their clean on ${visit.scheduled_date}. The rest of the routine is unchanged.`,
+      { booking_id: visit.id },
+    ).catch(() => undefined);
+  }
+
+  await ensureFollowOnForParent(admin, visit.parent_booking_id ?? visit.id).catch(
+    () => undefined,
+  );
+  return { skipped: visit.id };
+}
+
+/**
+ * Moves a regular clean to a new frequency. Visits nobody has accepted or
+ * paid for yet are dropped and re-planned on the new rhythm; visits a
+ * cleaner already accepted stay as they are.
+ */
+export async function changeFrequency({
+  bookingId,
+  customerId,
+  pattern,
+}: {
+  bookingId: string;
+  customerId: string;
+  pattern: "weekly" | "fortnightly" | "monthly";
+}) {
+  const admin = createAdminClient();
+  const { data: visit } = await admin
+    .from("bookings")
+    .select("id,parent_booking_id,is_recurring,recurrence_pattern")
+    .eq("id", bookingId)
+    .eq("customer_id", customerId)
+    .single();
+  if (!visit?.is_recurring) {
+    throw new Error("Only a regular clean has a frequency.");
+  }
+  const rootId = visit.parent_booking_id ?? visit.id;
+  const { data: root } = await admin
+    .from("bookings")
+    .select("id,recurrence_pattern")
+    .eq("id", rootId)
+    .single();
+  if (!root) throw new Error("Booking not found.");
+  if (root.recurrence_pattern === "custom") {
+    throw new Error("A routine on chosen dates can't change frequency. Contact us through Help.");
+  }
+  if (root.recurrence_pattern === pattern) {
+    throw new Error("Your routine already uses that frequency.");
+  }
+  const { error } = await admin
+    .from("bookings")
+    .update({ recurrence_pattern: pattern })
+    .or(`id.eq.${rootId},parent_booking_id.eq.${rootId}`);
+  if (error) throw new Error(error.message);
+
+  const today = new Date().toISOString().slice(0, 10);
+  const { data: queued } = await admin
+    .from("bookings")
+    .select("id")
+    .eq("parent_booking_id", rootId)
+    .gt("scheduled_date", today)
+    .in("status", ["pending_match", "matched", "awaiting_payment"])
+    .eq("payment_status", "unpaid");
+  const ids = (queued ?? []).map((row) => row.id as string);
+  if (ids.length) {
+    await admin
+      .from("bookings")
+      .update({
+        cancellation_reason: "Routine frequency changed",
+        cancelled_at: new Date().toISOString(),
+        cancelled_by: customerId,
+        status: "cancelled",
+      })
+      .in("id", ids);
+    await admin
+      .from("cleaner_job_responses")
+      .update({ responded_at: new Date().toISOString() })
+      .in("booking_id", ids)
+      .is("responded_at", null);
+  }
+  await ensureFollowOnForParent(admin, rootId).catch(() => undefined);
+  return { pattern, replanned: ids.length };
+}
+
+/** Ends a holiday pause early so the routine restarts from the next date. */
+export async function endPause({
+  bookingId,
+  customerId,
+}: {
+  bookingId: string;
+  customerId: string;
+}) {
+  const admin = createAdminClient();
+  const { data: booking } = await admin
+    .from("bookings")
+    .select("id,parent_booking_id,is_recurring")
+    .eq("id", bookingId)
+    .eq("customer_id", customerId)
+    .single();
+  if (!booking?.is_recurring) throw new Error("Only a regular clean can be paused.");
+  const rootId = booking.parent_booking_id ?? booking.id;
+  const { error } = await admin
+    .from("bookings")
+    .update({ pause_ends_on: null, pause_starts_on: null })
+    .eq("id", rootId);
+  if (error) throw new Error(error.message);
+  await ensureFollowOnForParent(admin, rootId).catch(() => undefined);
+  return { restarted: true };
+}
+
+/**
+ * The customer wants a different cleaner. Before the cleaner accepts, the
+ * switch happens straight away; afterwards it becomes a request for support.
+ */
+export async function requestCleanerChange({
+  bookingId,
+  customerId,
+  note,
+  reasons,
+  scope,
+}: {
+  bookingId: string;
+  customerId: string;
+  note?: string;
+  reasons: string[];
+  scope: "visit" | "series";
+}) {
+  try {
+    await changePro({ bookingId, customerId });
+    return { requested: false, switched: true };
+  } catch (error) {
+    const admin = createAdminClient();
+    const { data: booking } = await admin
+      .from("bookings")
+      .select("id,scheduled_date")
+      .eq("id", bookingId)
+      .eq("customer_id", customerId)
+      .maybeSingle();
+    if (!booking) throw error;
+    const { error: insertError } = await admin.from("booking_change_requests").insert({
+      booking_id: bookingId,
+      customer_id: customerId,
+      kind: "cleaner",
+      note: note?.trim() || null,
+      reasons,
+      scope,
+    });
+    if (insertError) throw new Error(insertError.message);
+    await alertAdmins(
+      "cleaner_change_requested",
+      "Cleaner change requested",
+      `A customer asked for a different cleaner (${scope === "series" ? "all upcoming visits" : "one visit"} from ${booking.scheduled_date}). Reasons: ${reasons.join(", ") || "none given"}.${note?.trim() ? ` Note: ${note.trim()}` : ""}`,
+      { booking_id: bookingId },
+    ).catch(() => undefined);
+    return { requested: true, switched: false };
+  }
 }

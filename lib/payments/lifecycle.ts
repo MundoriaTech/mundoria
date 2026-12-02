@@ -10,7 +10,7 @@ import {
   nextDayCaptureAtUk,
 } from "@/lib/payments/uk-schedule";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getStripe } from "@/lib/stripe/server";
+import { customerPaymentMethodTypes, getStripe } from "@/lib/stripe/server";
 import { isAutoCancelProtected } from "@/lib/bookings/auto-cancel-test";
 
 const PREAUTH_STATUSES = [
@@ -83,7 +83,7 @@ export async function createBookingSetupIntent({
         amount_pence: String(amount),
         supabase_user_id: customerId,
       },
-      payment_method_types: ["card"],
+      payment_method_types: customerPaymentMethodTypes(),
       usage: "off_session",
     },
     idempotencyKey
@@ -135,7 +135,7 @@ export async function confirmBookingSetupIntentWithSavedCard({
         supabase_user_id: customerId,
       },
       payment_method: paymentMethodId,
-      payment_method_types: ["card"],
+      payment_method_types: customerPaymentMethodTypes(),
       usage: "off_session",
     },
     idempotencyKey

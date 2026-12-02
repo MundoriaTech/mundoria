@@ -4,7 +4,7 @@ import type Stripe from "stripe";
 import { z } from "zod";
 
 import { recordTipPayment, TIP_MAX_PENCE, TIP_MIN_PENCE } from "@/lib/payments/tips";
-import { getStripe } from "@/lib/stripe/server";
+import { customerPaymentMethodTypes, getStripe } from "@/lib/stripe/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 const schema = z.object({
@@ -77,7 +77,7 @@ export async function POST(
         description: "Tip for your Mundoria cleaner",
         metadata: { booking_id: params.id, kind: "tip", supabase_user_id: user.id },
         payment_method: booking.stripe_payment_method_id,
-        payment_method_types: ["card"],
+        payment_method_types: customerPaymentMethodTypes(),
       },
       { idempotencyKey: `tip_${params.id}_${parsed.data.amountPence}`.slice(0, 255) },
     );

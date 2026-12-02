@@ -10,3 +10,11 @@ export function getStripe() {
     typescript: true,
   });
 }
+
+/**
+ * Payment method types customers can pay with. Link is added once it is
+ * switched on in the Stripe dashboard and STRIPE_ENABLE_LINK=true is set.
+ */
+export function customerPaymentMethodTypes(): string[] {
+  return process.env.STRIPE_ENABLE_LINK === "true" ? ["card", "link"] : ["card"];
+}

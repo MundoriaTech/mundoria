@@ -75,9 +75,26 @@ export default async function DisputeDetailPage({ params }: { params: { id: stri
                     ))
                   : "None uploaded",
               },
+              { label: "Fix they'd like", value: data.preferred_resolution ? humanize(data.preferred_resolution) : null },
             ]}
             title="Dispute information"
           />
+          {data.info_request || data.resolution_offer ? (
+            <DetailSection
+              rows={[
+                { label: "We asked", value: data.info_request, wide: true },
+                { label: "Asked", value: data.info_requested_at ? ukDateTime(data.info_requested_at) : null },
+                { label: "Customer replied", value: data.customer_reply ?? "No reply yet", wide: true },
+                { label: "Replied", value: data.customer_replied_at ? ukDateTime(data.customer_replied_at) : null },
+                { label: "We offered", value: data.resolution_offer, wide: true },
+                {
+                  label: "Offer",
+                  value: data.resolution_offer_status ? humanize(data.resolution_offer_status) : null,
+                },
+              ]}
+              title="Conversation with the customer"
+            />
+          ) : null}
           {booking ? (
             <DetailSection
               rows={[

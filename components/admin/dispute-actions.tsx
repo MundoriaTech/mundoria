@@ -90,6 +90,22 @@ export function DisputeActions({ disputeId }: { disputeId: string }) {
         <Button
           className="min-h-11 whitespace-normal"
           disabled={notes.length < 3}
+          onClick={() => void act("request_info")}
+          variant="outline"
+        >
+          Ask the customer (notes are the question)
+        </Button>
+        <Button
+          className="min-h-11 whitespace-normal"
+          disabled={notes.length < 3}
+          onClick={() => void act("offer_resolution")}
+          variant="outline"
+        >
+          Offer a resolution (notes are the offer)
+        </Button>
+        <Button
+          className="min-h-11 whitespace-normal"
+          disabled={notes.length < 3}
           onClick={() => void act("uphold_rating")}
           variant="outline"
         >

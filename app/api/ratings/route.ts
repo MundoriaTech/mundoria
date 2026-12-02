@@ -18,6 +18,8 @@ const moodConfig = {
 const schema = z.object({
   booking_id: z.string().uuid(),
   comment: z.string().trim().max(2000).optional(),
+  /** "What went well?" tags from the app. */
+  highlights: z.array(z.string().trim().min(1).max(40)).max(10).default([]),
   mood: z.enum(["excellent", "good", "fair", "bad", "awful"]),
 });
 
@@ -38,7 +40,7 @@ export async function POST(request: Request) {
   }
 
   const admin = createAdminClient();
-  const { booking_id, comment, mood } = parsed.data;
+  const { booking_id, comment, highlights, mood } = parsed.data;
   const { data: booking } = await admin
     .from("bookings")
     .select("id,customer_id,cleaner_id,status")
@@ -67,6 +69,7 @@ export async function POST(request: Request) {
       comment: comment || null,
       customer_id: user.id,
       dispute_deadline: needsHold ? addHours(new Date(), 48).toISOString() : null,
+      highlights,
       internal_score: score.internalScore,
       mood,
       overall_score: score.legacyScore,
