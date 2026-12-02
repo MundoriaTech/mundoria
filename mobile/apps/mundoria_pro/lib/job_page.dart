@@ -46,6 +46,42 @@ class _OffersPanelState extends State<OffersPanel> {
     setState(() => _future = _load());
   }
 
+  /// Can't make the requested time: offer the customer another one.
+  Future<void> _suggestTime(String id) async {
+    final now = DateTime.now();
+    final date = await showDatePicker(
+      context: context,
+      firstDate: now.add(const Duration(days: 2)),
+      lastDate: now.add(const Duration(days: 60)),
+      helpText: 'Suggest another day',
+    );
+    if (date == null || !mounted) return;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: const TimeOfDay(hour: 10, minute: 0),
+      helpText: 'Suggest an arrival time',
+    );
+    if (time == null || !mounted) return;
+    final iso =
+        '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+    final clock =
+        '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
+    try {
+      await MundoriaApi(widget.session).post('/api/cleaner/jobs/$id/propose-time', {
+        'date': iso,
+        'time': clock,
+      });
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Suggested $iso at $clock. We\'ll tell you if the customer accepts.')),
+      );
+      setState(() => _future = _load());
+    } on MundoriaApiException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message)));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return FutureBuilder<List<Map<String, dynamic>>>(
@@ -111,6 +147,11 @@ class _OffersPanelState extends State<OffersPanel> {
                               team: false,
                             ),
                             child: const Text('Decline'),
+                          ),
+                        if (offer['team'] != true)
+                          TextButton(
+                            onPressed: () => _suggestTime('${offer['id']}'),
+                            child: const Text('Suggest a time'),
                           ),
                       ],
                     ),

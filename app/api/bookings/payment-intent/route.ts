@@ -211,6 +211,16 @@ export async function POST(request: Request) {
   if (usePercentOffer) promo = null;
   const discount = usePercentOffer ? percentDiscount : promoDiscount;
   const amount = Math.max(100, baseAmount - discount);
+  // The app's "Review and book" screen shows the total before any card step.
+  if (new URL(request.url).searchParams.get("quote") === "1") {
+    return NextResponse.json({
+      amount,
+      baseAmount,
+      billableHours: breakdown.billableHours,
+      discount,
+      promoApplied: Boolean(promo) || usePercentOffer,
+    });
+  }
   const stripe = getStripe();
   let stripeCustomerId = profile.stripe_customer_id as string | null;
 

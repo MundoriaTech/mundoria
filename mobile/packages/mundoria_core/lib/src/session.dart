@@ -100,6 +100,22 @@ class MundoriaSession extends ChangeNotifier {
     }
   }
 
+  /// Google sign-in through Supabase. The browser returns to the app on
+  /// [redirectTo]; the auth listener then loads the profile.
+  Future<String?> signInWithGoogle({
+    String redirectTo = 'uk.co.mundoria.app://login-callback',
+  }) async {
+    try {
+      final started = await client.auth.signInWithOAuth(
+        OAuthProvider.google,
+        redirectTo: redirectTo,
+      );
+      return started ? null : 'Google sign-in could not start.';
+    } on AuthException catch (error) {
+      return error.message;
+    }
+  }
+
   Future<void> signOut() => client.auth.signOut();
 
   Future<List<Visit>> customerVisits() {

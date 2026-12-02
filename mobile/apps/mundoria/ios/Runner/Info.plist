@@ -26,6 +26,21 @@
 	<true/>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Mundoria uses photos you choose for visit messages.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Mundoria uses your camera to share photos with your cleaner or with support.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Mundoria uses your microphone to record voice notes for your cleaner.</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>uk.co.mundoria.app.auth</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>uk.co.mundoria.app</string>
+			</array>
+		</dict>
+	</array>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>remote-notification</string>

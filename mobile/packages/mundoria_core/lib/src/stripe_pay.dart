@@ -63,3 +63,23 @@ Future<String> confirmPaymentIntent({
   await Stripe.instance.presentPaymentSheet();
   return paymentIntentId;
 }
+
+/// Saves a card through the Stripe sheet for a SetupIntent the API created
+/// (bookings hold the card now and charge after the clean).
+Future<void> confirmSetupIntent({required String clientSecret}) async {
+  const key = MundoriaConfig.stripePublishableKey;
+  if (key.isEmpty) {
+    throw StateError(
+      'This build is missing STRIPE_PUBLISHABLE_KEY, so the card cannot be saved here.',
+    );
+  }
+  Stripe.publishableKey = key;
+  await Stripe.instance.applySettings();
+  await Stripe.instance.initPaymentSheet(
+    paymentSheetParameters: SetupPaymentSheetParameters(
+      setupIntentClientSecret: clientSecret,
+      merchantDisplayName: 'Mundoria',
+    ),
+  );
+  await Stripe.instance.presentPaymentSheet();
+}
