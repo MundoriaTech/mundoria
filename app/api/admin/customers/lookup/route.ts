@@ -2,6 +2,10 @@ import { NextResponse } from "next/server";
 
 import { requireAdmin } from "@/lib/admin/auth";
 
+// Authenticated admin lookup: never prerender (builds without Supabase
+// env vars, e.g. Vercel Preview, must not invoke this at build time).
+export const dynamic = "force-dynamic";
+
 /**
  * For the "book for a customer" form: is this email an existing customer,
  * and which cleaners have they had (completed visits), newest first.

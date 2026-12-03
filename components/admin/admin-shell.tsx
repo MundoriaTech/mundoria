@@ -6,6 +6,7 @@ import {
   BookOpenCheck,
   FileCheck2,
   Gauge,
+  Headset,
   Inbox,
   LogOut,
   MailWarning,
@@ -81,6 +82,13 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
         icon: Target,
         label: "Leads",
         match: (p) => p === "/admin/leads" || p.startsWith("/admin/leads/"),
+      },
+      {
+        area: "leads",
+        href: "/admin/voice",
+        icon: Headset,
+        label: "Voice",
+        match: (p) => p === "/admin/voice" || p.startsWith("/admin/voice/"),
       },
       {
         href: "/admin/abandoned-bookings",
