@@ -1,5 +1,6 @@
 import { addHours } from "date-fns";
 
+import { upsertActionItem } from "@/lib/admin/action-items";
 import { sendBrandedEmail } from "@/lib/email/send-email";
 import { runMatchingEngine } from "@/lib/matching/engine";
 import { alertAdmins } from "@/lib/notifications/admin";
@@ -45,6 +46,22 @@ export async function handleNoShow(bookingId: string) {
       status: "no_show",
     })
     .eq("id", bookingId);
+  // Action centre (ADM-02.01): the same dedupe key the sweep reconciles,
+  // so this raises the item immediately and the sweep keeps it in step.
+  await upsertActionItem({
+    bookingId,
+    cleanerId,
+    customerId: booking.customer_id as string,
+    dedupeKey: `cleaner_no_show:${bookingId}`,
+    detail:
+      "The cleaner did not arrive for this visit. A replacement is needed.",
+    dueAt: deadline.toISOString(),
+    priority: "high",
+    title: "Cleaner no-show — replacement needed",
+    type: "cleaner_no_show",
+  }).catch((error) => {
+    console.error("[no-show] action item failed", error);
+  });
   await Promise.all([
     alertAdmins(
       "cleaner_no_show",

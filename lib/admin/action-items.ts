@@ -1,0 +1,393 @@
+import { createAdminClient } from "@/lib/supabase/admin";
+
+/**
+ * Action items (ADM-02.01): the data model behind the admin action
+ * centre. Producers report signals; each signal carries a dedupe key,
+ * so a repeat signal updates the same open item instead of duplicating
+ * it, and a signal that returns after resolution reopens the item with
+ * an incremented occurrence count.
+ *
+ * Two producer styles feed the same upsert:
+ * - Signal sites raise an item the moment something happens (for
+ *   example, a cleaner no-show).
+ * - The sweep (runActionItemSweep, on the action-items cron) scans
+ *   current state for every known signal, upserts what it finds, and
+ *   auto-resolves open items whose condition has cleared.
+ */
+
+export const ACTION_ITEM_TYPES = [
+  "preauth_failed",
+  "capture_failed",
+  "payout_failed",
+  "no_cleaner",
+  "cleaner_no_show",
+  "document_expiring",
+  "dispute_opened",
+] as const;
+
+export type ActionItemType = (typeof ACTION_ITEM_TYPES)[number];
+export type ActionItemPriority = "urgent" | "high" | "normal";
+
+export interface ActionItemSignal {
+  bookingId?: string | null;
+  cleanerId?: string | null;
+  customerId?: string | null;
+  dedupeKey: string;
+  detail?: string | null;
+  dueAt?: string | null;
+  payoutId?: string | null;
+  priority: ActionItemPriority;
+  title: string;
+  type: ActionItemType;
+}
+
+type UpsertOutcome = "created" | "reopened" | "touched";
+
+export async function upsertActionItem(
+  signal: ActionItemSignal,
+): Promise<UpsertOutcome> {
+  const admin = createAdminClient();
+  const now = new Date().toISOString();
+  const { data: existing } = await admin
+    .from("action_items")
+    .select("id, status, occurrence_count")
+    .eq("dedupe_key", signal.dedupeKey)
+    .maybeSingle();
+
+  if (!existing) {
+    const { error } = await admin.from("action_items").insert({
+      booking_id: signal.bookingId ?? null,
+      cleaner_id: signal.cleanerId ?? null,
+      customer_id: signal.customerId ?? null,
+      dedupe_key: signal.dedupeKey,
+      detail: signal.detail ?? null,
+      due_at: signal.dueAt ?? null,
+      payout_id: signal.payoutId ?? null,
+      priority: signal.priority,
+      title: signal.title,
+      type: signal.type,
+    });
+    if (error) throw new Error(error.message);
+    return "created";
+  }
+
+  const reopening =
+    existing.status === "resolved" || existing.status === "dismissed";
+  const { error } = await admin
+    .from("action_items")
+    .update({
+      detail: signal.detail ?? null,
+      due_at: signal.dueAt ?? null,
+      last_seen_at: now,
+      occurrence_count: reopening
+        ? Number(existing.occurrence_count ?? 1) + 1
+        : existing.occurrence_count,
+      priority: signal.priority,
+      resolution: reopening ? null : undefined,
+      resolved_at: reopening ? null : undefined,
+      resolved_by: reopening ? null : undefined,
+      status: reopening ? "open" : existing.status,
+      title: signal.title,
+      updated_at: now,
+    })
+    .eq("id", existing.id);
+  if (error) throw new Error(error.message);
+  return reopening ? "reopened" : "touched";
+}
+
+/** Resolve one item by hand (ADM-02.02 UI); system auto-resolve uses the sweep. */
+export async function resolveActionItem(
+  id: string,
+  resolvedBy: string,
+  resolution: string,
+) {
+  const admin = createAdminClient();
+  const now = new Date().toISOString();
+  const { error } = await admin
+    .from("action_items")
+    .update({
+      resolution,
+      resolved_at: now,
+      resolved_by: resolvedBy,
+      status: "resolved",
+      updated_at: now,
+    })
+    .eq("id", id)
+    .in("status", ["open", "acknowledged", "snoozed"]);
+  if (error) throw new Error(error.message);
+}
+
+function visitStart(date: unknown, time: unknown): Date | null {
+  if (!date) return null;
+  const parsed = new Date(`${String(date)}T${String(time ?? "00:00:00")}`);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+function visitLabel(date: unknown, time: unknown) {
+  const start = visitStart(date, time);
+  return start ? start.toISOString() : "an unknown time";
+}
+
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+
+async function preauthFailedSignals(): Promise<ActionItemSignal[]> {
+  const admin = createAdminClient();
+  const { data } = await admin
+    .from("bookings")
+    .select(
+      "id, customer_id, cleaner_id, scheduled_date, scheduled_start_time",
+    )
+    .not("payment_preauth_failed_at", "is", null)
+    .not("status", "in", "(cancelled,completed)")
+    .limit(500);
+  const now = Date.now();
+  return (data ?? []).map((booking) => {
+    const start = visitStart(booking.scheduled_date, booking.scheduled_start_time);
+    return {
+      bookingId: booking.id,
+      cleanerId: booking.cleaner_id,
+      customerId: booking.customer_id,
+      dedupeKey: `preauth_failed:${booking.id}`,
+      detail: `The card authorisation failed for the visit on ${visitLabel(booking.scheduled_date, booking.scheduled_start_time)}. The customer needs a working card before the visit.`,
+      dueAt: start?.toISOString() ?? null,
+      priority:
+        start && start.getTime() - now <= 48 * HOUR_MS ? "urgent" : "high",
+      title: "Card authorisation failed",
+      type: "preauth_failed",
+    } satisfies ActionItemSignal;
+  });
+}
+
+async function captureFailedSignals(): Promise<ActionItemSignal[]> {
+  const admin = createAdminClient();
+  const { data } = await admin
+    .from("bookings")
+    .select(
+      "id, customer_id, cleaner_id, scheduled_date, scheduled_start_time",
+    )
+    .not("payment_capture_failed_at", "is", null)
+    .neq("payment_status", "released")
+    .neq("status", "cancelled")
+    .limit(500);
+  return (data ?? []).map((booking) => ({
+    bookingId: booking.id,
+    cleanerId: booking.cleaner_id,
+    customerId: booking.customer_id,
+    dedupeKey: `capture_failed:${booking.id}`,
+    detail: `Capturing the payment failed after the visit on ${visitLabel(booking.scheduled_date, booking.scheduled_start_time)}. The clean is done but Mundoria has not been paid.`,
+    dueAt: null,
+    priority: "high",
+    title: "Payment capture failed",
+    type: "capture_failed",
+  }));
+}
+
+async function payoutFailedSignals(): Promise<ActionItemSignal[]> {
+  const admin = createAdminClient();
+  const { data } = await admin
+    .from("payouts")
+    .select("id, cleaner_id, failure_reason, period_end")
+    .eq("status", "failed")
+    .limit(500);
+  return (data ?? []).map((payout) => ({
+    cleanerId: payout.cleaner_id,
+    dedupeKey: `payout_failed:${payout.id}`,
+    detail: `A cleaner payout failed${payout.failure_reason ? `: ${String(payout.failure_reason)}` : "."} Check the cleaner's payout details before retrying.`,
+    dueAt: null,
+    payoutId: payout.id,
+    priority: "high",
+    title: "Cleaner payout failed",
+    type: "payout_failed",
+  }));
+}
+
+async function noCleanerSignals(): Promise<ActionItemSignal[]> {
+  const admin = createAdminClient();
+  const { data } = await admin
+    .from("bookings")
+    .select(
+      "id, customer_id, scheduled_date, scheduled_start_time",
+    )
+    .eq("status", "pending_match")
+    .limit(500);
+  const now = Date.now();
+  return (data ?? [])
+    .map((booking) => ({
+      booking,
+      start: visitStart(booking.scheduled_date, booking.scheduled_start_time),
+    }))
+    .filter(({ start }) => start !== null && start.getTime() - now <= 4 * HOUR_MS)
+    .map(({ booking, start }) => ({
+      bookingId: booking.id,
+      customerId: booking.customer_id,
+      dedupeKey: `no_cleaner:${booking.id}`,
+      detail: `No cleaner has been found for the visit on ${visitLabel(booking.scheduled_date, booking.scheduled_start_time)} and the start is close. Assign a cleaner manually or tell the customer.`,
+      dueAt: start?.toISOString() ?? null,
+      priority:
+        start && start.getTime() - now <= 2 * HOUR_MS ? "urgent" : "high",
+      title: "No cleaner yet for a visit starting soon",
+      type: "no_cleaner",
+    }));
+}
+
+async function noShowSignals(): Promise<ActionItemSignal[]> {
+  const admin = createAdminClient();
+  const { data } = await admin
+    .from("bookings")
+    .select(
+      "id, customer_id, no_show_cleaner_id, replacement_deadline, scheduled_date, scheduled_start_time",
+    )
+    .eq("status", "no_show")
+    .limit(500);
+  return (data ?? []).map((booking) => ({
+    bookingId: booking.id,
+    cleanerId: booking.no_show_cleaner_id,
+    customerId: booking.customer_id,
+    dedupeKey: `cleaner_no_show:${booking.id}`,
+    detail: `The cleaner did not arrive for the visit on ${visitLabel(booking.scheduled_date, booking.scheduled_start_time)}. A replacement is needed.`,
+    dueAt: booking.replacement_deadline ?? null,
+    priority: "high",
+    title: "Cleaner no-show — replacement needed",
+    type: "cleaner_no_show",
+  }));
+}
+
+async function documentSignals(): Promise<ActionItemSignal[]> {
+  const admin = createAdminClient();
+  const { data } = await admin
+    .from("cleaner_profiles")
+    .select("id, insurance_expiry_date, right_to_work_expires_on")
+    .in("status", ["certified", "active"])
+    .limit(1000);
+  const now = Date.now();
+  const signals: ActionItemSignal[] = [];
+  for (const cleaner of data ?? []) {
+    const documents: Array<{ expires: unknown; kind: string; label: string }> = [
+      { expires: cleaner.insurance_expiry_date, kind: "insurance", label: "Insurance" },
+      {
+        expires: cleaner.right_to_work_expires_on,
+        kind: "right_to_work",
+        label: "Right to work",
+      },
+    ];
+    for (const document of documents) {
+      if (!document.expires) continue;
+      const expiry = new Date(String(document.expires));
+      if (Number.isNaN(expiry.getTime())) continue;
+      const daysLeft = Math.floor((expiry.getTime() - now) / DAY_MS);
+      if (daysLeft > 30) continue;
+      signals.push({
+        cleanerId: cleaner.id,
+        dedupeKey: `document_expiring:${cleaner.id}:${document.kind}`,
+        detail:
+          daysLeft < 0
+            ? `${document.label} expired ${Math.abs(daysLeft)} day${Math.abs(daysLeft) === 1 ? "" : "s"} ago. The cleaner should not be assigned until it is renewed.`
+            : `${document.label} expires in ${daysLeft} day${daysLeft === 1 ? "" : "s"}. Ask the cleaner to renew it in time.`,
+        dueAt: expiry.toISOString(),
+        priority: daysLeft < 0 ? "high" : "normal",
+        title:
+          daysLeft < 0
+            ? `${document.label} document expired`
+            : `${document.label} document expiring soon`,
+        type: "document_expiring",
+      });
+    }
+  }
+  return signals;
+}
+
+async function disputeSignals(): Promise<ActionItemSignal[]> {
+  const admin = createAdminClient();
+  const { data } = await admin
+    .from("disputes")
+    .select("id, booking_id, raised_by, type, created_at")
+    .in("status", ["open", "under_review"])
+    .limit(500);
+  return (data ?? []).map((dispute) => ({
+    bookingId: dispute.booking_id,
+    customerId: dispute.raised_by,
+    dedupeKey: `dispute_opened:${dispute.id}`,
+    detail: `A ${String(dispute.type).replaceAll("_", " ")} dispute was opened on ${visitLabel(String(dispute.created_at).slice(0, 10), null)}. Review the booking and respond to the customer.`,
+    dueAt: null,
+    priority: "high",
+    title: "Customer dispute opened",
+    type: "dispute_opened",
+  }));
+}
+
+const PRODUCERS: Array<{
+  run: () => Promise<ActionItemSignal[]>;
+  type: ActionItemType;
+}> = [
+  { run: preauthFailedSignals, type: "preauth_failed" },
+  { run: captureFailedSignals, type: "capture_failed" },
+  { run: payoutFailedSignals, type: "payout_failed" },
+  { run: noCleanerSignals, type: "no_cleaner" },
+  { run: noShowSignals, type: "cleaner_no_show" },
+  { run: documentSignals, type: "document_expiring" },
+  { run: disputeSignals, type: "dispute_opened" },
+];
+
+export interface SweepSummary {
+  autoResolved: number;
+  byType: Record<string, { created: number; reopened: number; seen: number }>;
+  created: number;
+  reopened: number;
+  touched: number;
+}
+
+/**
+ * Reconcile action items with current state: upsert every live signal,
+ * then auto-resolve open items of each swept type whose condition has
+ * cleared. Safe to run repeatedly (and on the cron schedule).
+ */
+export async function runActionItemSweep(): Promise<SweepSummary> {
+  const admin = createAdminClient();
+  const summary: SweepSummary = {
+    autoResolved: 0,
+    byType: {},
+    created: 0,
+    reopened: 0,
+    touched: 0,
+  };
+
+  for (const producer of PRODUCERS) {
+    const signals = await producer.run();
+    summary.byType[producer.type] = { created: 0, reopened: 0, seen: signals.length };
+    for (const signal of signals) {
+      const outcome = await upsertActionItem(signal);
+      summary[outcome] += 1;
+      if (outcome !== "touched") summary.byType[producer.type][outcome] += 1;
+    }
+
+    const liveKeys = signals.map((signal) => signal.dedupeKey);
+    const { data: openItems } = await admin
+      .from("action_items")
+      .select("id, dedupe_key")
+      .eq("type", producer.type)
+      .in("status", ["open", "acknowledged", "snoozed"])
+      .limit(1000);
+    const stale = (openItems ?? []).filter(
+      (item) => !liveKeys.includes(item.dedupe_key),
+    );
+    if (stale.length) {
+      const now = new Date().toISOString();
+      const { error } = await admin
+        .from("action_items")
+        .update({
+          resolution: "Condition cleared",
+          resolved_at: now,
+          status: "resolved",
+          updated_at: now,
+        })
+        .in(
+          "id",
+          stale.map((item) => item.id),
+        );
+      if (!error) summary.autoResolved += stale.length;
+    }
+  }
+
+  return summary;
+}
