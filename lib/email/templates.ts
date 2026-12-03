@@ -39,6 +39,7 @@ export type EmailTemplateId =
   | "cleaner.stripe_connect_reminder"
   | "cleaner.welcome"
   | "customer.booking_cancelled"
+  | "customer.booking_reinstated"
   | "customer.booking_completed"
   | "customer.booking_confirmed"
   | "customer.account_created"
@@ -521,6 +522,29 @@ function resolveTemplate(
         subject: "An update on your Mundoria booking",
         title: "Booking cancelled",
         tone: "warning",
+      };
+    case "customer.booking_reinstated":
+      return {
+        body: [
+          `Good news — we've put your ${string(data.serviceName).toLowerCase() || "clean"} back on for ${string(data.scheduledDate)} at ${string(data.scheduledTime)}.${
+            Number(data.visitsCount) > 1
+              ? ` We've also reinstated ${Number(data.visitsCount) - 1} later visit${Number(data.visitsCount) > 2 ? "s" : ""} in your series.`
+              : ""
+          }`,
+          string(data.cleanerName)
+            ? `We've offered the visit to ${string(data.cleanerName)} and will email you again as soon as they confirm.`
+            : "We're now finding you a cleaner and will email you as soon as one is confirmed. You don't need to do anything in the meantime.",
+          "Nothing has been charged. Your saved card works as before: the hold is placed about 24 hours before your visit, once a cleaner is confirmed.",
+          "If this no longer suits you, you can cancel again from your booking page, or reach us at hello@mundoria.co.uk or call 0121 798 9039.",
+        ].join("\n\n"),
+        buttonHref: string(data.bookingUrl),
+        buttonLabel: "View my booking",
+        cards: bookingCards(data),
+        intro: hello,
+        preview: "Your Mundoria booking is back on.",
+        subject: "Your Mundoria booking is back on",
+        title: "Booking reinstated",
+        tone: "success",
       };
     case "customer.refund_issued":
       return {

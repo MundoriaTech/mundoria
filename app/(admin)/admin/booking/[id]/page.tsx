@@ -7,6 +7,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { BookingActions } from "@/components/admin/booking-actions";
+import { ReinstateBooking } from "@/components/admin/reinstate-booking";
 import { BookingEditPanel } from "@/components/admin/booking-edit-panel";
 import { bookingEditPanelProps, type EditablePanelBooking } from "@/lib/admin/booking-edit-props";
 import { BookingEmailLog, type EmailLogEntry } from "@/components/admin/booking-email-log";
@@ -77,7 +78,7 @@ export default async function AdminBookingPage({ params }: { params: { id: strin
       .maybeSingle(),
   ]);
   if (!booking) notFound();
-  const [{ data: promo }, { data: preferredCleaner }, { data: preparer }, { data: redeemedCallback }] = await Promise.all([
+  const [{ data: promo }, { data: preferredCleaner }, { data: preparer }, { data: redeemedCallback }, { data: cancelledBy }] = await Promise.all([
     booking.promo_code_id
       ? admin.from("promo_codes").select("code").eq("id", booking.promo_code_id).maybeSingle()
       : Promise.resolve({ data: null }),
@@ -92,6 +93,9 @@ export default async function AdminBookingPage({ params }: { params: { id: strin
       .select("id,source")
       .eq("offer_redeemed_booking_id", params.id)
       .maybeSingle(),
+    booking.cancelled_by
+      ? admin.from("profiles").select("id,full_name,role").eq("id", booking.cancelled_by).maybeSingle()
+      : Promise.resolve({ data: null }),
   ]);
   const namedCleanerIds = Array.from(
     new Set(
@@ -367,6 +371,12 @@ export default async function AdminBookingPage({ params }: { params: { id: strin
   const breakdown = pricedOnOlderRules
     ? explained!.breakdown
     : currentBreakdown;
+  const cleanerOptions = (cleaners ?? [])
+    .filter((cleaner) => sameAudience(booking.customer?.email, cleaner.email))
+    .map((cleaner) => ({
+      id: cleaner.id,
+      full_name: cleaner.full_name,
+    }));
   return (
     <div className="min-w-0 space-y-5 sm:space-y-6">
       <div>
@@ -440,6 +450,31 @@ export default async function AdminBookingPage({ params }: { params: { id: strin
               </p>
             </div>
           </section>
+          {booking.status === "cancelled" ? (
+            <DetailSection
+              description="Why this visit was cancelled, and when. Reinstating clears this from the booking; the reason stays in the audit trail."
+              rows={[
+                {
+                  label: "Cancellation reason",
+                  value: booking.cancellation_reason ?? "No reason recorded",
+                  wide: true,
+                },
+                {
+                  label: "Cancelled at",
+                  value: booking.cancelled_at ? ukDateTime(booking.cancelled_at) : null,
+                },
+                {
+                  label: "Cancelled by",
+                  value: cancelledBy
+                    ? `${cancelledBy.full_name ?? "Unknown"}${cancelledBy.role ? ` (${cancelledBy.role})` : ""}`
+                    : booking.cancelled_by
+                      ? "Unknown"
+                      : "System / automatic",
+                },
+              ]}
+              title="Cancellation"
+            />
+          ) : null}
           <BookingSummaryCard
             addOns={(
               breakdown?.addOns ??
@@ -657,19 +692,22 @@ export default async function AdminBookingPage({ params }: { params: { id: strin
           undoableId={undoableId}
         />
         <BookingEmailLog entries={emailEntries} />
+        {booking.status === "cancelled" ? (
+          <ReinstateBooking
+            bookingId={params.id}
+            cancellationReason={booking.cancellation_reason ?? null}
+            cleaners={cleanerOptions}
+            isRecurring={Boolean(booking.is_recurring)}
+            scheduledDate={booking.scheduled_date}
+            scheduledStartTime={booking.scheduled_start_time}
+          />
+        ) : null}
         <BookingActions
           allocatedCleaners={booking.allocated_cleaners ?? 1}
           bookingId={params.id}
           checkinOverrideRequested={Boolean(booking.checkin_override_requested)}
           checkoutOverrideRequested={Boolean(booking.checkout_override_requested)}
-          cleaners={(cleaners ?? [])
-            .filter((cleaner) =>
-              sameAudience(booking.customer?.email, cleaner.email),
-            )
-            .map((cleaner) => ({
-            id: cleaner.id,
-            full_name: cleaner.full_name,
-          }))}
+          cleaners={cleanerOptions}
           currentStatus={booking.status}
           teamMemberIds={(team ?? []).map((row) => row.cleaner_id)}
         />

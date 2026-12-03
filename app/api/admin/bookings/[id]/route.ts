@@ -7,6 +7,7 @@ import {
   recordArrival,
   recordCheckout,
 } from "@/lib/bookings/geofence";
+import { reinstateCancelledBooking } from "@/lib/bookings/reinstate";
 import { offerAdminAssignedJob } from "@/lib/matching/admin-offer";
 import { runMatchingEngine } from "@/lib/matching/engine";
 import { refundBookingPayment } from "@/lib/payments/service";
@@ -21,7 +22,23 @@ const schema = z.object({
     "assignTeam",
     "approve_checkin",
     "approve_checkout",
+    "reinstate",
   ]),
+  /** Cleaner to offer a reinstated booking to; null sends it to matching. */
+  assignCleanerId: z.string().uuid().nullable().optional(),
+  /** New date/time when reinstating a visit whose date has passed. */
+  newDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .nullable()
+    .optional(),
+  newTime: z
+    .string()
+    .regex(/^\d{2}:\d{2}$/)
+    .nullable()
+    .optional(),
+  /** Reinstate this visit only, or the rest of its cancelled series too. */
+  scope: z.enum(["visit", "series"]).optional(),
   cleanerId: z.string().uuid().nullable().optional(),
   cleanerIds: z.array(z.string().uuid()).max(8).optional(),
   note: z.string().trim().min(3),
@@ -64,7 +81,8 @@ export async function POST(
   if (!parsed.success) {
     return NextResponse.json({ error: "Invalid action" }, { status: 400 });
   }
-  const { action, cleanerId, cleanerIds, note, status } = parsed.data;
+  const { action, assignCleanerId, cleanerId, cleanerIds, newDate, newTime, note, scope, status } =
+    parsed.data;
 
   const { data: booking } = await auth.admin
     .from("bookings")
@@ -76,6 +94,42 @@ export async function POST(
 
   if (!booking) {
     return NextResponse.json({ error: "Booking not found" }, { status: 404 });
+  }
+
+  if (action === "reinstate") {
+    try {
+      const result = await reinstateCancelledBooking({
+        admin: auth.admin,
+        assignCleanerId: assignCleanerId ?? null,
+        bookingId: params.id,
+        newDate: newDate ?? null,
+        newTime: newTime ?? null,
+        scope: scope ?? "visit",
+      });
+      await logAdminAction({
+        action,
+        adminId: auth.user.id,
+        entityId: params.id,
+        entityType: "booking",
+        metadata: {
+          assignedCleanerId: result.assignedCleanerId,
+          previousReason: result.previousReason,
+          reinstated: result.reinstated,
+          scope: scope ?? "visit",
+          skipped: result.skipped,
+        },
+        reason: note,
+      });
+      return NextResponse.json({ success: true, ...result });
+    } catch (error) {
+      return NextResponse.json(
+        {
+          error:
+            error instanceof Error ? error.message : "Unable to reinstate this booking.",
+        },
+        { status: 400 },
+      );
+    }
   }
 
   if (action === "approve_checkin" || action === "approve_checkout") {
