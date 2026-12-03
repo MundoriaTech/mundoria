@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -25,8 +25,13 @@ export function AdminTwoFactor({ redirectTo }: { redirectTo: string }) {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // Enrolling twice in parallel (React dev double-effects) races: the
+  // first enrol wins and the second fails with an opaque error. Start once.
+  const startedRef = useRef(false);
 
   useEffect(() => {
+    if (startedRef.current) return;
+    startedRef.current = true;
     let cancelled = false;
     async function start() {
       const supabase = createBrowserClient();
@@ -58,12 +63,13 @@ export function AdminTwoFactor({ redirectTo }: { redirectTo: string }) {
       });
       if (cancelled) return;
       if (enrollError || !enrolled) {
-        const message = enrollError?.message ?? "";
+        const raw = enrollError?.message ?? "";
+        const message = raw && raw !== "{}" ? raw : "";
         setStep({
           kind: "error",
           message: /disabled|not enabled|mfa_totp_enroll_not_enabled/i.test(message)
             ? NOT_ENABLED
-            : message || "Couldn't start the authenticator setup.",
+            : message || "Couldn't start the authenticator setup. Reload the page to try again.",
         });
         return;
       }

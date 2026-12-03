@@ -91,6 +91,7 @@ export function ActionItemControls({
           <SimpleSelect
             aria-label="Owner"
             disabled={busy}
+            emptyLabel="Unassigned"
             onChange={(value) =>
               void act(
                 "assign",
@@ -98,13 +99,11 @@ export function ActionItemControls({
                 value ? "Owner assigned" : "Owner removed",
               )
             }
-            options={[
-              { label: "Unassigned", value: "" },
-              ...admins.map((admin) => ({
-                label: admin.full_name ?? "Admin",
-                value: admin.id,
-              })),
-            ]}
+            options={admins.map((admin) => ({
+              label: admin.full_name ?? "Admin",
+              value: admin.id,
+            }))}
+            placeholder="Assign owner"
             size="sm"
             value={ownerId ?? ""}
           />
