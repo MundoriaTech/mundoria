@@ -88,7 +88,19 @@ export function AdminInvitationsManager({
         error?: string;
         invitation?: AdminInvitationRow;
         invitationUrl?: string;
+        status?: string;
       };
+
+      if (response.status === 202 || result.status === "pending_approval") {
+        setEmail("");
+        setFullName("");
+        success({
+          kind: "sent",
+          title: "Invitation sent for approval",
+          note: "A second manager needs to approve it before the invite goes out. You'll be emailed the outcome.",
+        });
+        return;
+      }
 
       if (!response.ok || result.error || !result.invitation) {
         throw new Error(result.error ?? "Unable to send invitation.");

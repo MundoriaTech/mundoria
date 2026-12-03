@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
 
+import {
+  createApprovalRequest,
+  getApprovalThresholds,
+} from "@/lib/admin/approvals";
 import { logAdminAction, requireAdmin } from "@/lib/admin/auth";
 import {
   bookingEditSchema,
@@ -53,6 +57,63 @@ export async function POST(
   }
   if (!plan.changes.length) {
     return NextResponse.json({ error: "Nothing has changed." }, { status: 400 });
+  }
+
+  // Exceptional pricing (ADM-24.02): an explicit price override that moves
+  // the charge by more than the threshold needs a second admin. The stored
+  // edit is re-planned and applied when the request is approved.
+  if (input.priceOverridePence != null) {
+    const autoResult = await planBookingEdit(auth.admin, current, {
+      ...input,
+      priceOverridePence: null,
+      preview: false,
+    });
+    const autoTotalPence =
+      "error" in autoResult ? plan.newTotalPence : autoResult.plan.newTotalPence;
+    const deltaPence = Math.abs(plan.newTotalPence - autoTotalPence);
+    const thresholds = await getApprovalThresholds();
+    if (deltaPence > thresholds.price_override_pence) {
+      const { data: open } = await auth.admin
+        .from("approval_requests")
+        .select("id")
+        .eq("action_type", "price_override")
+        .eq("entity_id", params.id)
+        .eq("status", "pending")
+        .gt("expires_at", new Date().toISOString())
+        .maybeSingle();
+      if (open) {
+        return NextResponse.json(
+          { error: "A price change for this booking is already waiting for approval." },
+          { status: 409 },
+        );
+      }
+      const approval = await createApprovalRequest({
+        actionType: "price_override",
+        amountPence: deltaPence,
+        entityId: params.id,
+        entityType: "booking",
+        payload: { input: { ...input, preview: false } },
+        reason: input.note?.trim() || "Price override",
+        requestedBy: auth.user.id,
+      });
+      await logAdminAction({
+        action: "approval_requested",
+        adminId: auth.user.id,
+        entityId: approval.id,
+        entityType: "approval_request",
+        metadata: {
+          actionType: "price_override",
+          amountPence: deltaPence,
+          bookingId: params.id,
+          newTotalPence: plan.newTotalPence,
+        },
+        reason: input.note ?? "Price override",
+      });
+      return NextResponse.json(
+        { approval_request_id: approval.id, status: "pending_approval" },
+        { status: 202 },
+      );
+    }
   }
 
   const saved = await applyBookingEdit({

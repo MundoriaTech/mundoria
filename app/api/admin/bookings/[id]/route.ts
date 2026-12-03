@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
+import {
+  createApprovalRequest,
+  getApprovalThresholds,
+} from "@/lib/admin/approvals";
 import { logAdminAction, requireAdmin } from "@/lib/admin/auth";
 import { adminRolesOf } from "@/lib/admin/permissions";
 import {
@@ -95,7 +99,7 @@ export async function POST(
   const { data: booking } = await auth.admin
     .from("bookings")
     .select(
-      "id,status,payment_status,cleaner_id,allocated_cleaners,checkin_verified,actual_start_time,actual_end_time,arrived_at,stripe_payment_method_id,stripe_payment_intent_id,scheduled_date,scheduled_start_time,estimated_duration_hours,service_type",
+      "id,status,payment_status,cleaner_id,allocated_cleaners,checkin_verified,actual_start_time,actual_end_time,arrived_at,stripe_payment_method_id,stripe_payment_intent_id,scheduled_date,scheduled_start_time,estimated_duration_hours,service_type,amount_total",
     )
     .eq("id", params.id)
     .maybeSingle();
@@ -354,6 +358,61 @@ export async function POST(
     const evaluation = evaluateBookingTransition(booking, status);
     if (evaluation.kind === "illegal") {
       return NextResponse.json({ error: evaluation.message }, { status: 400 });
+    }
+    // Manual completion (ADM-24.02): finishing a visit without recorded
+    // start evidence, or completing a high-value booking (completion
+    // schedules the card capture), needs a second admin's approval
+    // instead of executing straight away.
+    if (status === "completed") {
+      const thresholds = await getApprovalThresholds();
+      const amountPence = Math.round(Number(booking.amount_total ?? 0));
+      const missingStart = !(
+        booking.actual_start_time ||
+        booking.checkin_verified ||
+        booking.arrived_at
+      );
+      if (missingStart || amountPence > thresholds.manual_completion_pence) {
+        const { data: open } = await auth.admin
+          .from("approval_requests")
+          .select("id")
+          .eq("action_type", "manual_completion")
+          .eq("entity_id", params.id)
+          .eq("status", "pending")
+          .gt("expires_at", new Date().toISOString())
+          .maybeSingle();
+        if (open) {
+          return NextResponse.json(
+            { error: "A completion for this booking is already waiting for approval." },
+            { status: 409 },
+          );
+        }
+        const approval = await createApprovalRequest({
+          actionType: "manual_completion",
+          amountPence,
+          entityId: params.id,
+          entityType: "booking",
+          payload: { note },
+          reason: note,
+          requestedBy: auth.user.id,
+        });
+        await logAdminAction({
+          action: "approval_requested",
+          adminId: auth.user.id,
+          entityId: approval.id,
+          entityType: "approval_request",
+          metadata: {
+            actionType: "manual_completion",
+            amountPence,
+            bookingId: params.id,
+            missingStart,
+          },
+          reason: note,
+        });
+        return NextResponse.json(
+          { approval_request_id: approval.id, status: "pending_approval" },
+          { status: 202 },
+        );
+      }
     }
     if (evaluation.kind === "guarded") {
       if (!override) {

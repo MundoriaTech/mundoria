@@ -182,7 +182,10 @@ export function BookingEditPanel({
         headers: { "Content-Type": "application/json" },
         method: "POST",
       });
-      const result = (await response.json().catch(() => ({}))) as Preview & { error?: string };
+      const result = (await response.json().catch(() => ({}))) as Preview & {
+        error?: string;
+        status?: string;
+      };
       if (!response.ok) {
         setMessage(result.error ?? "Check the details and try again.");
         return null;
@@ -220,6 +223,18 @@ export function BookingEditPanel({
     if (!ok) return;
     const result = await send(false);
     if (!result) return;
+    if (result.status === "pending_approval") {
+      success({
+        kind: "done",
+        note: "This price change needs a second admin's approval before it applies. You'll be emailed the outcome.",
+        title: "Price change sent for approval",
+      });
+      setPreview(null);
+      setOpen(false);
+      onClose?.();
+      router.refresh();
+      return;
+    }
     success({
       kind: "updated",
       note: "The customer has been told, and the change is in the audit trail.",

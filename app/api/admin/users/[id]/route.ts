@@ -1,14 +1,12 @@
-import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
+import { createApprovalRequest } from "@/lib/admin/approvals";
 import { logAdminAction, requireAdmin } from "@/lib/admin/auth";
 import {
   getHardDeleteEligibility,
   hardDeleteBlockMessage,
-  hardDeleteUnusedUser,
 } from "@/lib/admin/delete-user";
-import { closeAccountInZoho } from "@/lib/zoho/sync-jobs";
 
 const deleteSchema = z.object({
   reason: z.string().trim().min(3).max(500),
@@ -41,7 +39,9 @@ export async function GET(
 
 /**
  * Hard-delete only when the account has no booking/payment/dispute history.
- * Admins and accounts with ops history are refused.
+ * Admins and accounts with ops history are refused. Deletion is permanent,
+ * so it always passes through the approval engine (ADM-24.02): this route
+ * stores a request and a second manager's approval performs the deletion.
  */
 export async function DELETE(
   request: Request,
@@ -84,46 +84,50 @@ export async function DELETE(
     );
   }
 
-  try {
-    await hardDeleteUnusedUser(params.id);
-  } catch (error) {
+  const { data: open } = await auth.admin
+    .from("approval_requests")
+    .select("id")
+    .eq("action_type", "account_deletion")
+    .eq("entity_id", params.id)
+    .eq("status", "pending")
+    .gt("expires_at", new Date().toISOString())
+    .maybeSingle();
+  if (open) {
     return NextResponse.json(
-      {
-        error:
-          error instanceof Error ? error.message : "Unable to delete account.",
-      },
-      { status: 500 },
+      { error: "A deletion for this account is already waiting for approval." },
+      { status: 409 },
     );
   }
 
-  await logAdminAction({
-    action: "user_hard_deleted",
-    adminId: auth.user.id,
+  const approval = await createApprovalRequest({
+    actionType: "account_deletion",
+    amountPence: null,
     entityId: params.id,
     entityType: "profile",
-    metadata: {
+    payload: {
       email: eligibility.email,
-      full_name: eligibility.fullName,
+      fullName: eligibility.fullName,
       role: eligibility.role,
     },
     reason: parsed.data.reason,
+    requestedBy: auth.user.id,
   });
-  await closeAccountInZoho({
-    email: eligibility.email,
-    fullName: eligibility.fullName,
+
+  await logAdminAction({
+    action: "approval_requested",
+    adminId: auth.user.id,
+    entityId: approval.id,
+    entityType: "approval_request",
+    metadata: {
+      actionType: "account_deletion",
+      email: eligibility.email,
+      targetUserId: params.id,
+    },
     reason: parsed.data.reason,
-    role: eligibility.role,
   });
 
-  revalidatePath("/admin/dashboard");
-  revalidatePath("/admin/customers");
-  revalidatePath("/admin/cleaners");
-  revalidatePath(`/admin/customer/${params.id}`);
-  revalidatePath(`/admin/cleaners/${params.id}`);
-
-  return NextResponse.json({
-    redirectTo:
-      eligibility.role === "cleaner" ? "/admin/cleaners" : "/admin/customers",
-    success: true,
-  });
+  return NextResponse.json(
+    { approval_request_id: approval.id, status: "pending_approval" },
+    { status: 202 },
+  );
 }

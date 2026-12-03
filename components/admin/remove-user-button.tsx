@@ -50,9 +50,9 @@ export function RemoveUserButton({
     }
 
     const ok = await confirm({
-      action: "Delete account",
-      description: `Permanently removes ${fullName}. Only unused accounts with no bookings or payouts can be deleted. This cannot be undone.`,
-      title: "Delete this account?",
+      action: "Request deletion",
+      description: `This asks a second manager to approve permanently removing ${fullName}. Only unused accounts with no bookings or payouts can be deleted, and deletion cannot be undone.`,
+      title: "Request account deletion?",
       variant: "destructive",
     });
     if (!ok) return;
@@ -67,11 +67,23 @@ export function RemoveUserButton({
     const result = (await response.json()) as {
       error?: string;
       redirectTo?: string;
+      status?: string;
     };
     setBusy(false);
 
     if (!response.ok) {
       setMessage(result.error ?? "Unable to delete this account.");
+      return;
+    }
+
+    if (response.status === 202 || result.status === "pending_approval") {
+      success({
+        kind: "done",
+        note: "A second manager needs to approve the deletion before it happens. You'll be emailed the outcome.",
+        title: "Deletion sent for approval",
+      });
+      setReason("");
+      router.refresh();
       return;
     }
 
@@ -88,8 +100,9 @@ export function RemoveUserButton({
     <section className="rounded-xl border border-red-200/80 bg-[#fff7f5] p-4 sm:p-5">
       <h2 className="font-semibold text-[#1c133b]">Remove unused account</h2>
       <p className="mt-2 text-sm leading-6 text-[#5a5470]">
-        This {role} has no bookings or payout history, so you can permanently
-        delete the account (spam or abandoned signups).
+        This {role} has no bookings or payout history, so the account can be
+        permanently deleted (spam or abandoned signups). A second manager
+        must approve the deletion first.
       </p>
       <label className="mt-4 block text-sm font-medium text-[#1c133b]">
         Reason
@@ -108,7 +121,7 @@ export function RemoveUserButton({
           type="button"
           variant="destructive"
         >
-          {busy ? "Deleting…" : "Delete account"}
+          {busy ? "Sending…" : "Request deletion"}
         </Button>
       </div>
       {message ? (

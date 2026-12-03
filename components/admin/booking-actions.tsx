@@ -88,10 +88,24 @@ export function BookingActions({
       headers: { "Content-Type": "application/json" },
       method: "POST",
     });
-    const result = (await response.json()) as { error?: string };
+    const result = (await response.json()) as {
+      error?: string;
+      status?: string;
+    };
 
     if (!response.ok) {
       setMessage(result.error ?? "Check the details and try again.");
+      return;
+    }
+
+    if (response.status === 202 || result.status === "pending_approval") {
+      setMessage("");
+      success({
+        kind: "done",
+        note: "A second admin needs to approve this before it happens. You'll be emailed the outcome.",
+        title: "Sent for approval",
+      });
+      router.refresh();
       return;
     }
 

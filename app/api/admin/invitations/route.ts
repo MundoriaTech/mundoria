@@ -1,12 +1,9 @@
-import crypto from "crypto";
-
-import * as Sentry from "@sentry/nextjs";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
+import { createApprovalRequest } from "@/lib/admin/approvals";
 import { logAdminAction } from "@/lib/admin/auth";
 import { requirePermission } from "@/lib/admin/permissions";
-import { sendBrandedEmail } from "@/lib/email/send-email";
 import { ADMIN_ROLES } from "@/types/auth";
 
 const invitationSchema = z.object({
@@ -21,8 +18,12 @@ const invitationSchema = z.object({
   full_name: z.string().trim().max(120).optional().or(z.literal("")),
 });
 
+/**
+ * Inviting an admin grants platform access, so it always passes through
+ * the approval engine (ADM-24.02): this route stores a request, and the
+ * invitation is only created when a second manager approves it.
+ */
 export async function POST(request: Request) {
-  // Inviting an admin grants platform access: management only (ADM-23.01).
   const auth = await requirePermission("team:manage");
 
   if (!auth) {
@@ -46,7 +47,6 @@ export async function POST(request: Request) {
   const grantedRoles = ADMIN_ROLES.filter((role) =>
     requestedRoles.includes(role),
   );
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? new URL(request.url).origin;
 
   const { data: existingProfile } = await auth.admin
     .from("profiles")
@@ -61,75 +61,48 @@ export async function POST(request: Request) {
     );
   }
 
-  await auth.admin
-    .from("admin_invitations")
-    .update({ revoked_at: new Date().toISOString(), status: "revoked" })
-    .eq("email", email)
-    .eq("status", "pending");
-
-  const token = crypto.randomBytes(32).toString("base64url");
-  const tokenHash = hashToken(token);
-  const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
-
-  const { data: invitation, error } = await auth.admin
-    .from("admin_invitations")
-    .insert({
-      admin_role: grantedRoles[0],
-      admin_roles: grantedRoles,
-      email,
-      expires_at: expiresAt,
-      full_name: fullName,
-      invited_by: auth.user.id,
-      token_hash: tokenHash,
-    })
-    .select("id, email, full_name, admin_role, admin_roles, status, expires_at, created_at")
-    .single();
-
-  if (error || !invitation) {
+  const { data: open } = await auth.admin
+    .from("approval_requests")
+    .select("id")
+    .eq("action_type", "admin_invite")
+    .eq("status", "pending")
+    .filter("payload->>email", "eq", email)
+    .gt("expires_at", new Date().toISOString())
+    .maybeSingle();
+  if (open) {
     return NextResponse.json(
-      { error: error?.message ?? "Unable to create admin invitation" },
-      { status: 400 },
+      { error: "An invitation for this email is already waiting for approval." },
+      { status: 409 },
     );
   }
 
-  const invitationUrl = `${appUrl}/admin-invite?token=${encodeURIComponent(token)}`;
-  let emailSent = false;
-
-  try {
-    emailSent = await sendBrandedEmail({
-      data: {
-        actionUrl: invitationUrl,
-        appUrl,
-        email,
-        expiresAt,
-        firstName: fullName?.split(" ")[0],
-        fullName,
-        invitedBy: auth.profile.full_name,
-      },
-      template: "auth.admin_invitation",
-      to: email,
-    });
-  } catch (emailError) {
-    Sentry.captureException(emailError);
-  }
+  const approval = await createApprovalRequest({
+    actionType: "admin_invite",
+    amountPence: null,
+    entityId: null,
+    entityType: "admin_invitation",
+    payload: {
+      email,
+      fullName,
+      invitedBy: auth.user.id,
+      invitedByName: auth.profile.full_name ?? null,
+      roles: grantedRoles,
+    },
+    reason: `Invite ${email} as ${grantedRoles.join(", ")}`,
+    requestedBy: auth.user.id,
+  });
 
   await logAdminAction({
-    action: "admin_invitation_created",
+    action: "approval_requested",
     adminId: auth.user.id,
-    entityId: invitation.id,
-    entityType: "admin_invitation",
-    metadata: { adminRoles: grantedRoles, email, emailSent, expiresAt },
-    reason: "Admin invited a new platform administrator",
+    entityId: approval.id,
+    entityType: "approval_request",
+    metadata: { actionType: "admin_invite", adminRoles: grantedRoles, email },
+    reason: approval.reason,
   });
 
-  return NextResponse.json({
-    emailSent,
-    invitation,
-    invitationUrl,
-    success: true,
-  });
-}
-
-function hashToken(token: string) {
-  return crypto.createHash("sha256").update(token).digest("hex");
+  return NextResponse.json(
+    { approval_request_id: approval.id, status: "pending_approval" },
+    { status: 202 },
+  );
 }

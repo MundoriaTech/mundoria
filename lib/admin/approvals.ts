@@ -1,12 +1,29 @@
 import { logAdminAction } from "@/lib/admin/auth";
+import {
+  bookingEditSchema,
+  EDIT_BOOKING_SELECT,
+  planBookingEdit,
+  type EditableBooking,
+} from "@/lib/admin/booking-edit";
+import {
+  getHardDeleteEligibility,
+  hardDeleteBlockMessage,
+  hardDeleteUnusedUser,
+} from "@/lib/admin/delete-user";
+import { createAdminInvitation } from "@/lib/admin/invitations";
 import type { AdminPermission } from "@/lib/admin/permissions";
+import { applyBookingEdit } from "@/lib/bookings/apply-booking-edit";
+import { ensureCaptureScheduled } from "@/lib/bookings/geofence";
+import { evaluateBookingTransition } from "@/lib/bookings/transitions";
 import { sendBrandedEmail } from "@/lib/email/send-email";
 import { alertAdmins } from "@/lib/notifications/admin";
 import { refundBookingPayment } from "@/lib/payments/service";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { closeAccountInZoho } from "@/lib/zoho/sync-jobs";
+import { ADMIN_ROLES, type AdminRole } from "@/types/auth";
 
 /**
- * Two-person approval for high-risk actions (PRD ADM-24.01, D-07).
+ * Two-person approval for high-risk actions (PRD ADM-24.01/24.02, D-07).
  *
  * An action route that hits its threshold creates a request instead of
  * executing. A second admin holding the action's permission approves or
@@ -15,11 +32,21 @@ import { createAdminClient } from "@/lib/supabase/admin";
  * after 72 hours (the expiry set by the database default).
  */
 
-export const APPROVAL_ACTION_TYPES = ["refund"] as const;
+export const APPROVAL_ACTION_TYPES = [
+  "refund",
+  "price_override",
+  "manual_completion",
+  "account_deletion",
+  "admin_invite",
+] as const;
 export type ApprovalActionType = (typeof APPROVAL_ACTION_TYPES)[number];
 
 /** Permission an approver must hold for each action type. */
 export const APPROVAL_PERMISSIONS: Record<ApprovalActionType, AdminPermission> = {
+  account_deletion: "team:manage",
+  admin_invite: "team:manage",
+  manual_completion: "settings:write",
+  price_override: "refunds:execute",
   refund: "refunds:execute",
 };
 
@@ -45,19 +72,32 @@ export type ApprovalRequest = {
 const REQUEST_SELECT =
   "id,action_type,entity_type,entity_id,payload,amount_pence,reason,status,requested_by,decided_by,decision_reason,created_at,decided_at,executed_at,execution_error,expires_at";
 
+export type ApprovalThresholds = {
+  /** Manual completion needs approval above this booking value. */
+  manual_completion_pence: number;
+  /** Price overrides changing the charge by more than this need approval. */
+  price_override_pence: number;
+  /** Refunds above this need approval. */
+  refund_pence: number;
+};
+
 /** Approval thresholds in pence from platform settings (D-07 defaults). */
-export async function getApprovalThresholds(): Promise<{ refund_pence: number }> {
+export async function getApprovalThresholds(): Promise<ApprovalThresholds> {
   const { data } = await createAdminClient()
     .from("platform_settings")
     .select("approval_thresholds")
     .eq("id", true)
     .maybeSingle();
-  const raw = (data?.approval_thresholds ?? {}) as { refund_pence?: unknown };
-  const refundPence =
-    typeof raw.refund_pence === "number" && raw.refund_pence >= 0
-      ? Math.round(raw.refund_pence)
+  const raw = (data?.approval_thresholds ?? {}) as Record<string, unknown>;
+  const read = (key: string) =>
+    typeof raw[key] === "number" && (raw[key] as number) >= 0
+      ? Math.round(raw[key] as number)
       : 10000;
-  return { refund_pence: refundPence };
+  return {
+    manual_completion_pence: read("manual_completion_pence"),
+    price_override_pence: read("price_override_pence"),
+    refund_pence: read("refund_pence"),
+  };
 }
 
 export async function createApprovalRequest({
@@ -258,6 +298,187 @@ async function executeApproval(request: ApprovalRequest, approverId: string) {
       });
       return;
     }
+    case "price_override": {
+      if (!request.entity_id) throw new Error("Price override request has no booking.");
+      // Re-plan against the booking as it stands now: the stored edit is
+      // what was requested, but prices and state may have moved since.
+      const parsed = bookingEditSchema.safeParse({
+        ...((request.payload?.input ?? {}) as Record<string, unknown>),
+        preview: false,
+      });
+      if (!parsed.success) {
+        throw new Error("The stored price change is no longer valid.");
+      }
+      const admin = createAdminClient();
+      const { data: booking } = await admin
+        .from("bookings")
+        .select(EDIT_BOOKING_SELECT)
+        .eq("id", request.entity_id)
+        .maybeSingle();
+      if (!booking) throw new Error("Booking not found.");
+      const current = booking as unknown as EditableBooking;
+      const result = await planBookingEdit(admin, current, parsed.data);
+      if ("error" in result) throw new Error(result.error);
+      if (!result.plan.changes.length) {
+        throw new Error("This change has already been applied or no longer changes anything.");
+      }
+      const saved = await applyBookingEdit({
+        actor: "admin",
+        actorId: approverId,
+        admin,
+        booking: current,
+        plan: result.plan,
+        reason: `Approved price override: ${request.reason}`,
+      });
+      if ("error" in saved) throw new Error(saved.error);
+      await logAdminAction({
+        action: "edit_booking",
+        adminId: approverId,
+        entityId: request.entity_id,
+        entityType: "booking",
+        metadata: {
+          approvalRequestId: request.id,
+          changes: result.plan.changes,
+          cleanerMustReconfirm: result.plan.cleanerMustReconfirm,
+          newIntentId: saved.newIntentId,
+          previousIntentId: saved.newIntentId ? current.stripe_payment_intent_id : null,
+          requestedBy: request.requested_by,
+        },
+        reason: `Approved price override: ${request.reason}`,
+      });
+      return;
+    }
+    case "manual_completion": {
+      if (!request.entity_id) throw new Error("Completion request has no booking.");
+      const admin = createAdminClient();
+      const { data: booking } = await admin
+        .from("bookings")
+        .select(
+          "id,status,payment_status,actual_start_time,actual_end_time,arrived_at,checkin_verified,cleaner_id,scheduled_date,scheduled_start_time,stripe_payment_method_id",
+        )
+        .eq("id", request.entity_id)
+        .maybeSingle();
+      if (!booking) throw new Error("Booking not found.");
+      // The two-person approval stands in for the missing start evidence —
+      // that is the point of a manual completion — so the start is treated
+      // as recorded here. Move legality still applies exactly as it does
+      // for a direct completion.
+      const evaluation = evaluateBookingTransition(
+        {
+          ...booking,
+          actual_start_time:
+            (booking.actual_start_time as string | null) ??
+            new Date().toISOString(),
+          status: booking.status as string,
+        },
+        "completed",
+      );
+      if (evaluation.kind === "illegal") {
+        throw new Error(evaluation.message);
+      }
+      if (evaluation.kind === "guarded") {
+        throw new Error(evaluation.failures.join(" "));
+      }
+      const finishedAt = new Date().toISOString();
+      const { error } = await admin
+        .from("bookings")
+        .update({
+          actual_end_time: (booking.actual_end_time as string | null) ?? finishedAt,
+          cleaner_marked_complete_at: finishedAt,
+          status: "completed",
+        })
+        .eq("id", request.entity_id);
+      if (error) throw new Error(error.message);
+      await ensureCaptureScheduled(
+        request.entity_id,
+        (booking.payment_status as string | null) ?? undefined,
+      );
+      await logAdminAction({
+        action: "status",
+        adminId: approverId,
+        entityId: request.entity_id,
+        entityType: "booking",
+        metadata: {
+          approvalRequestId: request.id,
+          requestedBy: request.requested_by,
+          status: "completed",
+        },
+        reason: `Approved manual completion: ${request.reason}`,
+      });
+      return;
+    }
+    case "account_deletion": {
+      if (!request.entity_id) throw new Error("Deletion request has no account.");
+      // Eligibility is re-checked at execution: the account may have
+      // gained history since the request was made.
+      const eligibility = await getHardDeleteEligibility({
+        actorAdminId: approverId,
+        userId: request.entity_id,
+      });
+      if (!eligibility.allowed) {
+        throw new Error(
+          eligibility.blockReason
+            ? hardDeleteBlockMessage(eligibility.blockReason)
+            : "This account cannot be deleted.",
+        );
+      }
+      await hardDeleteUnusedUser(request.entity_id);
+      await logAdminAction({
+        action: "user_hard_deleted",
+        adminId: approverId,
+        entityId: request.entity_id,
+        entityType: "profile",
+        metadata: {
+          approvalRequestId: request.id,
+          email: eligibility.email,
+          full_name: eligibility.fullName,
+          requestedBy: request.requested_by,
+          role: eligibility.role,
+        },
+        reason: `Approved account deletion: ${request.reason}`,
+      });
+      await closeAccountInZoho({
+        email: eligibility.email,
+        fullName: eligibility.fullName,
+        reason: request.reason,
+        role: eligibility.role,
+      });
+      return;
+    }
+    case "admin_invite": {
+      const payload = request.payload ?? {};
+      const email = typeof payload.email === "string" ? payload.email : "";
+      if (!email) throw new Error("Invitation request has no email.");
+      const roles = (
+        Array.isArray(payload.roles) ? payload.roles : []
+      ).filter((role): role is AdminRole =>
+        (ADMIN_ROLES as readonly string[]).includes(role as string),
+      );
+      const { emailSent, invitation } = await createAdminInvitation({
+        email,
+        fullName: typeof payload.fullName === "string" ? payload.fullName : null,
+        invitedBy:
+          typeof payload.invitedBy === "string" ? payload.invitedBy : approverId,
+        invitedByName:
+          typeof payload.invitedByName === "string" ? payload.invitedByName : null,
+        roles: roles.length ? roles : ["operations"],
+      });
+      await logAdminAction({
+        action: "admin_invitation_created",
+        adminId: approverId,
+        entityId: invitation.id,
+        entityType: "admin_invitation",
+        metadata: {
+          adminRoles: roles.length ? roles : ["operations"],
+          approvalRequestId: request.id,
+          email,
+          emailSent,
+          requestedBy: request.requested_by,
+        },
+        reason: `Approved admin invitation: ${request.reason}`,
+      });
+      return;
+    }
     default:
       throw new Error(`No executor for action "${request.action_type}".`);
   }
@@ -267,13 +488,21 @@ async function executeApproval(request: ApprovalRequest, approverId: string) {
 export function describeRequest(request: ApprovalRequest): string {
   const amount =
     request.amount_pence != null
-      ? ` of £${(request.amount_pence / 100).toFixed(2)}`
-      : "";
+      ? `£${(request.amount_pence / 100).toFixed(2)}`
+      : null;
   switch (request.action_type) {
     case "refund":
-      return `Refund${amount} on a booking.`;
+      return `Refund of ${amount ?? "an amount"} on a booking.`;
+    case "price_override":
+      return `Price override changing a booking's charge by ${amount ?? "an amount"}.`;
+    case "manual_completion":
+      return `Manually complete a booking${amount ? ` worth ${amount}` : ""}.`;
+    case "account_deletion":
+      return "Permanently delete an unused account.";
+    case "admin_invite":
+      return "Invite a new admin to the platform.";
     default:
-      return `${request.action_type}${amount}.`;
+      return amount ? `${request.action_type} of ${amount}.` : `${request.action_type}.`;
   }
 }
 
