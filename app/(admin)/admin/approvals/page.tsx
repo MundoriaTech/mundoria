@@ -10,7 +10,7 @@ import {
 import { ukDate } from "@/lib/admin/format";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createServerClient } from "@/lib/supabase/server";
-import { adminRoleOf } from "@/types/auth";
+import { adminRolesOf } from "@/types/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -55,12 +55,12 @@ export default async function AdminApprovalsPage() {
   const admin = createAdminClient();
   const { data: me } = await admin
     .from("profiles")
-    .select("id, role, admin_role")
+    .select("id, role, admin_role, admin_roles")
     .eq("id", user.id)
     .single();
   if (!me || me.role !== "admin") redirect("/admin/login");
-  const role = adminRoleOf(me);
-  if (role !== "management" && role !== "finance") notFound();
+  const roles = adminRolesOf(me);
+  if (!roles.includes("management") && !roles.includes("finance")) notFound();
 
   const { pending, recent } = await listApprovalRequests();
   const peopleIds = Array.from(

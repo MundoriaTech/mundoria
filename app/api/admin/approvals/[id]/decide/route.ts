@@ -9,7 +9,7 @@ import {
 } from "@/lib/admin/approvals";
 import { requireAdmin } from "@/lib/admin/auth";
 import { hasPermission } from "@/lib/admin/permissions";
-import { adminRoleOf } from "@/types/auth";
+import { adminRolesOf } from "@/types/auth";
 
 const schema = z.object({
   decision: z.enum(["approved", "rejected"]),
@@ -47,7 +47,7 @@ export async function POST(
   }
   const permission =
     APPROVAL_PERMISSIONS[approval.action_type as ApprovalActionType];
-  if (!permission || !hasPermission(adminRoleOf(auth.profile), permission)) {
+  if (!permission || !hasPermission(adminRolesOf(auth.profile), permission)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

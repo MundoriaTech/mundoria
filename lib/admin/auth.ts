@@ -22,7 +22,7 @@ export async function requireAdmin() {
   const admin = createAdminClient();
   const { data: profile } = await admin
     .from("profiles")
-    .select("id, full_name, email, role, admin_role")
+    .select("id, full_name, email, role, admin_role, admin_roles")
     .eq("id", user.id)
     .single();
 

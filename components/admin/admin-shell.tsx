@@ -50,7 +50,7 @@ import { createBrowserClient } from "@/lib/supabase/client";
 import type { AdminAccess, AdminArea } from "@/lib/admin/access";
 import { useFeedback } from "@/components/shared/feedback-provider";
 import { cn } from "@/lib/utils";
-import { adminRoleOf, type AdminRole, type Profile } from "@/types/auth";
+import { adminRolesOf, type AdminRole, type Profile } from "@/types/auth";
 import type { Notification } from "@/types/customer";
 import { clearPersonalBrowserData } from "@/lib/auth/clear-personal-data";
 
@@ -279,13 +279,13 @@ function SidebarNav({
   collapsed,
   onNavigate,
   pathname,
-  role,
+  roles,
 }: {
   access: AdminAccess;
   collapsed: boolean;
   onNavigate?: () => void;
   pathname: string;
-  role: AdminRole;
+  roles: AdminRole[];
 }) {
   return (
     <nav
@@ -298,7 +298,7 @@ function SidebarNav({
           items: group.items.filter(
             (item) =>
               (!item.area || access[item.area]) &&
-              (!item.roles || item.roles.includes(role)),
+              (!item.roles || item.roles.some((needed) => roles.includes(needed))),
           ),
         })).map((group) => (
           <div className="flex flex-col gap-[2px]" key={group.label}>
@@ -550,7 +550,7 @@ export function AdminShell({
         collapsed={collapsed && !inDrawer}
         onNavigate={inDrawer ? () => setDrawerOpen(false) : undefined}
         pathname={pathname}
-        role={adminRoleOf(admin)}
+        roles={adminRolesOf(admin)}
       />
 
       <SidebarFooter

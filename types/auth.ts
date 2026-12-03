@@ -27,11 +27,31 @@ export const ADMIN_ROLE_LABELS: Record<AdminRole, string> = {
   support: "Support",
 };
 
-/** The staff role for an admin profile. Null reads as management. */
+/** The primary staff role for an admin profile. Null reads as management. */
 export function adminRoleOf(
   profile: { admin_role?: unknown } | null | undefined,
 ): AdminRole {
   return isAdminRole(profile?.admin_role) ? profile.admin_role : "management";
+}
+
+/**
+ * Every staff role an admin holds (ADM-23.01 multi-role). Permissions are
+ * the union of the held roles. Falls back to the primary role while
+ * admin_roles is unset, so older rows keep working.
+ */
+export function adminRolesOf(
+  profile:
+    | { admin_role?: unknown; admin_roles?: unknown }
+    | null
+    | undefined,
+): AdminRole[] {
+  if (Array.isArray(profile?.admin_roles)) {
+    const roles = ADMIN_ROLES.filter((role) =>
+      (profile.admin_roles as unknown[]).includes(role),
+    );
+    if (roles.length) return roles;
+  }
+  return [adminRoleOf(profile)];
 }
 
 export interface Profile {
@@ -42,8 +62,10 @@ export interface Profile {
   /** Set when the current phone passed SMS OTP (required for trusted cleaner contact). */
   phone_verified_at?: string | null;
   role: UserRole;
-  /** Staff role when role is "admin"; null reads as management (rollout safety). */
+  /** Primary staff role when role is "admin"; null reads as management (rollout safety). */
   admin_role?: AdminRole | null;
+  /** Every staff role held when role is "admin" (ADM-23.01 multi-role). */
+  admin_roles?: AdminRole[] | null;
   avatar_url: string | null;
   onesignal_player_id: string | null;
   stripe_customer_id: string | null;

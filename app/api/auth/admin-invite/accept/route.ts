@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { passwordSchema } from "@/lib/auth/schemas";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { adminRolesOf, isAdminRole, type AdminRole } from "@/types/auth";
 
 const acceptSchema = z.object({
   full_name: z.string().trim().min(2, "Enter your full name."),
@@ -51,6 +52,14 @@ export async function POST(request: Request) {
   }
 
   const email = String(invitation.email).trim().toLowerCase();
+  // Invitations always record their roles; anything missing means the
+  // least-privileged default, never the profile rollout fallback.
+  const grantedRoles =
+    Array.isArray(invitation.admin_roles) && invitation.admin_roles.length
+      ? adminRolesOf(invitation)
+      : ([isAdminRole(invitation.admin_role)
+          ? invitation.admin_role
+          : "operations"] satisfies AdminRole[]);
   let userId: string | null = null;
   let promotedExisting = false;
 
@@ -116,7 +125,8 @@ export async function POST(request: Request) {
     const { error: promoteError } = await admin
       .from("profiles")
       .update({
-        admin_role: invitation.admin_role ?? "operations",
+        admin_role: grantedRoles[0],
+        admin_roles: grantedRoles,
         full_name: parsed.data.full_name,
         role: "admin",
       })
@@ -127,7 +137,8 @@ export async function POST(request: Request) {
   } else {
     const { error: profileError } = await admin.from("profiles").upsert(
       {
-        admin_role: invitation.admin_role ?? "operations",
+        admin_role: grantedRoles[0],
+        admin_roles: grantedRoles,
         email,
         full_name: parsed.data.full_name,
         id: userId,
@@ -157,7 +168,7 @@ export async function POST(request: Request) {
     entity_type: "admin_invitation",
     metadata: {
       accepted_by: userId,
-      admin_role: invitation.admin_role ?? "operations",
+      admin_roles: grantedRoles,
       email,
       promoted_existing: promotedExisting,
     },

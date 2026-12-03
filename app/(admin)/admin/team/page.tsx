@@ -8,7 +8,7 @@ import { AdminProfileForm } from "@/components/admin/admin-profile-form";
 import { AdminRoleSelect } from "@/components/admin/admin-role-select";
 import { ResetTwoFactorButton } from "@/components/admin/reset-two-factor-button";
 import { UserAvatar } from "@/components/shared/user-avatar";
-import { adminRoleOf } from "@/lib/admin/permissions";
+import { adminRolesOf } from "@/lib/admin/permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createServerClient } from "@/lib/supabase/server";
 import { ADMIN_ROLE_LABELS, type Profile } from "@/types/auth";
@@ -29,18 +29,18 @@ export default async function AdminTeamPage() {
     .eq("id", user.id)
     .single();
   if (!me || me.role !== "admin") redirect("/admin/login");
-  const canManageTeam = adminRoleOf(me) === "management";
+  const canManageTeam = adminRolesOf(me).includes("management");
 
   const [{ data: admins }, { data: invitations }] = await Promise.all([
     admin
       .from("profiles")
-      .select("id,full_name,email,phone,avatar_url,admin_role,created_at,updated_at")
+      .select("id,full_name,email,phone,avatar_url,admin_role,admin_roles,created_at,updated_at")
       .eq("role", "admin")
       .order("full_name", { ascending: true }),
     admin
       .from("admin_invitations")
       .select(
-        "id,email,full_name,admin_role,status,expires_at,created_at,accepted_at,revoked_at,invited_by_profile:profiles!admin_invitations_invited_by_fkey(full_name)",
+        "id,email,full_name,admin_role,admin_roles,status,expires_at,created_at,accepted_at,revoked_at,invited_by_profile:profiles!admin_invitations_invited_by_fkey(full_name)",
       )
       .order("created_at", { ascending: false })
       .limit(25),
@@ -105,9 +105,15 @@ export default async function AdminTeamPage() {
                   </p>
                 </div>
                 <div className="flex shrink-0 flex-col items-end gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-                  <span className="rounded-full bg-[#f3f0fa] px-2 py-0.5 text-xs font-medium text-[#5a5470]">
-                    {ADMIN_ROLE_LABELS[adminRoleOf(member)]}
-                    {member.admin_role ? "" : " (default)"}
+                  <span className="flex flex-wrap justify-end gap-1">
+                    {adminRolesOf(member).map((role) => (
+                      <span
+                        className="rounded-full bg-[#f3f0fa] px-2 py-0.5 text-xs font-medium text-[#5a5470]"
+                        key={role}
+                      >
+                        {ADMIN_ROLE_LABELS[role]}
+                      </span>
+                    ))}
                   </span>
                   <span
                     className={`rounded-full px-2 py-0.5 text-xs font-medium ${
@@ -119,7 +125,7 @@ export default async function AdminTeamPage() {
                     {twoFactorOn.has(member.id) ? "Two-factor on" : "Two-factor not set up"}
                   </span>
                   {canManageTeam && !isYou ? (
-                    <AdminRoleSelect adminId={member.id} role={adminRoleOf(member)} />
+                    <AdminRoleSelect adminId={member.id} roles={adminRolesOf(member)} />
                   ) : null}
                   {canManageTeam && !isYou && twoFactorOn.has(member.id) ? (
                     <ResetTwoFactorButton adminId={member.id} name={member.full_name ?? "This admin"} />

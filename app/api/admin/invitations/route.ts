@@ -10,7 +10,13 @@ import { sendBrandedEmail } from "@/lib/email/send-email";
 import { ADMIN_ROLES } from "@/types/auth";
 
 const invitationSchema = z.object({
-  admin_role: z.enum(ADMIN_ROLES).default("operations"),
+  /** Legacy single role; prefer admin_roles. */
+  admin_role: z.enum(ADMIN_ROLES).optional(),
+  admin_roles: z
+    .array(z.enum(ADMIN_ROLES))
+    .min(1)
+    .max(ADMIN_ROLES.length)
+    .optional(),
   email: z.string().email(),
   full_name: z.string().trim().max(120).optional().or(z.literal("")),
 });
@@ -34,6 +40,12 @@ export async function POST(request: Request) {
 
   const email = parsed.data.email.trim().toLowerCase();
   const fullName = parsed.data.full_name?.trim() || null;
+  const requestedRoles =
+    parsed.data.admin_roles ??
+    (parsed.data.admin_role ? [parsed.data.admin_role] : ["operations"]);
+  const grantedRoles = ADMIN_ROLES.filter((role) =>
+    requestedRoles.includes(role),
+  );
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? new URL(request.url).origin;
 
   const { data: existingProfile } = await auth.admin
@@ -62,14 +74,15 @@ export async function POST(request: Request) {
   const { data: invitation, error } = await auth.admin
     .from("admin_invitations")
     .insert({
-      admin_role: parsed.data.admin_role,
+      admin_role: grantedRoles[0],
+      admin_roles: grantedRoles,
       email,
       expires_at: expiresAt,
       full_name: fullName,
       invited_by: auth.user.id,
       token_hash: tokenHash,
     })
-    .select("id, email, full_name, admin_role, status, expires_at, created_at")
+    .select("id, email, full_name, admin_role, admin_roles, status, expires_at, created_at")
     .single();
 
   if (error || !invitation) {
@@ -105,7 +118,7 @@ export async function POST(request: Request) {
     adminId: auth.user.id,
     entityId: invitation.id,
     entityType: "admin_invitation",
-    metadata: { adminRole: parsed.data.admin_role, email, emailSent, expiresAt },
+    metadata: { adminRoles: grantedRoles, email, emailSent, expiresAt },
     reason: "Admin invited a new platform administrator",
   });
 
