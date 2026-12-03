@@ -39,8 +39,11 @@ import {
   formatServiceName,
   standardLabel,
 } from "@/lib/customer/services";
+import { requireAdmin } from "@/lib/admin/auth";
+import { availableTransitions } from "@/lib/bookings/transitions";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getStripe } from "@/lib/stripe/server";
+import { adminRolesOf } from "@/types/auth";
 import type { Address, OfficeSpaceDraft } from "@/types/customer";
 
 export default async function AdminBookingPage({ params }: { params: { id: string } }) {
@@ -78,6 +81,14 @@ export default async function AdminBookingPage({ params }: { params: { id: strin
       .maybeSingle(),
   ]);
   if (!booking) notFound();
+  // ADM-04.02: the status control only offers transitions the guarded
+  // transition service allows from here; management may also override
+  // evidence guards (audited server-side).
+  const adminAuth = await requireAdmin();
+  const canOverrideStatus = adminAuth
+    ? adminRolesOf(adminAuth.profile).includes("management")
+    : false;
+  const statusOptions = availableTransitions(booking);
   const [{ data: promo }, { data: preferredCleaner }, { data: preparer }, { data: redeemedCallback }, { data: cancelledBy }] = await Promise.all([
     booking.promo_code_id
       ? admin.from("promo_codes").select("code").eq("id", booking.promo_code_id).maybeSingle()
@@ -703,12 +714,15 @@ export default async function AdminBookingPage({ params }: { params: { id: strin
           />
         ) : null}
         <BookingActions
+          key={booking.status}
           allocatedCleaners={booking.allocated_cleaners ?? 1}
           bookingId={params.id}
+          canOverrideStatus={canOverrideStatus}
           checkinOverrideRequested={Boolean(booking.checkin_override_requested)}
           checkoutOverrideRequested={Boolean(booking.checkout_override_requested)}
           cleaners={cleanerOptions}
           currentStatus={booking.status}
+          statusOptions={statusOptions}
           teamMemberIds={(team ?? []).map((row) => row.cleaner_id)}
         />
       </div>

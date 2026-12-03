@@ -7,6 +7,7 @@ import { ActionError } from "@/components/shared/action-error";
 import { useFeedback } from "@/components/shared/feedback-provider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import type { StatusOption } from "@/lib/bookings/transitions";
 import { RoundCheckbox } from "@/components/ui/round-checkbox";
 import { SimpleSelect } from "@/components/ui/select";
 
@@ -21,25 +22,41 @@ type BookingAction =
 export function BookingActions({
   allocatedCleaners = 1,
   bookingId,
+  canOverrideStatus = false,
   checkinOverrideRequested = false,
   checkoutOverrideRequested = false,
   cleaners,
   currentStatus,
+  statusOptions,
   teamMemberIds = [],
 }: {
   allocatedCleaners?: number;
   bookingId: string;
+  /** Management admins may bypass transition evidence guards (audited). */
+  canOverrideStatus?: boolean;
   checkinOverrideRequested?: boolean;
   checkoutOverrideRequested?: boolean;
   cleaners: { id: string; full_name: string }[];
   currentStatus: string;
+  /** Legal next states from the guarded transition service (ADM-04.02). */
+  statusOptions?: StatusOption[];
   teamMemberIds?: string[];
 }) {
   const router = useRouter();
   const { confirm, success } = useFeedback();
   const [cleanerId, setCleanerId] = useState("");
   const [teamIds, setTeamIds] = useState<string[]>(teamMemberIds);
-  const [status, setStatus] = useState(currentStatus);
+  // Only legal next states are offered; guarded ones need a management
+  // override, so other roles don't see them at all.
+  const visibleStatusOptions = (statusOptions ?? []).filter(
+    (option) => canOverrideStatus || option.failures.length === 0,
+  );
+  const [status, setStatus] = useState<string>(
+    () => visibleStatusOptions[0]?.status ?? "",
+  );
+  const selectedStatusOption = visibleStatusOptions.find(
+    (option) => option.status === status,
+  );
   const [note, setNote] = useState("");
   const [message, setMessage] = useState("");
   const needsTeam = allocatedCleaners > 1;
@@ -62,6 +79,10 @@ export function BookingActions({
         cleanerId: cleanerId || null,
         cleanerIds: action === "assignTeam" ? teamIds : undefined,
         note,
+        override:
+          action === "status" &&
+          canOverrideStatus &&
+          (selectedStatusOption?.failures.length ?? 0) > 0,
         status,
       }),
       headers: { "Content-Type": "application/json" },
@@ -203,34 +224,43 @@ export function BookingActions({
         </div>
       ) : null}
 
-      <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-        <SimpleSelect
-          aria-label="Status"
-          className="h-11 min-w-0 w-full flex-1 rounded-md border-[#e8e8eb] text-[#1c133b]"
-          onChange={setStatus}
-          options={[
-            ["pending_match", "Pending match"],
-            ["matched", "Matched"],
-            ["awaiting_payment", "Awaiting payment"],
-            ["confirmed", "Confirmed"],
-            ["cleaner_en_route", "En route"],
-            ["in_progress", "In progress"],
-            ["awaiting_customer_confirmation", "Awaiting confirmation"],
-            ["completed", "Completed"],
-            ["cancelled", "Cancelled"],
-            ["disputed", "Disputed"],
-          ].map(([value, label]) => ({ label, value }))}
-          value={status}
-        />
-        <Button
-          className="min-h-11 w-full sm:w-auto"
-          disabled={note.length < 3}
-          onClick={() => void act("status")}
-          variant="outline"
-        >
-          Update status
-        </Button>
-      </div>
+      {visibleStatusOptions.length ? (
+        <>
+          <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+            <SimpleSelect
+              aria-label="Status"
+              className="h-11 min-w-0 w-full flex-1 rounded-md border-[#e8e8eb] text-[#1c133b]"
+              onChange={setStatus}
+              options={visibleStatusOptions.map((option) => ({
+                label:
+                  option.failures.length > 0
+                    ? `${option.label} (override)`
+                    : option.label,
+                value: option.status,
+              }))}
+              value={status}
+            />
+            <Button
+              className="min-h-11 w-full sm:w-auto"
+              disabled={note.length < 3 || !status}
+              onClick={() => void act("status")}
+              variant="outline"
+            >
+              Update status
+            </Button>
+          </div>
+          {selectedStatusOption && selectedStatusOption.failures.length > 0 ? (
+            <p className="mt-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+              Saving this will override a status check and be recorded in
+              the audit trail: {selectedStatusOption.failures.join(" ")}
+            </p>
+          ) : null}
+        </>
+      ) : (
+        <p className="mt-3 text-sm text-muted-foreground">
+          No further status changes are available from this state.
+        </p>
+      )}
       {checkinOverrideRequested || checkoutOverrideRequested ? (
         <div className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
           <p>

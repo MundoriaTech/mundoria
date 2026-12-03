@@ -2,11 +2,14 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { logAdminAction, requireAdmin } from "@/lib/admin/auth";
+import { adminRolesOf } from "@/lib/admin/permissions";
 import {
   ensureCaptureScheduled,
   recordArrival,
   recordCheckout,
 } from "@/lib/bookings/geofence";
+import { handleNoShow } from "@/lib/bookings/no-show";
+import { evaluateBookingTransition } from "@/lib/bookings/transitions";
 import { reinstateCancelledBooking } from "@/lib/bookings/reinstate";
 import { offerAdminAssignedJob } from "@/lib/matching/admin-offer";
 import { checkManualAssignment } from "@/lib/matching/assignment-checks";
@@ -44,6 +47,8 @@ const schema = z.object({
   cleanerId: z.string().uuid().nullable().optional(),
   cleanerIds: z.array(z.string().uuid()).max(8).optional(),
   note: z.string().trim().min(3),
+  /** Management override of a transition evidence guard (ADM-04.02). */
+  override: z.boolean().optional(),
   status: z
     .enum([
       "pending_match",
@@ -55,6 +60,7 @@ const schema = z.object({
       "completed",
       "cancelled",
       "disputed",
+      "no_show",
     ])
     .optional(),
 });
@@ -83,7 +89,7 @@ export async function POST(
   if (!parsed.success) {
     return NextResponse.json({ error: "Invalid action" }, { status: 400 });
   }
-  const { action, assignCleanerId, cleanerId, cleanerIds, newDate, newTime, note, scope, status } =
+  const { action, assignCleanerId, cleanerId, cleanerIds, newDate, newTime, note, override, scope, status } =
     parsed.data;
 
   const { data: booking } = await auth.admin
@@ -206,6 +212,8 @@ export async function POST(
 
   let updates: Record<string, unknown> = {};
   let excludeCleanerIds: string[] = [];
+  let guardOverride = false;
+  let bypassedGuards: string[] = [];
 
   const requestedCleaners = Array.from(
     new Set([...(cleanerIds ?? []), ...(cleanerId ? [cleanerId] : [])]),
@@ -340,19 +348,54 @@ export async function POST(
     if (!status) {
       return NextResponse.json({ error: "Choose a status" }, { status: 400 });
     }
-    if (
-      status === "in_progress" &&
-      !booking.checkin_verified &&
-      !booking.actual_start_time &&
-      !booking.arrived_at
-    ) {
-      return NextResponse.json(
-        {
-          error:
-            "A clean is in progress only after the cleaner has arrived. If their check-in failed the location check, use Accept arrival.",
-        },
-        { status: 400 },
-      );
+    // ADM-04.02: every admin status change goes through the guarded
+    // transition service. Illegal moves are always refused; a failed
+    // evidence guard needs a management override, never a silent pass.
+    const evaluation = evaluateBookingTransition(booking, status);
+    if (evaluation.kind === "illegal") {
+      return NextResponse.json({ error: evaluation.message }, { status: 400 });
+    }
+    if (evaluation.kind === "guarded") {
+      if (!override) {
+        return NextResponse.json(
+          { error: evaluation.failures.join(" ") },
+          { status: 400 },
+        );
+      }
+      if (!adminRolesOf(auth.profile).includes("management")) {
+        return NextResponse.json(
+          { error: "Only management can override a status check." },
+          { status: 403 },
+        );
+      }
+      guardOverride = true;
+      bypassedGuards = evaluation.failures;
+    }
+    if (status === "no_show") {
+      // The no-show flow owns its side effects (cleaner record, customer
+      // notice, replacement matching), so delegate rather than raw-write.
+      try {
+        await handleNoShow(params.id);
+      } catch (error) {
+        return NextResponse.json(
+          {
+            error:
+              error instanceof Error
+                ? error.message
+                : "Couldn't mark this as a no-show.",
+          },
+          { status: 400 },
+        );
+      }
+      await logAdminAction({
+        action,
+        adminId: auth.user.id,
+        entityId: params.id,
+        entityType: "booking",
+        metadata: { override: guardOverride, status },
+        reason: note,
+      });
+      return NextResponse.json({ success: true });
     }
     updates = { status };
     const nowIso = new Date().toISOString();
@@ -450,7 +493,13 @@ export async function POST(
     adminId: auth.user.id,
     entityId: params.id,
     entityType: "booking",
-    metadata: { cleanerId, status, matchResult },
+    metadata: {
+      bypassedGuards: bypassedGuards.length ? bypassedGuards : undefined,
+      cleanerId,
+      matchResult,
+      override: guardOverride || undefined,
+      status,
+    },
     reason: note,
   });
   const adminName = auth.profile?.full_name ?? "Mundoria admin";
@@ -467,6 +516,7 @@ export async function POST(
       action === "assignTeam" ? `${adminName} assigned the cleaning team.` : null,
       action === "rematch" ? `${adminName} started matching again.` : null,
       action === "status" && status === "cancelled" && booking.payment_status === "held" ? "The card hold was released." : null,
+      guardOverride ? `Management override bypassed: ${bypassedGuards.join(" ")}` : null,
       `Note: ${note}`,
     ]
       .filter(Boolean)
