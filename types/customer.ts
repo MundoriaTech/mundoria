@@ -229,13 +229,15 @@ export interface Notification {
   created_at: string;
 }
 
-export type MessageAttachmentType = "image" | "video";
+export type MessageAttachmentType = "image" | "video" | "audio";
 
 export interface MessageAttachment {
   url: string;
   type: MessageAttachmentType;
   mime: string;
   name?: string;
+  /** Voice notes: length in milliseconds. */
+  durationMs?: number;
 }
 
 export interface Message {

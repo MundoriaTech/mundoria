@@ -27,11 +27,28 @@ const REFUND_TYPES = new Set(["refund", "payment_refund", "payment_failure_refun
 const TRANSFER_TYPES = new Set(["transfer", "transfer_cancel", "transfer_refund", "transfer_failure"]);
 
 /**
- * Money that actually moved through Mundoria's Stripe account in a period
- * (Stripe is the source of truth), plus what's still owed or held.
+ * The period just before, the same length, for comparison: last month up to
+ * the same day for "this month", last year to date for "this year".
  */
-export async function financeSummary(period: FinancePeriod) {
+export function previousRange(period: FinancePeriod) {
   const { from, to } = financeRange(period);
+  if (period === "this_month" || period === "last_month") {
+    const prevFrom = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth() - 1, 1));
+    const monthEnd = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), 1));
+    const span = to.getTime() - from.getTime();
+    const prevTo = new Date(Math.min(prevFrom.getTime() + span, monthEnd.getTime()));
+    return { from: prevFrom, to: period === "last_month" ? monthEnd : prevTo };
+  }
+  if (period === "this_year") {
+    const shift = (date: Date) => new Date(Date.UTC(date.getUTCFullYear() - 1, date.getUTCMonth(), date.getUTCDate(), date.getUTCHours(), date.getUTCMinutes()));
+    return { from: shift(from), to: shift(to) };
+  }
+  const span = to.getTime() - from.getTime();
+  return { from: new Date(from.getTime() - span), to: from };
+}
+
+/** Money that actually moved through Mundoria's Stripe account in a range. */
+export async function stripeTotals(from: Date, to: Date) {
   const stripe = getStripe();
   let charged = 0;
   let refunded = 0;
@@ -60,6 +77,19 @@ export async function financeSummary(period: FinancePeriod) {
   }
   // Stripe fees on their own line (stripe_fee rows carry the cost in amount).
   const keeps = charged - refunded - toCleaners - fees + other;
+  return { charged, count, fees, keeps, other, refunded, toBank, toCleaners, truncated };
+}
+
+/**
+ * Money that actually moved through Mundoria's Stripe account in a period
+ * (Stripe is the source of truth), the period before for comparison, plus
+ * what's still owed or held.
+ */
+export async function financeSummary(period: FinancePeriod) {
+  const { from, to } = financeRange(period);
+  const previous = previousRange(period);
+  const [current, before] = await Promise.all([stripeTotals(from, to), stripeTotals(previous.from, previous.to)]);
+  const { charged, fees, keeps, other, refunded, toBank, toCleaners, truncated } = current;
 
   const admin = createAdminClient();
   const [{ data: pendingPayouts }, { data: held }, { data: discounted }] = await Promise.all([
@@ -88,6 +118,7 @@ export async function financeSummary(period: FinancePeriod) {
     keeps,
     other,
     owedToCleaners,
+    previous: { ...before, from: previous.from, to: previous.to },
     refunded,
     to,
     toBank,

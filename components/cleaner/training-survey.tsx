@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { OnboardingCheckbox } from "@/components/cleaner/onboarding-primitives";
 import { FieldError } from "@/components/shared/action-error";
 import {
   CHARTER_AGREEMENTS,
+  SKILLS_EXAM_PASS_SCORE,
   TRAINING_PAGES,
   answerIsComplete,
   questionsForPage,
@@ -14,25 +15,93 @@ import {
 } from "@/lib/cleaner/skills-exam";
 import { cn } from "@/lib/utils";
 
+type CheckResult = {
+  lockedUntil: string | null;
+  passed: boolean;
+  score: number;
+  total: number;
+  triesLeft: number;
+  weakTopics: Array<{ help: string | null; topic: string }>;
+};
+
+function ukDateTime(value: string) {
+  return new Date(value).toLocaleString("en-GB", {
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    month: "long",
+    timeZone: "Europe/London",
+  });
+}
+
 export function TrainingSurvey({
   agreements,
   answers,
   error,
+  examPassed,
   onAgreements,
   onAnswers,
+  onExamPassed,
 }: {
   agreements: boolean[];
   answers: Record<string, SkillsExamAnswer>;
   error?: string;
+  examPassed: boolean;
   onAgreements: (next: boolean[]) => void;
   onAnswers: (next: Record<string, SkillsExamAnswer>) => void;
+  onExamPassed: () => void;
 }) {
   const [page, setPage] = useState(0);
   const [pageError, setPageError] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [result, setResult] = useState<CheckResult | null>(null);
+  const [lockedUntil, setLockedUntil] = useState<string | null>(null);
+
+  // A lock from an earlier visit still applies.
+  useEffect(() => {
+    void fetch("/api/cleaner/skills-exam")
+      .then((response) => (response.ok ? response.json() : null))
+      .then((status: { lockedUntil?: string | null } | null) => {
+        if (status?.lockedUntil) setLockedUntil(status.lockedUntil);
+      })
+      .catch(() => undefined);
+  }, []);
+
+  /** Marked on the server; the browser never knows the answers. */
+  async function checkAnswers() {
+    setChecking(true);
+    setPageError(null);
+    try {
+      const response = await fetch("/api/cleaner/skills-exam", {
+        body: JSON.stringify({ answers }),
+        headers: { "Content-Type": "application/json" },
+        method: "POST",
+      });
+      const body = (await response.json().catch(() => ({}))) as Partial<CheckResult> & {
+        error?: string;
+        lockedUntil?: string | null;
+      };
+      if (response.status === 423) {
+        setLockedUntil(body.lockedUntil ?? null);
+        return false;
+      }
+      if (!response.ok) {
+        setPageError(body.error ?? "Couldn’t check your answers. Try again.");
+        return false;
+      }
+      const next = body as CheckResult;
+      setResult(next);
+      setLockedUntil(next.lockedUntil);
+      if (next.passed) onExamPassed();
+      return next.passed;
+    } finally {
+      setChecking(false);
+    }
+  }
   const current = TRAINING_PAGES[page];
   const progress = Math.round(((page + 1) / TRAINING_PAGES.length) * 100);
 
-  function goNext() {
+  async function goNext() {
     if (current.id === "situations" || current.id === "skills") {
       const missing = questionsForPage(current.id).some(
         (question) => !answerIsComplete(question, answers[question.id]),
@@ -41,6 +110,11 @@ export function TrainingSurvey({
         setPageError("Answer every question on this page before you continue.");
         return;
       }
+    }
+    // The last question page is where the answers are marked.
+    if (current.id === "skills" && !examPassed) {
+      const passed = await checkAnswers();
+      if (!passed) return;
     }
     setPageError(null);
     setPage((value) => Math.min(value + 1, TRAINING_PAGES.length - 1));
@@ -94,6 +168,40 @@ export function TrainingSurvey({
         />
       ) : null}
 
+      {current.id === "skills" && lockedUntil ? (
+        <div className="mt-5 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm leading-6 text-[#1c133b]">
+          <p className="font-semibold">You can try again from {ukDateTime(lockedUntil)}</p>
+          <p className="mt-1 text-[#5a5470]">
+            You’ve had three tries without passing, so the check is paused for 24 hours. Use the time
+            to re-read the training pages. Someone from Mundoria may also call to help.
+          </p>
+        </div>
+      ) : current.id === "skills" && result && !result.passed ? (
+        <div className="mt-5 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm leading-6 text-[#1c133b]">
+          <p className="font-semibold">
+            You scored {result.score}/{result.total}. You need {SKILLS_EXAM_PASS_SCORE} to pass.
+          </p>
+          {result.weakTopics.length ? (
+            <>
+              <p className="mt-2 text-[#5a5470]">Have another look at:</p>
+              <ul className="mt-1 list-disc space-y-1 pl-5">
+                {result.weakTopics.map((item) => (
+                  <li key={item.topic}>
+                    <span className="font-medium">{item.topic}</span>
+                    {item.help ? <span className="text-[#5a5470]">: {item.help}</span> : null}
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null}
+          <p className="mt-2 text-[#5a5470]">
+            {result.triesLeft === 1
+              ? "You have 1 try left before the check pauses for 24 hours."
+              : `You have ${result.triesLeft} tries left before the check pauses for 24 hours.`}
+          </p>
+        </div>
+      ) : null}
+
       {pageError ? (
         <div className="mt-4">
           <FieldError message={pageError} />
@@ -119,11 +227,12 @@ export function TrainingSurvey({
         </button>
         {page < TRAINING_PAGES.length - 1 ? (
           <button
-            className="ml-auto text-sm font-semibold text-[#312c79] transition hover:text-[#1c133b]"
-            onClick={goNext}
+            className="ml-auto text-sm font-semibold text-[#312c79] transition hover:text-[#1c133b] disabled:opacity-40"
+            disabled={checking || (current.id === "skills" && Boolean(lockedUntil) && !examPassed)}
+            onClick={() => void goNext()}
             type="button"
           >
-            Next →
+            {checking ? "Checking…" : current.id === "skills" && !examPassed ? "Check answers →" : "Next →"}
           </button>
         ) : (
           <p className="ml-auto text-sm text-[#6f6a82]">
@@ -175,7 +284,7 @@ function QuestionField({
   onChange: (next: SkillsExamAnswer) => void;
   question: SkillsExamQuestion;
 }) {
-  const multi = Boolean(question.correctIndexes);
+  const multi = Boolean(question.multi);
   const selected = Array.isArray(answer) ? answer : [];
 
   return (

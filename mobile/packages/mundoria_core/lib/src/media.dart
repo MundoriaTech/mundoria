@@ -45,3 +45,16 @@ Future<String> uploadBytes({
   if (!publicUrl) return path;
   return client.storage.from(bucket).getPublicUrl(path);
 }
+
+Future<PickedMedia?> pickCameraImage() async {
+  final file = await ImagePicker().pickImage(
+    source: ImageSource.camera,
+    imageQuality: 82,
+  );
+  if (file == null) return null;
+  return PickedMedia(
+    bytes: await file.readAsBytes(),
+    name: 'camera-${DateTime.now().millisecondsSinceEpoch}.jpg',
+    mime: 'image/jpeg',
+  );
+}

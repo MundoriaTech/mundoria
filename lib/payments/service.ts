@@ -84,8 +84,11 @@ export async function scheduleCleanerPayout(
   );
   // A collected waiting charge goes to the cleaner who waited (primary),
   // less the same platform commission the booking was priced with.
+  // Waiting charges are switched off, so none is ever passed to a cleaner.
   const waiting =
-    booking.access_penalty_charged_at && charges.waitingChargeId
+    WAITING_CHARGES_ENABLED &&
+    booking.access_penalty_charged_at &&
+    charges.waitingChargeId
       ? Number(booking.access_penalty_pence ?? 0)
       : 0;
   const bookingTotal = Number(booking.amount_total ?? 0);
@@ -338,6 +341,14 @@ export async function captureBookingPayment(bookingId: string) {
   } catch {
     // Referral rewards should not block payment capture.
   }
+  // Invoice, commission invoice and settlement statement, now that it's paid.
+  // The daily sweep retries anything that fails here.
+  try {
+    const { issueBookingDocuments } = await import("@/lib/finance-docs/issue");
+    await issueBookingDocuments(bookingId);
+  } catch (error) {
+    console.error("[capture] financial documents", error);
+  }
   await sendRatingRequest(bookingId).catch(() => undefined);
   return { intentId: intent.id, payoutId };
 }
@@ -413,6 +424,16 @@ export async function refundBookingPayment(
     .from("bookings")
     .update({ payment_status: "refunded", payment_capture_scheduled_for: null })
     .eq("id", bookingId);
+
+  // A credit note for each refund against an issued invoice.
+  if (refundedPence > 0) {
+    try {
+      const { issueCreditNotesForBooking } = await import("@/lib/finance-docs/issue");
+      await issueCreditNotesForBooking(bookingId);
+    } catch (error) {
+      console.error("[refund] credit note", error);
+    }
+  }
 
   // Money actually came back to the card: tell the customer.
   const customer = (Array.isArray(booking.customer) ? booking.customer[0] : booking.customer) as
@@ -507,6 +528,8 @@ export async function processCleanerPayout(payoutId: string) {
   await admin
     .from("payouts")
     .update({
+      failed_at: null,
+      failure_reason: null,
       processed_at: new Date().toISOString(),
       status: "paid",
       stripe_transfer_id: transferIds[0] ?? null,
@@ -558,6 +581,7 @@ export async function addPayoutAmount({
   netPence: number;
 }) {
   if (netPence <= 0) return null;
+  if (kind === "waiting_charge" && !WAITING_CHARGES_ENABLED) return null;
   // An admin-set pay already covers everything for this booking.
   if ((await cleanerPayOverride(bookingId, cleanerId)) !== null) return null;
   const admin = createAdminClient();

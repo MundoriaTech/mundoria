@@ -50,6 +50,7 @@ export interface CleanerProfile {
   right_to_work_status?: DocumentReviewStatus;
   right_to_work_visa_type?: string | null;
   right_to_work_restriction?: "unrestricted" | "restricted" | null;
+  right_to_work_document_url?: string | null;
   id_verified: boolean;
   id_document_url: string | null;
   id_document_status: DocumentReviewStatus;

@@ -15,10 +15,14 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getStripe } from "@/lib/stripe/server";
 import { noteBookingInZoho } from "@/lib/zoho/booking-notes";
 
-const schema = z.object({
-  reason: z.string().trim().min(3).max(500),
-  scope: z.enum(["visit", "series"]).default("visit"),
-});
+const schema = z
+  .object({
+    /** Work out the charge and refund without cancelling anything. */
+    preview: z.boolean().optional(),
+    reason: z.string().trim().max(500).default(""),
+    scope: z.enum(["visit", "series"]).default("visit"),
+  })
+  .refine((value) => value.preview || value.reason.length >= 3);
 
 export async function POST(
   request: Request,
@@ -45,6 +49,12 @@ export async function POST(
     .single();
   if (!booking) {
     return NextResponse.json({ error: "Booking not found" }, { status: 404 });
+  }
+
+  if (parsed.data.preview) {
+    return NextResponse.json(
+      await cancellationPreview(booking, parsed.data.scope, user.id),
+    );
   }
 
   if (/another pro|different pro|change pro/i.test(parsed.data.reason)) {
@@ -263,4 +273,89 @@ export async function POST(
     refundPence: refundAmount,
     success: true,
   });
+}
+
+type CancelBooking = {
+  actual_start_time: string | null;
+  amount_total: number | null;
+  checkin_verified: boolean | null;
+  id: string;
+  is_recurring: boolean | null;
+  parent_booking_id: string | null;
+  payment_status: string;
+  scheduled_date: string;
+  scheduled_start_time: string;
+  status: string;
+};
+
+const OPEN_FOR_CANCEL = [
+  "pending_match",
+  "matched",
+  "awaiting_payment",
+  "confirmed",
+  "cleaner_en_route",
+];
+
+/** What a cancellation would cost, shown before the customer confirms. */
+async function cancellationPreview(
+  booking: CancelBooking,
+  scope: "visit" | "series",
+  customerId: string,
+) {
+  const total = Number(booking.amount_total ?? 0);
+  const collected = ["held", "released"].includes(booking.payment_status)
+    ? total
+    : 0;
+  if (scope === "series" && booking.is_recurring) {
+    const rootId = booking.parent_booking_id ?? booking.id;
+    const { data: visits } = await createAdminClient()
+      .from("bookings")
+      .select("id,scheduled_date,scheduled_start_time")
+      .eq("customer_id", customerId)
+      .or(`id.eq.${rootId},parent_booking_id.eq.${rootId}`)
+      .gte("scheduled_date", booking.scheduled_date)
+      .in("status", OPEN_FOR_CANCEL)
+      .order("scheduled_date");
+    return {
+      allowed: (visits ?? []).length > 0,
+      amountCollectedPence: collected,
+      cancellationFeePence: 0,
+      originalTotalPence: total,
+      preview: true,
+      refundPence: collected,
+      scope,
+      visits: (visits ?? []).map((visit) => ({
+        date: visit.scheduled_date,
+        id: visit.id,
+        time: String(visit.scheduled_start_time).slice(0, 5),
+      })),
+    };
+  }
+  const allowed = canCustomerChangeSchedule({
+    actualStartTime: booking.actual_start_time,
+    checkinVerified: booking.checkin_verified,
+    scheduledDate: booking.scheduled_date,
+    scheduledStartTime: String(booking.scheduled_start_time).slice(0, 5),
+    status: booking.status,
+  });
+  const { payment_preauth_hours_before: freeCancelHours } =
+    await getPaymentTimingSettings();
+  const fee = cancellationFeePence({
+    amountTotal: total,
+    freeCancelHours,
+    hoursUntilStart: hoursUntilBookingStart(
+      booking.scheduled_date,
+      String(booking.scheduled_start_time).slice(0, 5),
+    ),
+  });
+  return {
+    allowed,
+    amountCollectedPence: collected,
+    cancellationFeePence: fee,
+    freeCancelHours,
+    originalTotalPence: total,
+    preview: true,
+    refundPence: Math.max(0, collected - fee),
+    scope,
+  };
 }

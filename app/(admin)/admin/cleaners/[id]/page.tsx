@@ -30,6 +30,10 @@ import {
   adminVisibleVerificationFlags,
   documentReviewNoteFor,
 } from "@/lib/cleaner/document-reviews";
+import { cleanerApprovalBlockers } from "@/lib/admin/cleaner-approval";
+import { readInfoRequest } from "@/lib/cleaner/info-request";
+import { listSkillsExamAttempts, weakTopics } from "@/lib/cleaner/skills-exam-attempts";
+import { scoreSkillsExam } from "@/lib/cleaner/skills-exam-key";
 import { parseDocumentList } from "@/lib/cleaner/document-urls";
 import {
   DBS_CHECK_URL,
@@ -117,6 +121,19 @@ export default async function AdminCleanerPage({
   const idSlots = parseDocumentList(cleaner.id_document_url);
   const dbsFilled = dbsSlots;
   const idFilled = idSlots;
+  // One entry per uploaded file ("UTR proof page 2"…), or a placeholder.
+  const listEntries = (
+    label: string,
+    stored: string | null | undefined,
+  ): Array<[string, string | null, "storage" | "public"]> => {
+    const paths = parseDocumentList(stored);
+    if (!paths.length) return [[label, null, "storage"]];
+    return paths.map((path, index) => [
+      paths.length > 1 ? `${label} page ${index + 1}` : label,
+      path,
+      "storage",
+    ]);
+  };
   const documentEntries: Array<[string, string | null, "storage" | "public"]> =
     [
       ...(dbsFilled.length
@@ -163,16 +180,31 @@ export default async function AdminCleanerPage({
         : ([
             ["Government ID", null, "storage"],
           ] as Array<[string, string | null, "storage" | "public"]>)),
-      ["UTR proof", cleaner.utr_document_url ?? null, "storage"],
-      [
-        "Insurance certificate",
-        cleaner.insurance_certificate_url ?? null,
-        "storage",
-      ],
+      ...parseDocumentList(cleaner.right_to_work_document_url).map(
+        (path, index, all): [string, string | null, "storage" | "public"] => [
+          all.length > 1 ? `Right to work page ${index + 1}` : "Right to work",
+          path,
+          "storage",
+        ],
+      ),
+      ...listEntries("UTR proof", cleaner.utr_document_url),
+      ...listEntries("Insurance certificate", cleaner.insurance_certificate_url),
       ["Headshot", cleaner.headshot_url ?? null, "public"],
     ];
 
   const reviewLabel = verificationLifecycleLabel;
+  // Quiz history for the Decide panel: attempts and topics to go over.
+  const examAttempts = await listSkillsExamAttempts(admin, params.id);
+  const passIndex = examAttempts.findIndex((attempt) => attempt.passed);
+  const examHistory = examAttempts.length
+    ? {
+        attempts: examAttempts.length,
+        best: Math.max(...examAttempts.map((attempt) => attempt.score)),
+        passedOnAttempt: passIndex >= 0 ? examAttempts.length - passIndex : null,
+        total: examAttempts[0].total,
+        weakTopics: weakTopics(examAttempts),
+      }
+    : null;
   const verificationFlags =
     (cleaner.verification_flags ?? {}) as Record<string, unknown>;
   const verificationFlagList = adminVisibleVerificationFlags(verificationFlags);
@@ -199,6 +231,7 @@ export default async function AdminCleanerPage({
     headshot: signed.filter((doc) => doc.label === "Headshot"),
     id: signed.filter((doc) => doc.label.startsWith("ID") || doc.label === "Government ID"),
     insurance: signed.filter((doc) => doc.label.startsWith("Insurance")),
+    rightToWork: signed.filter((doc) => doc.label.startsWith("Right to work")),
     utr: signed.filter((doc) => doc.label.startsWith("UTR")),
   };
 
@@ -230,27 +263,36 @@ export default async function AdminCleanerPage({
       </div>
 
       <CleanerReviewPanel
+        approvalBlockers={cleanerApprovalBlockers(cleaner)}
+        infoRequest={readInfoRequest(cleaner.verification_flags)}
         bio={cleaner.bio}
         cleanerId={params.id}
         currentStatus={cleaner.status}
         currentTier={cleaner.tier as CleanerTier}
         documentChecks={[
           {
-            done: cleaner.utr_document_status === "verified",
+            done:
+              cleaner.utr_document_status === "verified" ||
+              (!cleaner.utr_document_url && Boolean(cleaner.utr_number)),
             label: "UTR",
             detail: reviewLabel(cleaner.utr_document_status, cleaner.utr_path, {
               kind: "utr",
             }),
           },
           {
-            done: cleaner.dbs_document_status === "verified",
+            // Optional: only an uploaded certificate needs approving.
+            done:
+              cleaner.dbs_document_status === "verified" ||
+              !dbsFilled.length,
             label: "DBS",
             detail: reviewLabel(cleaner.dbs_document_status, cleaner.dbs_path, {
               kind: "dbs",
             }),
           },
           {
-            done: cleaner.insurance_status === "verified",
+            done:
+              cleaner.insurance_status === "verified" ||
+              !cleaner.insurance_certificate_url,
             label: "Insurance",
             detail: reviewLabel(cleaner.insurance_status, cleaner.insurance_path, {
               kind: "insurance",
@@ -300,6 +342,7 @@ export default async function AdminCleanerPage({
         }
         skillsExamPassed={Boolean(cleaner.skills_exam_passed)}
         skillsExamScore={cleaner.skills_exam_score ?? null}
+        skillsExamHistory={examHistory}
         specialistReviewRequired={Boolean(cleaner.specialist_review_required)}
         totalJobs={cleaner.total_jobs}
         yearsExperience={cleaner.years_experience ?? 0}
@@ -418,10 +461,14 @@ export default async function AdminCleanerPage({
                   .filter(Boolean)
                   .join(" · ")
               : "Not provided yet",
-            documents:
-              cleaner.right_to_work_route === "british_irish"
+            // Their own right-to-work uploads, plus the ID for British/Irish
+            // cleaners (a UK or Irish passport proves it on its own).
+            documents: [
+              ...docsByPrefix.rightToWork,
+              ...(cleaner.right_to_work_route === "british_irish"
                 ? docsByPrefix.id
-                : [],
+                : []),
+            ],
             facts: cleaner.right_to_work_route
               ? [
                   {
@@ -610,6 +657,13 @@ export default async function AdminCleanerPage({
           (cleaner.skills_exam_answers as Record<string, number | number[]> | null) ?? null
         }
         skillsExamScore={cleaner.skills_exam_score}
+        skillsExamWrongIds={
+          cleaner.skills_exam_answers
+            ? scoreSkillsExam(
+                cleaner.skills_exam_answers as Record<string, number | number[]>,
+              ).wrongIds
+            : null
+        }
         transportMode={cleaner.transport_mode}
         utrNumber={cleaner.utr_number}
         utrPath={cleaner.utr_path}

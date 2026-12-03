@@ -11,7 +11,6 @@ import {
 import { formatInterviewSlot } from "@/lib/cleaner/interview-slots";
 import {
   SKILLS_EXAM_QUESTIONS,
-  answerIsCorrect,
   type SkillsExamAnswer,
 } from "@/lib/cleaner/skills-exam";
 import { formatServiceName } from "@/lib/customer/services";
@@ -98,6 +97,7 @@ export function CleanerApplicationRecord({
   services,
   skillsExamAnswers,
   skillsExamScore,
+  skillsExamWrongIds = null,
   transportMode,
   utrNumber,
   utrPath,
@@ -153,6 +153,8 @@ export function CleanerApplicationRecord({
   safetyAcknowledgedAt: string | null;
   services: string[];
   skillsExamAnswers?: Record<string, SkillsExamAnswer> | null;
+  /** Marked on the server, so the answer key never reaches the browser. */
+  skillsExamWrongIds?: string[] | null;
   skillsExamScore: number | null;
   transportMode: string | null;
   utrNumber: string | null;
@@ -304,10 +306,9 @@ export function CleanerApplicationRecord({
         ),
         fact(
           "Answered wrongly",
-          skillsExamAnswers
-            ? SKILLS_EXAM_QUESTIONS.filter(
-                (question) =>
-                  !answerIsCorrect(question, skillsExamAnswers[question.id]),
+          skillsExamAnswers && skillsExamWrongIds
+            ? SKILLS_EXAM_QUESTIONS.filter((question) =>
+                skillsExamWrongIds.includes(question.id),
               )
                 .map((question) => question.prompt)
                 .join(" · ") || "None"

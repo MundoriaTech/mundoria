@@ -69,6 +69,12 @@ const nextConfig = {
 
     return [
       ...legacyCleaningVariants,
+      // Promo pages live under /offers; old ad links keep working.
+      {
+        source: "/20-off-first-clean",
+        destination: "/offers/20-off-first-clean",
+        permanent: true,
+      },
       // Catch-all for any remaining /cleaning/{slug}/… not listed above
       {
         source: "/cleaning/:slug/birmingham/wider/:zone",

@@ -5,6 +5,17 @@ export const RIGHT_TO_WORK_CHECK_URL = "https://www.gov.uk/view-right-to-work";
 /** Where a cleaner gets a share code. */
 export const RIGHT_TO_WORK_SHARE_CODE_URL = "https://www.gov.uk/prove-right-to-work";
 
+/** Files a cleaner can upload as right-to-work evidence. */
+export const MAX_RIGHT_TO_WORK_DOCUMENT_PAGES = 6;
+
+/** What to upload for each route; the upload itself is optional. */
+export const RIGHT_TO_WORK_UPLOAD_HINTS: Record<RightToWorkRoute, string> = {
+  british_irish:
+    "If your passport isn't your ID above, upload your birth certificate and a letter showing your National Insurance number.",
+  share_code:
+    "Upload the PDF from GOV.UK's “Prove your right to work” page, or a screenshot of your eVisa.",
+};
+
 export const RIGHT_TO_WORK_ROUTE_LABELS: Record<RightToWorkRoute, string> = {
   british_irish: "British or Irish citizen",
   share_code: "Share code (visa, eVisa or EU Settlement)",

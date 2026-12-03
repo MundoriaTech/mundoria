@@ -251,9 +251,7 @@ export async function ensureUpcomingRecurringFollowOns(
 
   const { data: parents, error } = await admin
     .from("bookings")
-    .select(
-      "id,address_id,allocated_cleaners,amount_cleaner,amount_platform,amount_total,cleaner_hours,cleaning_standard,discount_pence,commercial_spaces,customer_id,estimated_duration_hours,offer_free_hours,pause_ends_on,pause_starts_on,prefer_same_cleaner,preferred_cleaner_id,property_condition,recently_moved,recurrence_pattern,scheduled_date,scheduled_start_time,service_category,service_type,special_attention_areas,special_instructions,stripe_payment_method_id",
-    )
+    .select(PARENT_BOOKING_COLUMNS)
     .eq("is_recurring", true)
     .is("parent_booking_id", null)
     // A visit cancelled only because no cleaner was free doesn't end the
@@ -268,68 +266,105 @@ export async function ensureUpcomingRecurringFollowOns(
   let created = 0;
 
   for (const parent of (parents ?? []) as ParentBooking[]) {
-    const pattern = parent.recurrence_pattern as
-      | "weekly"
-      | "fortnightly"
-      | "monthly"
-      | "custom"
-      | null;
-
-    const { data: children } = await admin
-      .from("bookings")
-      .select("id,scheduled_date,status")
-      .eq("parent_booking_id", parent.id)
-      .neq("status", "cancelled")
-      .gte("scheduled_date", today)
-      .order("scheduled_date", { ascending: true });
-
-    const upcoming = children ?? [];
-    if (upcoming.length >= FOLLOW_ON_BUFFER) continue;
-
-    // Walk the cadence from the parent date so we stay aligned with the series.
-    let cursor = parent.scheduled_date;
-    let next: string | null = null;
-    for (let i = 0; i < 52; i += 1) {
-      const candidate = nextDateAfter(cursor, pattern, []);
-      if (!candidate) break;
-      const paused =
-        parent.pause_starts_on &&
-        parent.pause_ends_on &&
-        candidate >= parent.pause_starts_on &&
-        candidate <= parent.pause_ends_on;
-      if (
-        candidate > today &&
-        !paused &&
-        !upcoming.some((child) => child.scheduled_date === candidate)
-      ) {
-        next = candidate;
-        break;
-      }
-      cursor = candidate;
-    }
-    if (!next) continue;
-
-    let insertedId: string | undefined;
-    try {
-      [insertedId] = await insertFollowOns(admin, parent, [next], pattern);
-    } catch {
-      insertedId = undefined;
-    }
-    if (insertedId) {
-      created += 1;
-      if (parent.stripe_payment_method_id) {
-        try {
-          const { runMatchingEngine } = await import("@/lib/matching/engine");
-          await runMatchingEngine(insertedId);
-        } catch {
-          // The visit exists. Matching can be retried from admin.
-        }
-      }
-    }
+    if (await rollFollowOn(admin, parent, today)) created += 1;
   }
 
   return { created };
 }
+
+/** Columns a follow-on visit copies from its series parent. */
+export const PARENT_BOOKING_COLUMNS =
+  "id,address_id,allocated_cleaners,amount_cleaner,amount_platform,amount_total,cleaner_hours,cleaning_standard,discount_pence,commercial_spaces,customer_id,estimated_duration_hours,offer_free_hours,pause_ends_on,pause_starts_on,prefer_same_cleaner,preferred_cleaner_id,property_condition,recently_moved,recurrence_pattern,scheduled_date,scheduled_start_time,service_category,service_type,special_attention_areas,special_instructions,stripe_payment_method_id";
+
+/** Tops up one series straight away (after a skip or a new frequency). */
+export async function ensureFollowOnForParent(admin: AdminClient, parentId: string) {
+  const { data: parent } = await admin
+    .from("bookings")
+    .select(PARENT_BOOKING_COLUMNS)
+    .eq("id", parentId)
+    .maybeSingle();
+  if (!parent?.recurrence_pattern || parent.recurrence_pattern === "custom") {
+    return false;
+  }
+  return rollFollowOn(
+    admin,
+    parent as unknown as ParentBooking,
+    format(new Date(), "yyyy-MM-dd"),
+  );
+}
+
+async function rollFollowOn(admin: AdminClient, parent: ParentBooking, today: string) {
+  const pattern = parent.recurrence_pattern as
+    | "weekly"
+    | "fortnightly"
+    | "monthly"
+    | "custom"
+    | null;
+
+  const { data: children } = await admin
+    .from("bookings")
+    .select("id,scheduled_date,status,cancellation_reason")
+    .eq("parent_booking_id", parent.id)
+    .gte("scheduled_date", today)
+    .order("scheduled_date", { ascending: true });
+
+  // A visit the customer skipped stays skipped: never re-create its date.
+  const skippedDates = new Set(
+    (children ?? [])
+      .filter(
+        (child) =>
+          child.status === "cancelled" &&
+          child.cancellation_reason === SKIPPED_VISIT_REASON,
+      )
+      .map((child) => child.scheduled_date as string),
+  );
+  const upcoming = (children ?? []).filter((child) => child.status !== "cancelled");
+  if (upcoming.length >= FOLLOW_ON_BUFFER) return false;
+
+  // Walk the cadence from the parent date so we stay aligned with the series.
+  let cursor = parent.scheduled_date;
+  let next: string | null = null;
+  for (let i = 0; i < 52; i += 1) {
+    const candidate = nextDateAfter(cursor, pattern, []);
+    if (!candidate) break;
+    const paused =
+      parent.pause_starts_on &&
+      parent.pause_ends_on &&
+      candidate >= parent.pause_starts_on &&
+      candidate <= parent.pause_ends_on;
+    if (
+      candidate > today &&
+      !paused &&
+      !skippedDates.has(candidate) &&
+      !upcoming.some((child) => child.scheduled_date === candidate)
+    ) {
+      next = candidate;
+      break;
+    }
+    cursor = candidate;
+  }
+  if (!next) return false;
+
+  let insertedId: string | undefined;
+  try {
+    [insertedId] = await insertFollowOns(admin, parent, [next], pattern);
+  } catch {
+    insertedId = undefined;
+  }
+  if (!insertedId) return false;
+  if (parent.stripe_payment_method_id) {
+    try {
+      const { runMatchingEngine } = await import("@/lib/matching/engine");
+      await runMatchingEngine(insertedId);
+    } catch {
+      // The visit exists. Matching can be retried from admin.
+    }
+  }
+  return true;
+}
+
+/** cancellation_reason on a visit the customer skipped from their routine. */
+export const SKIPPED_VISIT_REASON = "Skipped by customer";
 
 export {
   cancellationFeePence,

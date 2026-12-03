@@ -92,7 +92,9 @@ export function hasAnyDocument(stored: string | null | undefined) {
   return parseDocumentList(stored).length > 0;
 }
 
-export const MAX_DBS_DOCUMENT_PAGES = 6;
+/** Files a cleaner can upload per document section. */
+export const MAX_DOCUMENT_FILES = 6;
+export const MAX_DBS_DOCUMENT_PAGES = MAX_DOCUMENT_FILES;
 
 /** Keep a short safe stem and the original extension so admin can open the file. */
 export function sanitiseCleanerUploadFileName(

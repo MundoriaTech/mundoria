@@ -2,8 +2,11 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { CLEANER_DOCUMENT_LABELS, documentStatusColumn } from "@/lib/cleaner/document-reviews";
-import { MAX_DBS_DOCUMENT_PAGES } from "@/lib/cleaner/document-urls";
+import { MAX_DBS_DOCUMENT_PAGES, serializeDocumentList } from "@/lib/cleaner/document-urls";
+import { DBS_RENEWAL_YEARS, dbsRenewalDate, documentRenewableEarly } from "@/lib/cleaner/document-due";
+import { openInfoRequest, withInfoResponse } from "@/lib/cleaner/info-request";
 import {
+  MAX_RIGHT_TO_WORK_DOCUMENT_PAGES,
   normaliseShareCode,
   rightToWorkIssue,
 } from "@/lib/cleaner/right-to-work";
@@ -18,17 +21,25 @@ import { getRequestUser } from "@/lib/supabase/request-client";
  */
 const schema = z.discriminatedUnion("kind", [
   z.object({
+    // A new DBS needs its issue date: it's renewed every 3 years from it.
+    issued_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     kind: z.enum(["id", "dbs", "utr"]),
     paths: z.array(z.string().trim().min(1)).min(1).max(MAX_DBS_DOCUMENT_PAGES),
   }),
   z.object({
     expiry_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     kind: z.literal("insurance"),
-    paths: z.array(z.string().trim().min(1)).length(1),
+    paths: z.array(z.string().trim().min(1)).min(1).max(MAX_DBS_DOCUMENT_PAGES),
   }),
   z.object({
     date_of_birth: z.string().trim(),
     kind: z.literal("right_to_work"),
+    // Optional evidence files (share-code PDF, eVisa, birth certificate…).
+    paths: z
+      .array(z.string().trim().min(1))
+      .max(MAX_RIGHT_TO_WORK_DOCUMENT_PAGES)
+      .optional()
+      .default([]),
     right_to_work_expires_on: z.string().trim().optional().default(""),
     right_to_work_route: z.enum(["british_irish", "share_code"]),
     right_to_work_share_code: z.string().trim().optional().default(""),
@@ -64,7 +75,11 @@ export async function POST(request: Request) {
 
   const statusColumn = documentStatusColumn(input.kind);
   const currentStatus = String(cleaner[statusColumn] ?? "missing");
-  if (!REPLACEABLE.has(currentStatus)) {
+  // An approved document can be renewed from 60 days before it runs out.
+  if (
+    !REPLACEABLE.has(currentStatus) &&
+    !(currentStatus === "verified" && documentRenewableEarly(input.kind, cleaner))
+  ) {
     return NextResponse.json(
       { error: "This has already been approved." },
       { status: 409 },
@@ -81,6 +96,13 @@ export async function POST(request: Request) {
       right_to_work_visa_type: input.right_to_work_visa_type,
     });
     if (issue) return NextResponse.json({ error: issue }, { status: 400 });
+    if (input.paths.some((path) => !path.startsWith(`${user.id}/`))) {
+      return NextResponse.json({ error: "Upload the file again." }, { status: 400 });
+    }
+    // New files replace the old ones; no new files keeps what's on file.
+    if (input.paths.length) {
+      updates.right_to_work_document_url = serializeDocumentList(input.paths);
+    }
     Object.assign(updates, {
       date_of_birth: input.date_of_birth,
       right_to_work_expires_on:
@@ -106,9 +128,34 @@ export async function POST(request: Request) {
     if (input.kind === "id" || input.kind === "dbs") {
       updates[input.kind === "id" ? "id_document_url" : "dbs_document_url"] =
         input.paths.length === 1 ? input.paths[0] : JSON.stringify(input.paths);
-      if (input.kind === "dbs") updates.dbs_path = "have";
+      if (input.kind === "dbs") {
+        const today = new Date().toISOString().slice(0, 10);
+        if (!input.issued_on) {
+          return NextResponse.json(
+            { error: "Enter the date your DBS certificate was issued." },
+            { status: 400 },
+          );
+        }
+        if (input.issued_on > today) {
+          return NextResponse.json(
+            { error: "The issue date can't be in the future." },
+            { status: 400 },
+          );
+        }
+        const renewal = dbsRenewalDate(input.issued_on);
+        if (renewal && renewal <= today) {
+          return NextResponse.json(
+            {
+              error: `This certificate is more than ${DBS_RENEWAL_YEARS} years old. Apply for a new DBS check and upload that one.`,
+            },
+            { status: 400 },
+          );
+        }
+        updates.dbs_path = "have";
+        updates.dbs_issued_on = input.issued_on;
+      }
     } else if (input.kind === "utr") {
-      updates.utr_document_url = input.paths[0];
+      updates.utr_document_url = serializeDocumentList(input.paths);
       updates.utr_path = "have";
     } else if (input.kind === "insurance") {
       if (input.expiry_date <= new Date().toISOString().slice(0, 10)) {
@@ -117,7 +164,7 @@ export async function POST(request: Request) {
           { status: 400 },
         );
       }
-      updates.insurance_certificate_url = input.paths[0];
+      updates.insurance_certificate_url = serializeDocumentList(input.paths);
       updates.insurance_expiry_date = input.expiry_date;
       updates.insurance_path = "have";
     }
@@ -133,10 +180,19 @@ export async function POST(request: Request) {
     updates.verification_flags = flags;
   }
 
+  // An upload answers an open "more info" request.
+  const label = CLEANER_DOCUMENT_LABELS[input.kind];
+  const answersRequest = Boolean(openInfoRequest(flags));
+  if (answersRequest) {
+    updates.verification_flags = withInfoResponse(
+      flags,
+      `Sent a new ${label.toLowerCase()} for review.`,
+    );
+  }
+
   const { error } = await admin.from("cleaner_profiles").update(updates).eq("id", user.id);
   if (error) return NextResponse.json({ error: error.message }, { status: 400 });
 
-  const label = CLEANER_DOCUMENT_LABELS[input.kind];
   await alertAdmins(
     "cleaner_document_uploaded",
     `A cleaner sent a new ${label.toLowerCase()} to review`,

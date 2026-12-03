@@ -57,7 +57,15 @@ export function ChatMessage({
               )}
             >
               {attachments.map((attachment) =>
-                attachment.type === "video" ? (
+                attachment.type === "audio" ? (
+                  <audio
+                    className="w-full min-w-[220px]"
+                    controls
+                    key={attachment.url}
+                    preload="metadata"
+                    src={attachment.url}
+                  />
+                ) : attachment.type === "video" ? (
                   <video
                     className="max-h-64 w-full rounded-[16px] bg-black object-cover"
                     controls

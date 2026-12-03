@@ -46,7 +46,9 @@ export const ONPAGE_PATH_COPY: Record<string, OnpageCopy> = {
   },
   "/airbnb-cleaning": {
     description: `Airbnb, short-let and serviced accommodation cleaning in Birmingham, with guest-ready checklists and clear pricing. Call ${SUPPORT_PHONE}.`,
-    title: "Airbnb & Short-Let Cleaning Birmingham | Mundoria",
+    // The hub covers short-lets and serviced stays; the short-let service
+    // page has its own title so the two never compete.
+    title: "Airbnb & Serviced Stay Cleaning Birmingham | Mundoria",
   },
   "/domestic-cleaning": {
     description: `Domestic cleaning in Birmingham for everyday homes, with vetted independent cleaners and the price shown before you book. Call ${SUPPORT_PHONE}.`,
@@ -86,7 +88,7 @@ export const ONPAGE_SERVICE_COPY: Record<string, OnpageCopy> = {
   },
   "airbnb-shortlet-cleaning": {
     description: `Airbnb and short-let turnover cleaning in Birmingham from {from}, with guest-ready checklists and live status between stays. Call ${SUPPORT_PHONE}.`,
-    title: "Airbnb & Short-Let Cleaning Birmingham | Mundoria",
+    title: "Airbnb Turnover Cleaning Birmingham from {from} | Mundoria",
   },
   "office-cleaning": {
     description: `Office cleaning in Birmingham from {from} per cleaner-hour, by vetted independent cleaners on a schedule that suits your team. Call ${SUPPORT_PHONE}.`,

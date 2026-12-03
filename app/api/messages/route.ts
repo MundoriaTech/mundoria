@@ -16,9 +16,10 @@ const attachmentSchema = z.object({
       (url) => url.includes("/storage/v1/object/public/message-media/"),
       "Invalid media URL.",
     ),
-  type: z.enum(["image", "video"]),
+  type: z.enum(["image", "video", "audio"]),
   mime: z.string().min(3).max(100),
   name: z.string().max(200).optional(),
+  durationMs: z.number().int().min(0).max(10 * 60 * 1000).optional(),
 });
 
 const schema = z
@@ -36,6 +37,8 @@ function previewBody(content: string, attachments: MessageAttachment[]) {
   if (content) return content.slice(0, 140);
   const hasVideo = attachments.some((item) => item.type === "video");
   const hasImage = attachments.some((item) => item.type === "image");
+  const hasAudio = attachments.some((item) => item.type === "audio");
+  if (hasAudio && !hasVideo && !hasImage) return "Sent a voice note";
   if (hasVideo && hasImage) return "Sent media";
   if (hasVideo) return "Sent a video";
   if (hasImage) return "Sent a photo";

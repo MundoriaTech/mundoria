@@ -39,6 +39,7 @@ import {
 } from "@/lib/auth/uk-phone";
 import {
   hasAnyDocument,
+  MAX_DOCUMENT_FILES,
   parseDocumentList,
   parseDocumentUrls,
   removeDocumentAt,
@@ -83,10 +84,8 @@ import {
 } from "@/lib/cleaner/onboarding-compliance";
 import {
   CHARTER_AGREEMENTS,
-  SKILLS_EXAM_PASS_SCORE,
   SKILLS_EXAM_QUESTIONS,
   answerIsComplete,
-  scoreSkillsExam,
   type SkillsExamAnswer,
 } from "@/lib/cleaner/skills-exam";
 import {
@@ -101,6 +100,7 @@ import {
 } from "@/lib/cleaner/right-to-work";
 import { ownStoragePath } from "@/lib/storage/own-object";
 import { uploadWithProgress } from "@/lib/storage/upload-with-progress";
+import { CITY_COVERAGE_POSTCODES } from "@/lib/geo/coverage-postcodes";
 import { createBrowserClient } from "@/lib/supabase/client";
 import {
   DAY_WINDOW_END_MINUTES,
@@ -125,10 +125,17 @@ const DEFAULT_RADIUS_MILES = 8;
 const MAX_WORKING_DISTRICTS = 6;
 const MILES_TO_METRES = 1609.344;
 
-const COVERAGE_SHORTCUTS = birminghamPostcodesForPicker().map((item) => ({
-  label: `${item.name} · ${item.prefix}`,
-  prefix: item.prefix,
-}));
+const COVERAGE_SHORTCUTS = [
+  ...birminghamPostcodesForPicker().map((item) => ({
+    label: `${item.name} · ${item.prefix}`,
+    prefix: item.prefix,
+  })),
+  // Searchable by city name too ("Coventry", "Nottingham"…).
+  ...CITY_COVERAGE_POSTCODES.map((item) => ({
+    label: `${item.city}: ${item.name} · ${item.prefix}`,
+    prefix: item.prefix,
+  })),
+];
 
 function ukOutwardCode(value: string) {
   const cleaned = value.trim().toUpperCase().replace(/\s+/g, " ");
@@ -229,14 +236,22 @@ function servicesForMainCategory(
   return servicesForCategory(main);
 }
 
-type DocKind = "dbs" | "id" | "headshot" | "utr" | "insurance" | "training";
+type DocKind =
+  | "dbs"
+  | "id"
+  | "headshot"
+  | "utr"
+  | "insurance"
+  | "training"
+  | "right_to_work";
 type DocSlotKey =
   | "headshot"
   | "id:0"
   | "id:1"
   | `dbs:${number}`
-  | "utr:0"
-  | "insurance:0"
+  | `right_to_work:${number}`
+  | `utr:${number}`
+  | `insurance:${number}`
   | "training:0";
 
 function docSlotKey(kind: DocKind, side = 0): DocSlotKey {
@@ -244,20 +259,56 @@ function docSlotKey(kind: DocKind, side = 0): DocSlotKey {
   return `${kind}:${side}` as DocSlotKey;
 }
 
+/** "uid/right_to_work-page-1-123-passport.pdf" → "passport.pdf". */
+function uploadedFileName(stored: string, fallback: string) {
+  const last = stored.split("?")[0].split("/").filter(Boolean).pop() ?? "";
+  let name = last;
+  try {
+    name = decodeURIComponent(last);
+  } catch {
+    /* keep raw */
+  }
+  name = name.replace(/^[a-z_]+(?:-page-\d+)?-\d+-/, "");
+  return name || fallback;
+}
+
+/** One row per uploaded file, for a multi-file DocumentUpload. */
+function listFileRows(
+  kind: DocKind,
+  pages: string[],
+  uploadingSlot: DocSlotKey | null,
+  uploadProgress: number,
+  onRemove: (kind: DocKind, side: number) => void,
+) {
+  return pages.map((url, index) => {
+    const slotKey = `${kind}:${index}` as DocSlotKey;
+    const uploadingHere = uploadingSlot === slotKey;
+    return {
+      key: slotKey,
+      name: uploadedFileName(url, `File ${index + 1}`),
+      onRemove: () => onRemove(kind, index),
+      progress: uploadingHere ? uploadProgress : undefined,
+      uploading: uploadingHere,
+    };
+  });
+}
+
 function isSingleDocKind(kind: DocKind) {
+  return kind === "headshot" || kind === "training";
+}
+
+/** Every document section takes several files (front/back, extra pages…). */
+function isListDocKind(kind: DocKind) {
   return (
-    kind === "headshot" ||
+    kind === "dbs" ||
+    kind === "id" ||
+    kind === "right_to_work" ||
     kind === "utr" ||
-    kind === "insurance" ||
-    kind === "training"
+    kind === "insurance"
   );
 }
 
-function isListDocKind(kind: DocKind) {
-  return kind === "dbs" || kind === "id";
-}
-
-const MAX_ID_DOCUMENT_PAGES = 2;
+const MAX_ID_DOCUMENT_PAGES = MAX_DOCUMENT_FILES;
 
 function setMultiDocValue(
   kind: DocKind,
@@ -488,6 +539,7 @@ type OnboardingData = {
   full_name: string;
   headshot_url: string;
   id_document_url: string;
+  right_to_work_document_url: string;
   insurance_certificate_url: string;
   insurance_cover_amount: string;
   insurance_expiry_date: string;
@@ -508,6 +560,8 @@ type OnboardingData = {
   safety_acknowledged: boolean;
   services: string[];
   skills_exam_answers: Record<string, SkillsExamAnswer>;
+  /** Set when the server marked the current answers as a pass. */
+  skills_exam_passed_check: boolean;
   specialised_equipment: string[];
   specialised_training: string;
   training_agreements: boolean[];
@@ -625,6 +679,7 @@ export function OnboardingWizard({
     full_name: profile.full_name,
     headshot_url: cleaner.headshot_url ?? "",
     id_document_url: cleaner.id_document_url ?? "",
+    right_to_work_document_url: cleaner.right_to_work_document_url ?? "",
     insurance_certificate_url: cleaner.insurance_certificate_url ?? "",
     insurance_cover_amount: cleaner.insurance_cover_amount ?? "",
     insurance_expiry_date: cleaner.insurance_expiry_date ?? "",
@@ -647,6 +702,7 @@ export function OnboardingWizard({
     safety_acknowledged: Boolean(cleaner.safety_acknowledged_at),
     services: [] as string[],
     skills_exam_answers: {},
+    skills_exam_passed_check: false,
     specialised_equipment: cleaner.specialised_equipment ?? [],
     specialised_training: cleaner.specialised_training ?? "",
     training_agreements: CHARTER_AGREEMENTS.map(() => false),
@@ -828,8 +884,20 @@ export function OnboardingWizard({
   useEffect(() => {
     const idUrls = parseDocumentList(data.id_document_url);
     const dbsUrls = parseDocumentList(data.dbs_document_url);
+    const rtwUrls = parseDocumentList(data.right_to_work_document_url);
+    const utrUrls = parseDocumentList(data.utr_document_url);
+    const insuranceUrls = parseDocumentList(data.insurance_certificate_url);
+    utrUrls.forEach((url, index) => {
+      void resolveDocPreview("utr", url, index);
+    });
+    insuranceUrls.forEach((url, index) => {
+      void resolveDocPreview("insurance", url, index);
+    });
     idUrls.forEach((url, index) => {
       void resolveDocPreview("id", url, index);
+    });
+    rtwUrls.forEach((url, index) => {
+      void resolveDocPreview("right_to_work", url, index);
     });
     dbsUrls.forEach((url, index) => {
       void resolveDocPreview("dbs", url, index);
@@ -843,9 +911,21 @@ export function OnboardingWizard({
           ? "dbs"
           : key.startsWith("id:")
             ? "id"
-            : null;
+            : key.startsWith("right_to_work:")
+              ? "right_to_work"
+              : key.startsWith("utr:")
+                ? "utr"
+                : key.startsWith("insurance:")
+                  ? "insurance"
+                  : null;
         if (!listKind) continue;
-        const urls = listKind === "dbs" ? dbsUrls : idUrls;
+        const urls = {
+          dbs: dbsUrls,
+          id: idUrls,
+          insurance: insuranceUrls,
+          right_to_work: rtwUrls,
+          utr: utrUrls,
+        }[listKind];
         const index = Number(key.slice(listKind.length + 1));
         if (!Number.isInteger(index) || index < 0 || index >= urls.length) {
           delete next[key as DocSlotKey];
@@ -854,14 +934,13 @@ export function OnboardingWizard({
       }
       return changed ? next : current;
     });
-    void resolveDocPreview("utr", data.utr_document_url, 0);
-    void resolveDocPreview("insurance", data.insurance_certificate_url, 0);
     void resolveDocPreview("training", data.training_certificate_url, 0);
     void resolveDocPreview("headshot", data.headshot_url);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- resolve when stored refs change
   }, [
     data.id_document_url,
     data.dbs_document_url,
+    data.right_to_work_document_url,
     data.utr_document_url,
     data.insurance_certificate_url,
     data.training_certificate_url,
@@ -1961,13 +2040,20 @@ function StepBody({
         agreements={data.training_agreements}
         answers={data.skills_exam_answers}
         error={issueFor("quiz")}
+        examPassed={data.skills_exam_passed_check}
         onAgreements={(next) => onUpdate("training_agreements", next)}
-        onAnswers={(next) => onUpdate("skills_exam_answers", next)}
+        onAnswers={(next) => {
+          onUpdate("skills_exam_answers", next);
+          // Changed answers need checking again.
+          if (data.skills_exam_passed_check) onUpdate("skills_exam_passed_check", false);
+        }}
+        onExamPassed={() => onUpdate("skills_exam_passed_check", true)}
       />
     );
   }
 
   if (stepId === "utr") {
+    const utrPages = parseDocumentList(data.utr_document_url);
     return (
       <UtrComplianceStep
         clarityConfirmed={data.utr_clarity_confirmed}
@@ -1978,8 +2064,9 @@ function StepBody({
           onUpdate("utr_path", next);
           if (next === "none") onUpdate("utr_number", "");
         }}
-        onProofFile={(file) => onFile("utr", file, 0)}
+        onProofFile={(file) => onFile("utr", file, utrPages.length)}
         onProofRemove={() => onRemove("utr", 0)}
+        proofFiles={listFileRows("utr", utrPages, uploadingSlot, uploadProgress, onRemove)}
         onUtrChange={(next) => onUpdate("utr_number", next)}
         onWaiting={(waiting) =>
           onUpdate("utr_path", waiting ? "waiting" : "none")
@@ -1994,10 +2081,8 @@ function StepBody({
               )
             : null
         }
-        proofUploaded={Boolean(
-          docPreviews["utr:0"]?.url || data.utr_document_url,
-        )}
-        proofUploading={uploadingSlot === "utr:0"}
+        proofUploaded={utrPages.length > 0}
+        proofUploading={uploadingSlot === `utr:${utrPages.length}`}
         successMessage={stepSuccess}
         uploadProgress={uploadProgress}
         utrNumber={data.utr_number}
@@ -2007,6 +2092,7 @@ function StepBody({
   }
 
   if (stepId === "identity") {
+    const rtwPages = parseDocumentList(data.right_to_work_document_url);
     return (
       <div className="space-y-8">
         <IdentityStep
@@ -2020,9 +2106,31 @@ function StepBody({
         />
         <RightToWorkSection
           dateOfBirth={data.date_of_birth}
+          documentProgress={
+            uploadingSlot === `right_to_work:${rtwPages.length}`
+              ? uploadProgress
+              : undefined
+          }
+          documents={rtwPages.map((url, index) => {
+            const slotKey = `right_to_work:${index}` as DocSlotKey;
+            const uploadingHere = uploadingSlot === slotKey;
+            return {
+              key: slotKey,
+              name: uploadedFileName(url, `File ${index + 1}`),
+              onRemove: () => onRemove("right_to_work", index),
+              progress: uploadingHere ? uploadProgress : undefined,
+              uploading: uploadingHere,
+            };
+          })}
+          documentUploading={
+            uploadingSlot === `right_to_work:${rtwPages.length}`
+          }
           error={issueFor("right_to_work")}
           expiresOn={data.right_to_work_expires_on}
           onDateOfBirth={(next) => onUpdate("date_of_birth", next)}
+          onDocument={(file) =>
+            onFile("right_to_work", file, rtwPages.length)
+          }
           onExpiresOn={(next) => onUpdate("right_to_work_expires_on", next)}
           onRoute={(next) => onUpdate("right_to_work_route", next)}
           onShareCode={(next) =>
@@ -2062,6 +2170,7 @@ function StepBody({
   }
 
   if (stepId === "insurance") {
+    const insurancePages = parseDocumentList(data.insurance_certificate_url);
     return (
       <InsuranceComplianceStep
         activityConfirmed={data.insurance_activity_confirmed}
@@ -2075,7 +2184,8 @@ function StepBody({
         onCoverAmount={(next) => onUpdate("insurance_cover_amount", next)}
         onDefer={() => onDefer("insurance")}
         onExpiryDate={(next) => onUpdate("insurance_expiry_date", next)}
-        onFile={(file) => onFile("insurance", file, 0)}
+        files={listFileRows("insurance", insurancePages, uploadingSlot, uploadProgress, onRemove)}
+        onFile={(file) => onFile("insurance", file, insurancePages.length)}
         onInsuredName={(next) => onUpdate("insurance_insured_name", next)}
         onPath={(next) => onUpdate("insurance_path", next)}
         onPolicyNumber={(next) => onUpdate("insurance_policy_number", next)}
@@ -2086,10 +2196,8 @@ function StepBody({
         preview={docPreviews["insurance:0"]}
         provider={data.insurance_provider}
         successMessage={stepSuccess}
-        uploaded={Boolean(
-          docPreviews["insurance:0"]?.url || data.insurance_certificate_url,
-        )}
-        uploading={uploadingSlot === "insurance:0"}
+        uploaded={insurancePages.length > 0}
+        uploading={uploadingSlot === `insurance:${insurancePages.length}`}
         uploadProgress={uploadProgress}
       />
     );
@@ -3833,6 +3941,9 @@ function sanitizeOnboardingData(value: OnboardingData): OnboardingData {
     full_name: String(value.full_name ?? "").trim(),
     headshot_url: String(value.headshot_url ?? "").trim(),
     id_document_url: String(value.id_document_url ?? "").trim(),
+    right_to_work_document_url: String(
+      value.right_to_work_document_url ?? "",
+    ).trim(),
     insurance_certificate_url: String(
       value.insurance_certificate_url ?? "",
     ).trim(),
@@ -3863,6 +3974,8 @@ function sanitizeOnboardingData(value: OnboardingData): OnboardingData {
       .map((service) => service.trim())
       .filter(Boolean),
     skills_exam_answers: sanitizeExamAnswers(value.skills_exam_answers),
+    // Re-checked with the server after a reload.
+    skills_exam_passed_check: false,
     specialised_equipment: stringList(value.specialised_equipment),
     specialised_training: String(value.specialised_training ?? "").trim(),
     training_agreements: CHARTER_AGREEMENTS.map(
@@ -4052,11 +4165,10 @@ function validateStep(stepId: StepId, value: OnboardingData): FieldIssue | null 
     if (!data.training_agreements.every(Boolean)) {
       return issue("quiz", "Tick every agreement on the Mundoria Pro charter.");
     }
-    const exam = scoreSkillsExam(data.skills_exam_answers);
-    if (!exam.passed) {
+    if (!data.skills_exam_passed_check) {
       return issue(
         "quiz",
-        `You scored ${exam.score}/${exam.total}. You need ${SKILLS_EXAM_PASS_SCORE} or more. Review and try again.`,
+        "Check your answers first: go to the Cleaning skills page and press Next.",
       );
     }
   }

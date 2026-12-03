@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:mundoria_core/mundoria_core.dart';
 
-import 'actions.dart';
+import 'screens/auth.dart';
 import 'shell.dart';
+import 'ui/theme.dart';
+import 'ui/widgets.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -20,16 +22,28 @@ class MundoriaApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Mundoria',
-      theme: mundoriaTheme(),
-      home: Builder(
-        builder: (context) => MundoriaGate(
-          session: session,
-          title: 'Mundoria',
-          subtitle: 'Sign in to see your sessions and messages.',
-          onCreateAccount: () => openSignUp(context, session, 'customer'),
-          onForgotPassword: () => openForgotPassword(context, session),
-          home: (profile) => CustomerShell(session: session, profile: profile),
-        ),
+      debugShowCheckedModeBanner: false,
+      theme: customerTheme(),
+      home: ListenableBuilder(
+        listenable: session,
+        builder: (context, _) {
+          if (!session.ready) {
+            return const Scaffold(body: Center(child: CircularProgressIndicator()));
+          }
+          if (session.configError != null) {
+            return Scaffold(
+              body: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(session.configError!, textAlign: TextAlign.center, style: MT.body),
+                ),
+              ),
+            );
+          }
+          final profile = session.profile;
+          if (profile == null) return SignInScreen(session: session);
+          return CustomerShell(key: ValueKey(profile.id), session: session);
+        },
       ),
     );
   }

@@ -31,8 +31,10 @@ export function messagePreviewLabel(message: {
   const attachments = message.attachments ?? [];
   const hasImage = attachments.some((item) => item.type === "image");
   const hasVideo = attachments.some((item) => item.type === "video");
+  const hasAudio = attachments.some((item) => item.type === "audio");
   const text = message.content?.trim() ?? "";
   if (text) return text;
+  if (hasAudio && !hasVideo && !hasImage) return "Sent a voice note";
   if (hasVideo && hasImage) return "Sent media";
   if (hasVideo) return "Sent a video";
   if (hasImage) return "Sent a photo";

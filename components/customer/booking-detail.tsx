@@ -1,5 +1,6 @@
 "use client";
 
+import { BookingDocuments } from "@/components/customer/booking-documents";
 import {
   Bell,
   Check,
@@ -292,9 +293,18 @@ export function BookingDetail({
     const response = await fetch(`/api/bookings/${booking.id}/change-pro`, {
       method: "POST",
     });
-    const result = (await response.json()) as { error?: string };
+    const result = (await response.json()) as { error?: string; requested?: boolean };
     if (!response.ok) {
       setError(result.error ?? "Unable to change pro.");
+      return;
+    }
+    if (result.requested) {
+      success({
+        kind: "sent",
+        title: "Request sent to our team",
+        note: "Your cleaner has already accepted, so our team will arrange the change and let you know.",
+      });
+      router.refresh();
       return;
     }
     success({
@@ -629,6 +639,7 @@ export function BookingDetail({
               </a>
             </div>
           ) : null}
+          <BookingDocuments bookingId={booking.id} />
         </div>
 
         <aside className="space-y-4">

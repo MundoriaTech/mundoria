@@ -11,6 +11,7 @@ import {
   ADMIN_INTERVIEW_STATUS_LABEL,
   adminCleanerStatusLabel,
 } from "@/lib/admin/cleaner-status";
+import type { InfoRequest } from "@/lib/cleaner/info-request";
 import { formatInterviewSlot } from "@/lib/cleaner/interview-slots";
 import { cn } from "@/lib/utils";
 import type { CleanerTier, InterviewStatus } from "@/types/cleaner";
@@ -30,33 +31,48 @@ type ReadinessItem = {
 };
 
 export function CleanerReviewPanel({
+  approvalBlockers,
   bio,
   cleanerId,
   currentStatus,
   currentTier,
   documentChecks = [],
+  infoRequest = null,
   onboardingComplete = true,
   interviewScheduledAt = null,
   interviewStatus,
   medallionScore,
   skillsAssessmentStatus = null,
   skillsExamPassed,
+  skillsExamHistory = null,
   skillsExamScore,
   specialistReviewRequired = false,
   totalJobs,
   yearsExperience,
 }: {
+  /** From cleanerApprovalBlockers: the same checklist the approve action uses. */
+  approvalBlockers: string[];
   bio: string | null;
   cleanerId: string;
   currentStatus: string;
   currentTier: CleanerTier;
   documentChecks?: Array<{ detail: string; done: boolean; label: string }>;
+  /** The latest "Request more info" and the cleaner's reply, if any. */
+  infoRequest?: InfoRequest | null;
   onboardingComplete?: boolean;
   interviewScheduledAt?: string | null;
   interviewStatus: InterviewStatus;
   medallionScore: number;
   skillsAssessmentStatus?: string | null;
   skillsExamPassed: boolean;
+  /** Server-marked quiz attempts: how they got on and what to go over. */
+  skillsExamHistory?: {
+    attempts: number;
+    best: number;
+    passedOnAttempt: number | null;
+    total: number;
+    weakTopics: Array<{ times: number; topic: string }>;
+  } | null;
   skillsExamScore: number | null;
   specialistReviewRequired?: boolean;
   totalJobs: number;
@@ -64,28 +80,57 @@ export function CleanerReviewPanel({
 }) {
   const router = useRouter();
   const { confirm, success } = useFeedback();
-  const [reason, setReason] = useState("");
+  // One note per decision, so text typed for one action never goes out
+  // with another.
+  const [callNote, setCallNote] = useState("");
+  const [followNote, setFollowNote] = useState("");
+  const [restrictNote, setRestrictNote] = useState("");
   const [status, setStatus] = useState(currentStatus);
   const [interview, setInterview] = useState(interviewStatus);
   const [tier, setTier] = useState<CleanerTier>(currentTier);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const reasonIsValid = reason.trim().length >= 3;
+  const noteOk = (note: string) => note.trim().length >= 3;
 
   useEffect(() => setStatus(currentStatus), [currentStatus]);
   useEffect(() => setTier(currentTier), [currentTier]);
   useEffect(() => setInterview(interviewStatus), [interviewStatus]);
 
-  async function act(action: string) {
+  async function act(action: string, note = "") {
+    const reason = note.trim();
     const needsNote =
       action === "reject" ||
       action === "request_info" ||
       action === "fail_interview" ||
       action === "suspend" ||
       action === "remove";
-    if (needsNote && !reasonIsValid) {
+    if (needsNote && !noteOk(reason)) {
       setMessage("Add a short note explaining this decision for the cleaner.");
       return;
+    }
+
+    if (
+      action === "complete_interview" &&
+      interviewScheduledAt &&
+      new Date(interviewScheduledAt).getTime() > Date.now()
+    ) {
+      const ok = await confirm({
+        action: "Mark complete",
+        description: `The call is booked for ${formatInterviewSlot(interviewScheduledAt)}, which hasn’t happened yet. Only mark it complete if you’ve already spoken to them.`,
+        title: "Mark the call complete early?",
+      });
+      if (!ok) return;
+    }
+
+    if (action === "reject" && isCertified) {
+      const ok = await confirm({
+        action: "Put on hold",
+        description:
+          "This cleaner is live. Putting them on hold stops new jobs until you approve them again.",
+        title: "Take this cleaner off live jobs?",
+        variant: "destructive",
+      });
+      if (!ok) return;
     }
 
     if (action === "suspend" || action === "remove") {
@@ -107,7 +152,7 @@ export function CleanerReviewPanel({
     const response = await fetch(`/api/admin/cleaners/${cleanerId}`, {
       body: JSON.stringify({
         action,
-        ...(needsNote || reason.trim() ? { reason: reason.trim() } : {}),
+        ...(reason ? { reason } : {}),
         tier,
       }),
       headers: { "Content-Type": "application/json" },
@@ -125,12 +170,18 @@ export function CleanerReviewPanel({
     if (action === "approve") setTier("silver");
     if (action === "complete_interview") setInterview("completed");
     if (action === "fail_interview") setInterview("failed");
+    if (action === "reopen_interview") setInterview("awaiting");
+    setCallNote("");
+    setFollowNote("");
+    setRestrictNote("");
     setMessage(null);
     success({
       kind: "done",
       title:
         action === "approve"
-          ? "Cleaner approved"
+          ? wasOffLive
+            ? "Cleaner reinstated"
+            : "Cleaner approved"
           : action === "reject"
             ? "Cleaner put on hold"
             : action === "suspend"
@@ -139,6 +190,8 @@ export function CleanerReviewPanel({
                 ? "Cleaner banned"
                 : action === "complete_interview"
                   ? "Onboarding call completed"
+                  : action === "reopen_interview"
+                    ? "Onboarding call reopened"
                   : action === "approve_skills"
                     ? "Specialist skills approved"
                     : action === "request_info"
@@ -152,6 +205,9 @@ export function CleanerReviewPanel({
   }
 
   const isCertified = status === "certified" || status === "active";
+  const isSuspended = status === "suspended";
+  const isRemoved = status === "removed";
+  const wasOffLive = isSuspended || isRemoved;
   const interviewDone = interview === "completed";
   const readiness: ReadinessItem[] = [
     {
@@ -171,9 +227,13 @@ export function CleanerReviewPanel({
     {
       done: skillsExamPassed,
       label: "Skills exam",
-      detail: skillsExamPassed
-        ? `Passed${skillsExamScore != null ? ` (${skillsExamScore})` : ""}`
-        : "Not passed",
+      detail: skillsExamHistory
+        ? skillsExamHistory.passedOnAttempt
+          ? `Passed on attempt ${skillsExamHistory.passedOnAttempt} of ${skillsExamHistory.attempts}${skillsExamScore != null ? ` (${skillsExamScore}/${skillsExamHistory.total})` : ""}`
+          : `Not passed yet: ${skillsExamHistory.attempts} attempt${skillsExamHistory.attempts === 1 ? "" : "s"}, best ${skillsExamHistory.best}/${skillsExamHistory.total}`
+        : skillsExamPassed
+          ? `Passed${skillsExamScore != null ? ` (${skillsExamScore})` : ""}`
+          : "Not passed",
     },
     ...documentChecks.map((check) => ({
       done: check.done,
@@ -181,9 +241,6 @@ export function CleanerReviewPanel({
       detail: check.detail,
     })),
   ];
-  const approvalBlockers = readiness
-    .filter((item) => !item.done)
-    .map((item) => item.detail ?? `${item.label} still needed`);
   const canApprove = approvalBlockers.length === 0 && !isCertified;
   const showInterviewActions =
     interview !== "completed" && interview !== "failed";
@@ -238,9 +295,11 @@ export function CleanerReviewPanel({
       <section className="rounded-xl border bg-card p-4 sm:p-5">
         <h2 className="font-semibold">Decide</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Complete the onboarding call, then go live after documents are
-          approved. Notes are only needed when telling the cleaner something
-          went wrong.
+          {isCertified
+            ? "This cleaner is live. Use follow up or restrict if something needs to change."
+            : wasOffLive
+              ? `This cleaner is ${isRemoved ? "banned" : "suspended"}. Reinstate them once the issue is resolved.`
+              : "Complete the onboarding call, then go live once every uploaded document is approved. Notes are only needed when telling the cleaner something went wrong."}
         </p>
 
         {showInterviewActions ? (
@@ -250,9 +309,20 @@ export function CleanerReviewPanel({
             hint={
               interviewScheduledAt
                 ? `Booked for ${formatInterviewSlot(interviewScheduledAt)}`
-                : "Mark the outcome after the call"
+                : "No call booked yet. Mark the outcome after you’ve spoken to them."
             }
           >
+            {skillsExamHistory?.weakTopics.length ? (
+              <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs leading-5">
+                <p className="font-semibold text-foreground">Go over on the call</p>
+                <p className="mt-0.5 text-muted-foreground">
+                  From their quiz attempts:{" "}
+                  {skillsExamHistory.weakTopics
+                    .map((item) => (item.times > 1 ? `${item.topic} (missed ${item.times} times)` : item.topic))
+                    .join(", ")}
+                </p>
+              </div>
+            ) : null}
             <Button
               className="min-h-11 w-full"
               disabled={busy}
@@ -260,52 +330,80 @@ export function CleanerReviewPanel({
             >
               Mark call complete
             </Button>
-            <label className="mt-1 block">
-              <span className="mb-1.5 block text-xs font-medium text-muted-foreground">
-                Note if they didn’t proceed (shared with the cleaner)
-              </span>
-              <Input
-                onChange={(event) => setReason(event.target.value)}
-                placeholder="e.g. Could not verify identity on the call"
-                value={reason}
-              />
-            </label>
-            <Button
-              className="min-h-11 w-full"
-              disabled={busy || !reasonIsValid}
-              onClick={() => void act("fail_interview")}
-              variant="outline"
-            >
-              Didn’t proceed
-            </Button>
+            <details className="group rounded-lg border px-3 py-2">
+              <summary className="cursor-pointer text-sm font-medium text-muted-foreground">
+                They didn’t proceed
+              </summary>
+              <div className="mt-3 grid gap-2">
+                <label className="block">
+                  <span className="mb-1.5 block text-xs font-medium text-muted-foreground">
+                    Note for the cleaner
+                  </span>
+                  <Input
+                    onChange={(event) => setCallNote(event.target.value)}
+                    placeholder="e.g. Could not verify identity on the call"
+                    value={callNote}
+                  />
+                </label>
+                <Button
+                  className="min-h-11 w-full"
+                  disabled={busy || !noteOk(callNote)}
+                  onClick={() => void act("fail_interview", callNote)}
+                  variant="outline"
+                >
+                  Mark didn’t proceed
+                </Button>
+              </div>
+            </details>
           </DecisionPhase>
-        ) : null}
+        ) : (
+          <DecisionPhase
+            step="1"
+            title="Onboarding call"
+            hint={ADMIN_INTERVIEW_STATUS_LABEL[interview]}
+          >
+            {!isCertified ? (
+              <Button
+                className="min-h-11 w-full"
+                disabled={busy}
+                onClick={() => void act("reopen_interview")}
+                variant="outline"
+              >
+                Reopen call
+              </Button>
+            ) : null}
+          </DecisionPhase>
+        )}
 
         <DecisionPhase
-          step={showInterviewActions ? "2" : "1"}
-          title="Go live"
+          step="2"
+          title={wasOffLive ? "Reinstate" : "Go live"}
           hint={
             isCertified
               ? `Already ${adminCleanerStatusLabel(status).toLowerCase()}`
-              : "Requires each uploaded document to be approved first, then starts them on silver"
+              : wasOffLive
+                ? "Puts them back on live jobs. Their documents must still be approved."
+                : "Every uploaded document must be approved first. They start on silver."
           }
         >
-          <Button
-            className="min-h-11 w-full"
-            disabled={busy || !canApprove}
-            onClick={() => void act("approve")}
-          >
-            {isCertified ? "Already approved" : "Approve for live jobs"}
-          </Button>
+          {!isCertified ? (
+            <Button
+              className="min-h-11 w-full"
+              disabled={busy || !canApprove}
+              onClick={() => void act("approve")}
+            >
+              {wasOffLive ? "Reinstate for live jobs" : "Approve for live jobs"}
+            </Button>
+          ) : null}
           {!isCertified && approvalBlockers.length > 0 ? (
-            <p className="text-xs leading-5 text-muted-foreground">
-              Waiting on:{" "}
-              {readiness
-                .filter((item) => !item.done)
-                .map((item) => item.label.toLowerCase())
-                .join(", ")}
-              .
-            </p>
+            <div className="rounded-lg bg-muted px-3 py-2.5 text-xs leading-5">
+              <p className="font-medium text-foreground">Still to do</p>
+              <ul className="mt-1 list-disc space-y-0.5 pl-4 text-muted-foreground">
+                {approvalBlockers.map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
+            </div>
           ) : null}
           {specialistReviewRequired &&
           skillsAssessmentStatus !== "approved" ? (
@@ -326,65 +424,91 @@ export function CleanerReviewPanel({
           ) : null}
         </DecisionPhase>
 
-        <DecisionPhase
-          step={showInterviewActions ? "3" : "2"}
-          title="Follow up"
-          hint="Note is shared with the cleaner"
-        >
-          <Input
-            onChange={(event) => setReason(event.target.value)}
-            placeholder="e.g. Please re-upload a clearer DBS certificate"
-            value={reason}
-          />
-          <div className="grid gap-2 sm:grid-cols-2">
-            <Button
-              className="min-h-11"
-              disabled={busy || !reasonIsValid}
-              onClick={() => void act("request_info")}
-              variant="outline"
-            >
-              Request more info
-            </Button>
-            <Button
-              className="min-h-11"
-              disabled={busy || !reasonIsValid}
-              onClick={() => void act("reject")}
-              variant="outline"
-            >
-              Keep on hold
-            </Button>
-          </div>
-        </DecisionPhase>
+        {!isRemoved ? (
+          <DecisionPhase
+            title="Follow up"
+            hint="Your note is sent to the cleaner by email, in the app and as a push notification."
+          >
+            {infoRequest ? (
+              <div
+                className={cn(
+                  "rounded-lg border px-3 py-2.5 text-xs leading-5",
+                  infoRequest.responded_at
+                    ? "border-emerald-200 bg-emerald-50"
+                    : "border-amber-200 bg-amber-50",
+                )}
+              >
+                <p className="font-semibold text-foreground">
+                  {infoRequest.responded_at
+                    ? `Cleaner replied ${formatShortDate(infoRequest.responded_at)}`
+                    : `Waiting on the cleaner since ${formatShortDate(infoRequest.requested_at)}`}
+                </p>
+                <p className="mt-1 text-muted-foreground">You asked: {infoRequest.note}</p>
+                {infoRequest.response ? (
+                  <p className="mt-1 whitespace-pre-line text-foreground">
+                    They said: {infoRequest.response}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+            <Input
+              onChange={(event) => setFollowNote(event.target.value)}
+              placeholder="e.g. Please re-upload a clearer DBS certificate"
+              value={followNote}
+            />
+            <div className="grid gap-2 sm:grid-cols-2">
+              <Button
+                className="min-h-11"
+                disabled={busy || !noteOk(followNote)}
+                onClick={() => void act("request_info", followNote)}
+                variant="outline"
+              >
+                Request more info
+              </Button>
+              <Button
+                className="min-h-11"
+                disabled={busy || !noteOk(followNote)}
+                onClick={() => void act("reject", followNote)}
+                variant="outline"
+              >
+                {isCertified ? "Take off live jobs" : "Keep on hold"}
+              </Button>
+            </div>
+          </DecisionPhase>
+        ) : null}
 
-        <DecisionPhase
-          step={showInterviewActions ? "4" : "3"}
-          title="Restrict account"
-          hint="Note is required, logged and shared with the cleaner"
-        >
-          <Input
-            onChange={(event) => setReason(event.target.value)}
-            placeholder="e.g. Repeated no-shows after warnings"
-            value={reason}
-          />
-          <div className="grid gap-2 sm:grid-cols-2">
-            <Button
-              className="min-h-11"
-              disabled={busy || !reasonIsValid}
-              onClick={() => void act("suspend")}
-              variant="outline"
-            >
-              Suspend
-            </Button>
-            <Button
-              className="min-h-11"
-              disabled={busy || !reasonIsValid}
-              onClick={() => void act("remove")}
-              variant="destructive"
-            >
-              Ban
-            </Button>
-          </div>
-        </DecisionPhase>
+        {!isRemoved ? (
+          <DecisionPhase
+            title="Restrict account"
+            hint="A note is required. It’s logged and sent to the cleaner."
+          >
+            <Input
+              onChange={(event) => setRestrictNote(event.target.value)}
+              placeholder="e.g. Repeated no-shows after warnings"
+              value={restrictNote}
+            />
+            <div className={cn("grid gap-2", !isSuspended && "sm:grid-cols-2")}>
+              {!isSuspended ? (
+                <Button
+                  className="min-h-11"
+                  disabled={busy || !noteOk(restrictNote)}
+                  onClick={() => void act("suspend", restrictNote)}
+                  variant="outline"
+                >
+                  Suspend
+                </Button>
+              ) : null}
+              <Button
+                className="min-h-11"
+                disabled={busy || !noteOk(restrictNote)}
+                onClick={() => void act("remove", restrictNote)}
+                variant="destructive"
+              >
+                Ban
+              </Button>
+            </div>
+          </DecisionPhase>
+        ) : null}
 
         {message ? (
           <div className="mt-3">
@@ -399,6 +523,16 @@ export function CleanerReviewPanel({
   );
 }
 
+function formatShortDate(value: string) {
+  return new Date(value).toLocaleString("en-GB", {
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    month: "short",
+    timeZone: "Europe/London",
+  });
+}
+
 function DecisionPhase({
   children,
   hint,
@@ -407,15 +541,18 @@ function DecisionPhase({
 }: {
   children: ReactNode;
   hint?: string;
-  step: string;
+  /** Numbered for the approval path; follow-up and restrict aren't steps. */
+  step?: string;
   title: string;
 }) {
   return (
     <div className="mt-5 border-t pt-4">
       <div className="mb-3 flex items-baseline gap-2">
-        <span className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-          {step}
-        </span>
+        {step ? (
+          <span className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+            {step}
+          </span>
+        ) : null}
         <h3 className="font-semibold text-foreground">{title}</h3>
       </div>
       {hint ? (

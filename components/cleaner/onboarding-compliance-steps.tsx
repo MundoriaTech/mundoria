@@ -4,7 +4,7 @@ import { FormField } from "@/components/auth/form-field";
 import { FieldError, invalidControlClass } from "@/components/shared/action-error";
 import { Input } from "@/components/ui/input";
 import type { InputProps } from "@/components/ui/input";
-import { MAX_DBS_DOCUMENT_PAGES } from "@/lib/cleaner/document-urls";
+import { MAX_DBS_DOCUMENT_PAGES, MAX_DOCUMENT_FILES } from "@/lib/cleaner/document-urls";
 import {
   CLEANER_AGREEMENT_DOCS,
   DBS_APPLY_URL,
@@ -34,7 +34,9 @@ import {
 } from "@/lib/cleaner/onboarding-compliance";
 import {
   formatShareCode,
+  MAX_RIGHT_TO_WORK_DOCUMENT_PAGES,
   RIGHT_TO_WORK_SHARE_CODE_URL,
+  RIGHT_TO_WORK_UPLOAD_HINTS,
   type RightToWorkRoute,
   VISA_TYPES,
 } from "@/lib/cleaner/right-to-work";
@@ -46,6 +48,7 @@ import {
   DecisionStrip,
   ChipMultiSelect,
   DocumentUpload,
+  type DocumentUploadFileRow,
   ExternalCta,
   FaqAccordion,
   InfoCallout,
@@ -106,9 +109,13 @@ function SectionHeading({
 /** Standard UK right-to-work check (part of the identity step). */
 export function RightToWorkSection({
   dateOfBirth,
+  documentProgress,
+  documents,
+  documentUploading,
   error,
   expiresOn,
   onDateOfBirth,
+  onDocument,
   onExpiresOn,
   onRoute,
   onShareCode,
@@ -118,9 +125,14 @@ export function RightToWorkSection({
   visaType,
 }: {
   dateOfBirth: string;
+  documentProgress?: number;
+  /** Uploaded right-to-work files, one row each. */
+  documents: DocumentUploadFileRow[];
+  documentUploading: boolean;
   error?: string;
   expiresOn: string;
   onDateOfBirth: (next: string) => void;
+  onDocument: (file: File) => void;
   onExpiresOn: (next: string) => void;
   onRoute: (next: RightToWorkRoute) => void;
   onShareCode: (next: string) => void;
@@ -205,6 +217,29 @@ export function RightToWorkSection({
           <ExternalCta href={RIGHT_TO_WORK_SHARE_CODE_URL} label="Get a share code on GOV.UK" secondary />
         </div>
       ) : null}
+      {route ? (
+        <div className="space-y-2">
+          <p className="text-sm font-semibold text-[#1c133b]">
+            Upload your right to work{" "}
+            <span className="font-normal text-[#6f6a82]">(optional)</span>
+          </p>
+          <p className="text-xs leading-5 text-[#6f6a82]">
+            {RIGHT_TO_WORK_UPLOAD_HINTS[route]}
+          </p>
+          <DocumentUpload
+            files={documents}
+            label="Right to work document"
+            maxFiles={MAX_RIGHT_TO_WORK_DOCUMENT_PAGES}
+            onFile={(file) => {
+              if (documents.length >= MAX_RIGHT_TO_WORK_DOCUMENT_PAGES) return;
+              onDocument(file);
+            }}
+            progress={documentProgress}
+            uploaded={documents.length > 0}
+            uploading={documentUploading}
+          />
+        </div>
+      ) : null}
       {error ? <FieldError message={error} /> : null}
     </div>
   );
@@ -219,6 +254,7 @@ export function UtrComplianceStep({
   onProofFile,
   onProofRemove,
   onUtrChange,
+  proofFiles,
   onWaiting,
   path,
   proofPreview,
@@ -238,6 +274,8 @@ export function UtrComplianceStep({
   onProofFile: (file: File) => void;
   onProofRemove: () => void;
   onUtrChange: (next: string) => void;
+  /** Uploaded proof files (several allowed). */
+  proofFiles?: DocumentUploadFileRow[];
   onWaiting: (waiting: boolean) => void;
   path: UtrPath | null;
   proofPreview?: { isPdf?: boolean; url?: string };
@@ -312,11 +350,13 @@ export function UtrComplianceStep({
             </p>
           </div>
           <DocumentUpload
+            files={proofFiles}
             label="Upload proof of UTR"
+            maxFiles={MAX_DOCUMENT_FILES}
             onFile={onProofFile}
-            onRemove={onProofRemove}
+            onRemove={proofFiles ? undefined : onProofRemove}
             previewIsPdf={proofPreview?.isPdf}
-            previewUrl={proofPreview?.url}
+            previewUrl={proofFiles ? undefined : proofPreview?.url}
             progress={proofUploading ? uploadProgress : undefined}
             uploaded={proofUploaded}
             uploading={proofUploading}
@@ -612,6 +652,7 @@ export function InsuranceComplianceStep({
   coverAmount,
   error,
   expiryDate,
+  files,
   insuredName,
   onActivityConfirmed,
   onCoverAmount,
@@ -641,6 +682,8 @@ export function InsuranceComplianceStep({
   onCoverAmount: (next: string) => void;
   onDefer?: () => void;
   onExpiryDate: (next: string) => void;
+  /** Uploaded certificate files (several allowed). */
+  files?: DocumentUploadFileRow[];
   onFile: (file: File) => void;
   onInsuredName: (next: string) => void;
   onPath: (next: InsurancePath) => void;
@@ -812,11 +855,13 @@ export function InsuranceComplianceStep({
           </div>
 
           <DocumentUpload
+            files={files}
             label="Upload insurance certificate"
+            maxFiles={MAX_DOCUMENT_FILES}
             onFile={onFile}
-            onRemove={onRemove}
+            onRemove={files ? undefined : onRemove}
             previewIsPdf={preview?.isPdf}
-            previewUrl={preview?.url}
+            previewUrl={files ? undefined : preview?.url}
             progress={uploading ? uploadProgress : undefined}
             uploaded={uploaded}
             uploading={uploading}
