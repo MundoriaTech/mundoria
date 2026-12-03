@@ -9,6 +9,11 @@ import { PlaceFeatureBand } from "@/components/marketing/service-category/place-
 import { MarketingShell } from "@/components/marketing/marketing-shell";
 import { PlaceMapHero } from "@/components/marketing/place-map-hero";
 import { loadServicePricing } from "@/lib/customer/pricing-config";
+import { houseCleaningFromLabel } from "@/lib/customer/published-pricing";
+import {
+  fillPlaceOverridePrice,
+  placePageOverride,
+} from "@/lib/seo/place-page-overrides";
 import {
   birminghamAreaBySlug,
   getMarketingServices,
@@ -99,6 +104,26 @@ export async function CityLocationPage({
   });
 
   const photo = placePhotoHero(name, focus, pricing, pricedServices);
+  // Hand-written copy for individual house-cleaning place pages.
+  const override =
+    focus?.category === "residential" && !focus?.serviceSlug
+      ? placePageOverride(placeSlug)
+      : null;
+  const fromLabel = houseCleaningFromLabel(pricing);
+  const fillPrice = (text: string) => fillPlaceOverridePrice(text, fromLabel);
+  const resolvedPhoto =
+    photo && override
+      ? {
+          ...photo,
+          bullets: [
+            fillPrice(override.hero.bullets[0]),
+            fillPrice(override.hero.bullets[1]),
+            fillPrice(override.hero.bullets[2]),
+          ] as const,
+          subtitle: override.hero.subtitle,
+          title: override.hero.title,
+        }
+      : photo;
   const isStandaloneTown = regionLabel === null;
   const breadcrumbParent = isStandaloneTown
     ? {
@@ -155,14 +180,14 @@ export async function CityLocationPage({
             : [await launchCityFaqJsonLd(name, barePath)]),
         ]}
       />
-      {photo ? (
+      {resolvedPhoto ? (
         <PlaceMapHero
-          bullets={photo.bullets}
-          description={photo.subtitle}
+          bullets={resolvedPhoto.bullets}
+          description={resolvedPhoto.subtitle}
           primaryHref={bookingHref}
-          primaryLabel={photo.bookCta}
+          primaryLabel={resolvedPhoto.bookCta}
           showReviews
-          title={photo.title}
+          title={resolvedPhoto.title}
         />
       ) : (
         <PlaceMapHero
@@ -175,7 +200,18 @@ export async function CityLocationPage({
           title={title}
         />
       )}
-      <PlaceFeatureBand />
+      <PlaceFeatureBand
+        cardBodies={
+          override
+            ? ([
+                fillPrice(override.featureBand.cardBodies[0]),
+                fillPrice(override.featureBand.cardBodies[1]),
+                fillPrice(override.featureBand.cardBodies[2]),
+              ] as const)
+            : undefined
+        }
+        heading={override?.featureBand.heading}
+      />
       <BrandedPageWash>
         <LaunchCityHubSections
           areaSlug={priorityArea?.slug}
@@ -190,7 +226,10 @@ export async function CityLocationPage({
               : undefined
           }
           cleanerLimit={24}
+          nearbyHeading={override?.nearbyHeading}
+          nearbyIntro={override?.nearbyIntro}
           place={name}
+          reviewsHeading={override?.reviewsHeading}
           placeLinks={placeLinks}
           allAreasCovered={allAreasCovered}
           placePath={barePath}

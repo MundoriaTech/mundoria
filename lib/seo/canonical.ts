@@ -250,6 +250,12 @@ export function isStandaloneTownSlug(slug: string): boolean {
  */
 export function canonicalInternalHref(href: string): string {
   if (!href.startsWith("/")) return href;
+  // Old retail Hall Green URL consolidates to the house-cleaning page.
+  if (
+    href === "/cleaning/retail-and-hospitality-cleaning/birmingham/hall-green"
+  ) {
+    return "/house-cleaning/birmingham/hall-green-solihull-border";
+  }
   const [pathAndQuery, hash = ""] = href.split("#");
   const [path, query = ""] = pathAndQuery.split("?");
   const suffix = `${query ? `?${query}` : ""}${hash ? `#${hash}` : ""}`;

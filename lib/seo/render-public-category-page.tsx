@@ -55,7 +55,10 @@ import {
   getMarketingServices,
 } from "@/lib/seo/marketing";
 import { nearestCoverageAreas } from "@/lib/seo/nearby-places";
-import { onpageCopyForPath } from "@/lib/seo/onpage-copy";
+import {
+  onpageCopyForPath,
+  onpageCopyForPlaceSlug,
+} from "@/lib/seo/onpage-copy";
 import {
   bookingHrefForFocus,
   cleaningPlaceTitle,
@@ -229,6 +232,19 @@ export async function publicCategoryMetadata(
   const path = parsed.serviceType
     ? servicePlacePath(category, parsed.serviceType, placeSlug)
     : categoryPlacePath(category, placeSlug);
+
+  // Hand-written meta for individual house-cleaning place pages.
+  const placeCopy =
+    category === "residential" && !parsed.serviceType
+      ? onpageCopyForPlaceSlug(placeSlug, from)
+      : null;
+  if (placeCopy) {
+    return buildPageMetadata({
+      description: placeCopy.description,
+      path,
+      title: placeCopy.title,
+    });
+  }
 
   return buildPageMetadata({
     description: `${title}. Vetted independent cleaners, house cleaning from ${from}. See the price before you book and follow your cleaner live.`,

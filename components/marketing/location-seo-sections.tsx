@@ -21,6 +21,8 @@ import {
 
 export function LocationNearPlacePills({
   categoryFocus,
+  headingOverride,
+  introOverride,
   links,
   place,
   placesNote,
@@ -30,6 +32,8 @@ export function LocationNearPlacePills({
   surroundingLinks,
 }: {
   categoryFocus?: CoverageLinkFocus["category"];
+  headingOverride?: string;
+  introOverride?: string;
   links?: Array<{ href: string; label: string }>;
   place: string;
   placesNote?: string;
@@ -59,22 +63,26 @@ export function LocationNearPlacePills({
         label: area.label,
       }))
     : [];
-  const heading = cleaningPlaceTitle({
-    category: categoryFocus,
-    place,
-    preposition: "near",
-    serviceLabel,
-  });
-  const intro = [
-    cleaningPlaceIntro({
+  const heading =
+    headingOverride ??
+    cleaningPlaceTitle({
       category: categoryFocus,
-      scope: links ? "places" : "towns",
+      place,
+      preposition: "near",
       serviceLabel,
-    }),
-    placesNote,
-  ]
-    .filter(Boolean)
-    .join(" ");
+    });
+  const intro =
+    introOverride ??
+    [
+      cleaningPlaceIntro({
+        category: categoryFocus,
+        scope: links ? "places" : "towns",
+        serviceLabel,
+      }),
+      placesNote,
+    ]
+      .filter(Boolean)
+      .join(" ");
   const pillClass =
     "inline-flex rounded-full border border-[#e4daf5] bg-white px-4 py-2 text-sm font-semibold text-[#1c133b] transition hover:text-[#6a45b8]";
 

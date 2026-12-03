@@ -20,7 +20,17 @@ const cards = [
   },
 ] as const;
 
-export function HowItWorksSection() {
+export function HowItWorksSection({
+  cardBodies,
+  heading,
+}: {
+  /** Per-page card text (same titles/icons, local wording). */
+  cardBodies?: readonly [string, string, string];
+  heading?: string;
+} = {}) {
+  const resolvedCards = cardBodies
+    ? cards.map((card, index) => ({ ...card, body: cardBodies[index]! }))
+    : cards;
   return (
     <ScrollReveal
       as="section"
@@ -36,11 +46,11 @@ export function HowItWorksSection() {
           Why Mundoria works
         </p>
         <h2 className="mt-5 max-w-[16rem] text-[1.35rem] font-semibold leading-tight tracking-[-0.03em] text-[#1c133b] sm:max-w-none sm:text-2xl lg:text-[1.75rem]">
-          You deserve a clean space without the hassle.
+          {heading ?? "You deserve a clean space without the hassle."}
         </h2>
 
         <div className="mt-10 grid items-stretch gap-x-12 gap-y-8 px-6 sm:mt-12 sm:grid-cols-3 sm:gap-x-16 sm:px-8">
-          {cards.map(({ body, icon, title }) => (
+          {resolvedCards.map(({ body, icon, title }) => (
             <article
               className="relative flex h-full items-center rounded-[1.5rem] bg-[#f5ede3] py-6 pl-11 pr-5 sm:pl-12 sm:pr-6"
               key={title}

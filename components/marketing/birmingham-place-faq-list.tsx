@@ -3,7 +3,11 @@ import Link from "next/link";
 import { MarketingFaqColumnsSection } from "@/components/marketing/marketing-faq-columns-section";
 import { loadServicePricing } from "@/lib/customer/pricing-config";
 import { cleanerPlacePath } from "@/lib/seo/canonical";
-import { locationFaqContext, locationFaqs } from "@/lib/seo/location-faqs";
+import {
+  locationFaqContext,
+  locationFaqs,
+  locationFaqTitle,
+} from "@/lib/seo/location-faqs";
 import { LAUNCH_CITY } from "@/lib/seo/marketing";
 
 const linkClass =
@@ -69,7 +73,7 @@ export async function BirminghamPlaceFaqList({
         </>
       }
       items={items}
-      title={title ?? `Cleaning in ${place}: your questions`}
+      title={title ?? locationFaqTitle(place, path)}
     />
   );
 }

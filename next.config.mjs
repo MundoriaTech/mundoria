@@ -68,6 +68,14 @@ const nextConfig = {
     );
 
     return [
+      // Hall Green ranks for "cleaners hall green" (house cleaning intent),
+      // so the old retail URL consolidates to the house-cleaning page.
+      {
+        source:
+          "/cleaning/retail-and-hospitality-cleaning/birmingham/hall-green",
+        destination: "/house-cleaning/birmingham/hall-green-solihull-border",
+        permanent: true,
+      },
       ...legacyCleaningVariants,
       // Promo pages live under /offers; old ad links keep working.
       {

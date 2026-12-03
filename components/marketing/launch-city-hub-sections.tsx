@@ -110,10 +110,13 @@ export async function LaunchCityHubSections({
   showReviews = true,
   place = PLACE,
   allAreasCovered,
+  nearbyHeading,
+  nearbyIntro,
   placeLinks,
   placePath,
   placesNote,
   priorityArea,
+  reviewsHeading,
   showNearbyTowns = false,
   surroundingLinks,
 }: {
@@ -128,6 +131,9 @@ export async function LaunchCityHubSections({
   showLookingForDifferent?: boolean;
   showReviews?: boolean;
   place?: string;
+  nearbyHeading?: string;
+  nearbyIntro?: string;
+  reviewsHeading?: string;
   placeLinks?: Array<{ href: string; label: string }>;
   /** Full list of all areas covered, including those that redirect. Used for text SEO. */
   allAreasCovered?: string[];
@@ -180,7 +186,11 @@ export async function LaunchCityHubSections({
   return (
     <>
       {showCategoryServices ? (
-        <LocationReviews place={place} reviews={reviews} />
+        <LocationReviews
+          heading={reviewsHeading}
+          place={place}
+          reviews={reviews}
+        />
       ) : null}
 
       {showFeatured && featured.length ? (
@@ -217,7 +227,11 @@ export async function LaunchCityHubSections({
       ) : null}
 
       {showReviews && !showCategoryServices ? (
-        <LocationReviews place={place} reviews={reviews} />
+        <LocationReviews
+          heading={reviewsHeading}
+          place={place}
+          reviews={reviews}
+        />
       ) : null}
 
       {areasCoveredText ? (
@@ -231,6 +245,8 @@ export async function LaunchCityHubSections({
 
       <LocationNearPlacePills
         categoryFocus={categoryFocus}
+        headingOverride={nearbyHeading}
+        introOverride={nearbyIntro}
         links={placeLinks}
         place={place}
         placesNote={placesNote}

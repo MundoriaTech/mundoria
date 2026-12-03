@@ -52,6 +52,12 @@ export function locationFaqContext(place: string, path: string): LocationFaqCont
   const hub = birminghamCoverageZoneByHubSlug(slug);
   if (hub) return { kind: "zone", place, zoneId: hub.id };
 
+  // Hall Green is in Birmingham (B28), on the Solihull border - it must not
+  // use the generic "outside Birmingham" town wording below.
+  if (slug === "hall-green-solihull-border") {
+    return { kind: "area", place, local: HALL_GREEN_FAQS };
+  }
+
   // Priority neighbourhoods carry their own hand-written local questions.
   const area = birminghamAreaBySlug(slug);
   if (area?.faqs.length) return { kind: "area", place, local: area.faqs };
@@ -323,7 +329,6 @@ const TOWN_TOPICS: Record<string, TownTopic> = {
   Solihull: "sameCleaner",
   Shirley: "replacement",
   Olton: "price",
-  "Hall Green / Solihull border": "price",
   Elmdon: "time",
   "Marston Green": "price",
   "Chelmsley Wood": "sameCleaner",
@@ -408,6 +413,32 @@ function townTopicFaq(town: string, topic: TownTopic): LocationFaq {
   }
 }
 
+/**
+ * Hall Green local questions (content doc, Dec 2026). Hall Green is in
+ * Birmingham (B28); only the streets just over the line are in Solihull.
+ */
+const HALL_GREEN_FAQS: LocationFaq[] = [
+  {
+    question: "Hall Green is on the Solihull border. Does that change anything?",
+    answer: P(
+      "No. Prices, cleaner checks and booking terms are the same on both sides of the border, whether your postcode is in Hall Green or just over the line in Shirley or Solihull.",
+      "Availability depends on cleaners who travel to your postcode, so a few dates and times can be harder to match than in central Birmingham. Booking a few days ahead gives you the widest choice.",
+    ),
+  },
+  {
+    question: "Is there a travel charge for cleaning in Hall Green?",
+    answer: P(
+      "No. The same hourly rates apply in every area Mundoria covers, and there is no separate travel or booking fee.",
+      "The full price, including any products or equipment you choose, is shown before you confirm.",
+    ),
+  },
+  {
+    question: "Can I book regular, one-off and deep cleaning in Hall Green?",
+    answer:
+      "Yes, all three. Regular cleaning keeps the home on track weekly or fortnightly, a one-off clean is a single visit, and a deep clean covers the build-up a routine clean skips. Many Hall Green families start with a deep clean, then move to regular visits.",
+  },
+];
+
 function townFaqs(town: string): LocationFaq[] {
   return [
     {
@@ -419,6 +450,18 @@ function townFaqs(town: string): LocationFaq[] {
     },
     townTopicFaq(town, TOWN_TOPICS[town] ?? "time"),
   ];
+}
+
+/** FAQ section heading for a place page (house-cleaning overrides by slug). */
+export function locationFaqTitle(place: string, path: string): string {
+  const slug = path.split("?")[0]!.split("/").filter(Boolean).pop() ?? "";
+  if (
+    slug === "hall-green-solihull-border" &&
+    path.startsWith("/house-cleaning")
+  ) {
+    return "Cleaners in Hall Green: your questions";
+  }
+  return `Cleaning in ${place}: your questions`;
 }
 
 /** Core six plus the local questions for this page (8 on hubs). */

@@ -124,6 +124,31 @@ export const ONPAGE_SERVICE_COPY: Record<string, OnpageCopy> = {
   },
 };
 
+/**
+ * House-cleaning place pages with hand-written meta, keyed by place slug.
+ * From the location content docs; `{from}` is the live hourly rate.
+ */
+export const ONPAGE_PLACE_COPY: Record<string, OnpageCopy> = {
+  "hall-green-solihull-border": {
+    description:
+      "Vetted house cleaners in Hall Green and the Solihull border. Regular, deep and one-off cleans from {from}, with the price shown before you book.",
+    title: "Cleaners in Hall Green from {from}",
+  },
+};
+
+export function onpageCopyForPlaceSlug(
+  slug: string,
+  fromPrice?: string,
+): OnpageCopy | null {
+  const copy = ONPAGE_PLACE_COPY[slug];
+  if (!copy) return null;
+  if (!fromPrice) return copy;
+  return {
+    description: withFromPrice(copy.description, fromPrice),
+    title: withFromPrice(copy.title, fromPrice),
+  };
+}
+
 /** Fill `{from}` with the live price label. */
 export function withFromPrice(text: string, fromPrice: string) {
   return text.split(FROM_PRICE_TOKEN).join(fromPrice);
