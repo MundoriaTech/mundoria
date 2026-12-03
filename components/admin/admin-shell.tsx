@@ -28,6 +28,7 @@ import {
   type LucideIcon,
   TrendingUp,
   Landmark,
+  ListChecks,
 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
@@ -70,6 +71,12 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
     label: "Operations",
     items: [
       { href: "/admin/dashboard", icon: Gauge, label: "Dashboard" },
+      {
+        href: "/admin/action-centre",
+        icon: ListChecks,
+        label: "Action centre",
+        match: (p) => p === "/admin/action-centre" || p.startsWith("/admin/action-centre/"),
+      },
       {
         href: "/admin/matching",
         icon: UserSearch,
@@ -197,6 +204,7 @@ const ALL_ITEMS = NAV_GROUPS.flatMap((g) => g.items);
 
 const PAGE_SUBTITLES: Record<string, string> = {
   "/admin/dashboard": "Jobs running today, cleaners waiting for review, and money coming in.",
+  "/admin/action-centre": "Everything that needs a human, in one queue.",
   "/admin/matching": "Bookings that need a cleaner, a chase, or a human on the desk.",
   "/admin/bookings": "Search, inspect, and resolve booking edge cases.",
   "/admin/sales": "Bookings won by reps versus self-serve, and by rep.",
@@ -276,12 +284,15 @@ function pageSubtitle(pathname: string) {
 
 function SidebarNav({
   access,
+  actionItemCount = 0,
   collapsed,
   onNavigate,
   pathname,
   roles,
 }: {
   access: AdminAccess;
+  /** Open action-centre items, shown as a badge (ADM-02.02). */
+  actionItemCount?: number;
   collapsed: boolean;
   onNavigate?: () => void;
   pathname: string;
@@ -339,6 +350,13 @@ function SidebarNav({
                     style={{ color: active ? "#524096" : "#6B6B70" }}
                   />
                   {!collapsed && <span className="flex-1">{item.label}</span>}
+                  {!collapsed &&
+                  item.href === "/admin/action-centre" &&
+                  actionItemCount > 0 ? (
+                    <span className="rounded-full bg-red-600 px-2 py-0.5 text-xs font-semibold text-white">
+                      {actionItemCount}
+                    </span>
+                  ) : null}
                 </Link>
               );
             })}
@@ -405,11 +423,13 @@ function SidebarFooter({
 
 export function AdminShell({
   access,
+  actionItemCount = 0,
   admin,
   children,
   notifications,
 }: {
   access: AdminAccess;
+  actionItemCount?: number;
   admin: Profile;
   children: React.ReactNode;
   notifications: Notification[];
@@ -547,6 +567,7 @@ export function AdminShell({
 
       <SidebarNav
         access={access}
+        actionItemCount={actionItemCount}
         collapsed={collapsed && !inDrawer}
         onNavigate={inDrawer ? () => setDrawerOpen(false) : undefined}
         pathname={pathname}

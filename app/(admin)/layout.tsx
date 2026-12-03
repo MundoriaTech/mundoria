@@ -27,7 +27,11 @@ export default async function AdminLayout({
   } = await session.auth.getUser();
   if (!user) redirect("/admin/login");
   const admin = createAdminClient();
-  const [{ data: profile }, { data: notifications }] = await Promise.all([
+  const [
+    { data: profile },
+    { data: notifications },
+    { count: actionItemCount },
+  ] = await Promise.all([
     admin.from("profiles").select("*").eq("id", user.id).single(),
     admin
       .from("notifications")
@@ -35,6 +39,10 @@ export default async function AdminLayout({
       .eq("user_id", user.id)
       .order("created_at", { ascending: false })
       .limit(15),
+    admin
+      .from("action_items")
+      .select("id", { count: "exact", head: true })
+      .in("status", ["open", "acknowledged"]),
   ]);
   if (profile?.role !== "admin") redirect("/");
   const { data: assurance } = await session.auth.mfa.getAuthenticatorAssuranceLevel();
@@ -43,6 +51,7 @@ export default async function AdminLayout({
   return (
     <AdminShell
       access={access}
+      actionItemCount={actionItemCount ?? 0}
       admin={profile as Profile}
       notifications={(notifications ?? []) as Notification[]}
     >

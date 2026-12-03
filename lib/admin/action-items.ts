@@ -335,6 +335,7 @@ export interface SweepSummary {
   created: number;
   reopened: number;
   touched: number;
+  unsnoozed: number;
 }
 
 /**
@@ -350,7 +351,17 @@ export async function runActionItemSweep(): Promise<SweepSummary> {
     created: 0,
     reopened: 0,
     touched: 0,
+    unsnoozed: 0,
   };
+
+  // Expired snoozes come back to the open queue (ADM-02.02).
+  const { data: woken, error: wakeError } = await admin
+    .from("action_items")
+    .update({ snoozed_until: null, status: "open", updated_at: new Date().toISOString() })
+    .eq("status", "snoozed")
+    .lte("snoozed_until", new Date().toISOString())
+    .select("id");
+  if (!wakeError) summary.unsnoozed = woken?.length ?? 0;
 
   for (const producer of PRODUCERS) {
     const signals = await producer.run();
