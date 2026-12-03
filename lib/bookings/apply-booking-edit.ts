@@ -7,6 +7,7 @@ import { createInAppNotification, sendPushNotification } from "@/lib/notificatio
 import { onCleanerAcceptedForPayment } from "@/lib/payments/preauth-flow";
 import { getStripe } from "@/lib/stripe/server";
 import type { createAdminClient } from "@/lib/supabase/admin";
+import { noteBookingInZoho } from "@/lib/zoho/booking-notes";
 
 type Admin = ReturnType<typeof createAdminClient>;
 
@@ -256,6 +257,12 @@ export async function applyBookingEdit({
       { booking_id: booking.id, edited_by: actorId },
     ).catch(() => undefined),
   ]);
+  // Zoho: the customer's Contact gets the same change list admins see.
+  await noteBookingInZoho(
+    booking.id,
+    undoOf ? "Booking edit undone" : actor === "customer" ? "Changed by the customer" : "Changed by Mundoria",
+    `${summary(customerChanges)}.${actor === "admin" && reason ? ` Reason: ${reason}` : ""}`,
+  );
 
   return { editId: editRow?.id ?? null, newIntentId };
 }

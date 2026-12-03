@@ -22,6 +22,7 @@ import {
   reasonSuggestsUnreadableDoc,
 } from "@/lib/cleaner/onboarding-compliance";
 import { sendBrandedEmail } from "@/lib/email/send-email";
+import { syncCleanerToZoho } from "@/lib/zoho/sync-jobs";
 import {
   createInAppNotification,
   sendOneSignalNotification,
@@ -340,6 +341,8 @@ export async function POST(
     },
     reason,
   });
+  // Recruit mirrors the decision: lifecycle stage, documents, call, activation.
+  await syncCleanerToZoho(params.id);
 
   // Reopening a call is internal; the cleaner isn't told.
   if (action === "reopen_interview") {

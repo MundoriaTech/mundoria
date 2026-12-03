@@ -15,6 +15,7 @@ import { runMatchingEngine } from "@/lib/matching/engine";
 import { sendBrandedEmail } from "@/lib/email/send-email";
 import { createInAppNotification } from "@/lib/notifications/send";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { noteBookingInZoho } from "@/lib/zoho/booking-notes";
 
 const schema = z.object({
   reason: z.string().trim().max(500).optional(),
@@ -164,6 +165,7 @@ export async function POST(
   }
 
   await runMatchingEngine(params.id);
+  await noteBookingInZoho(params.id, "Rescheduled by the customer", `Moved to ${parsed.data.scheduledDate} at ${time}.`);
 
   return NextResponse.json({
     booking: updated,

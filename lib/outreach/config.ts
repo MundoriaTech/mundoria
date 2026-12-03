@@ -33,11 +33,13 @@ export function aiConfigured() {
   return Boolean(process.env.ANTHROPIC_API_KEY);
 }
 
+/** AI calls run on Mundoria Voice (MUNDORIA_VOICE_URL, _API_KEY, _AGENT_UUID). */
 export function callsConfigured() {
+  const url = process.env.MUNDORIA_VOICE_URL?.trim();
   return Boolean(
-    process.env.VAPI_API_KEY &&
-      process.env.VAPI_ASSISTANT_ID &&
-      process.env.VAPI_PHONE_NUMBER_ID,
+    url && /^https?:\/\//.test(url) &&
+      process.env.MUNDORIA_VOICE_API_KEY?.trim() &&
+      process.env.MUNDORIA_VOICE_AGENT_UUID?.trim(),
   );
 }
 
