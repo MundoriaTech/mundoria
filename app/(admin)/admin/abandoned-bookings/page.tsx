@@ -144,11 +144,12 @@ export default async function AdminAbandonedBookingsPage() {
       service_label: serviceLabelFromDraft(draft),
       updated_at: (row.updated_at as string | null) ?? (row.created_at as string),
       user_id: row.user_id as string | null,
-      // Open drafts on an account can be edited here, like on the customer page.
+      // Any open draft can be picked up here, like on the customer page.
+      // Guests have no saved addresses: the editor shows what they typed.
       edit:
-        !row.completed_at && row.user_id
+        !row.completed_at
           ? {
-              addresses: addressesByUser.get(row.user_id as string) ?? [],
+              addresses: row.user_id ? (addressesByUser.get(row.user_id as string) ?? []) : [],
               draft: toAdminDraftRow({
                 current_step: row.current_step as string | null,
                 draft: row.draft,

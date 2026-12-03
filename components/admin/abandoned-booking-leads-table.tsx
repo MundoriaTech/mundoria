@@ -28,7 +28,7 @@ export type AbandonedBookingLeadRow = {
   service_label: string | null;
   updated_at: string;
   user_id: string | null;
-  /** Set for open drafts on an account: what the Edit form needs. */
+  /** Set for open drafts: what the Copy link / Edit actions need. */
   edit?: { addresses: Array<{ id: string; label: string }>; draft: AdminDraftRow } | null;
 };
 

@@ -11,12 +11,21 @@ import type { BookingDraft, ServiceType } from "@/types/customer";
 
 const schema = z.object({
   addOns: z.array(z.string().min(1)).max(20),
-  addressId: z.string().uuid(),
+  /** Saved address (account customers); guests edit what they typed instead. */
+  addressId: z.string().uuid().optional().or(z.literal("")),
   bathrooms: z.number().int().min(0).max(20),
   bedrooms: z.number().int().min(0).max(20),
   cleaningStandard: z.enum(["essential", "enhanced", "comprehensive"]),
   durationHours: z.number().min(1).max(16).multipleOf(0.5),
   frequency: z.enum(["once", "weekly", "fortnightly", "monthly"]),
+  guestAddress: z
+    .object({
+      addressLine1: z.string().trim().min(1, "Enter the address."),
+      city: z.string().trim().min(1, "Enter the town or city."),
+      postcode: z.string().trim().min(3, "Enter the postcode."),
+    })
+    .nullable()
+    .optional(),
   /** Email the customer the updated "ready to confirm" link. */
   notify: z.boolean(),
   scheduledDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose a date."),
@@ -58,17 +67,46 @@ export async function PATCH(request: Request, { params }: { params: { id: string
     return NextResponse.json({ error: "Choose a date and time in the future." }, { status: 400 });
   }
 
-  const { data: address } = await admin
-    .from("addresses")
-    .select("id,address_line_1,city,postcode")
-    .eq("id", input.addressId)
-    .eq("customer_id", row.user_id ?? "")
-    .maybeSingle();
-  if (!address) return NextResponse.json({ error: "Choose one of the customer's saved addresses." }, { status: 400 });
-
   const current = (row.draft ?? {}) as Partial<BookingDraft>;
   const serviceType = current.serviceType as ServiceType | undefined;
   if (!serviceType) return NextResponse.json({ error: "This booking has no service chosen yet." }, { status: 400 });
+
+  // Account customers: one of their saved addresses. Guests (no account
+  // yet): the address they typed into the booking form, kept on the draft.
+  type DraftAddress = { address_line_1: string | null; city: string | null; id: string; postcode: string | null };
+  let address: DraftAddress | null = null;
+  let guestAddress = current.guestAddress ?? null;
+  if (row.user_id) {
+    if (!input.addressId) {
+      return NextResponse.json({ error: "Choose one of the customer's saved addresses." }, { status: 400 });
+    }
+    const { data } = await admin
+      .from("addresses")
+      .select("id,address_line_1,city,postcode")
+      .eq("id", input.addressId)
+      .eq("customer_id", row.user_id)
+      .maybeSingle();
+    if (!data) return NextResponse.json({ error: "Choose one of the customer's saved addresses." }, { status: 400 });
+    address = data as DraftAddress;
+  } else {
+    if (!input.guestAddress) {
+      return NextResponse.json({ error: "Enter the customer's address." }, { status: 400 });
+    }
+    guestAddress = {
+      address_line_1: input.guestAddress.addressLine1,
+      address_line_2: current.guestAddress?.address_line_2 ?? null,
+      city: input.guestAddress.city,
+      label: current.guestAddress?.label ?? null,
+      latitude: current.guestAddress?.latitude ?? null,
+      longitude: current.guestAddress?.longitude ?? null,
+      num_bathrooms: input.bathrooms,
+      num_bedrooms: input.bedrooms,
+      num_other_rooms: current.guestAddress?.num_other_rooms ?? 0,
+      postcode: input.guestAddress.postcode.toUpperCase(),
+      property_type: current.guestAddress?.property_type ?? "house",
+      special_requirements: current.guestAddress?.special_requirements ?? null,
+    };
+  }
   const category = serviceDefinition(serviceType).category;
   const allowed = new Set(
     SERVICE_ADD_ONS.filter((addOn) => !addOn.categories || addOn.categories.includes(category)).map((addOn) => addOn.id),
@@ -77,7 +115,8 @@ export async function PATCH(request: Request, { params }: { params: { id: string
   const recurring = input.frequency !== "once";
   const draft: Partial<BookingDraft> = {
     ...current,
-    addressId: address.id as string,
+    addressId: address ? (address.id as string) : null,
+    guestAddress,
     cleaningStandard: input.cleaningStandard,
     estimatedDurationHours: input.durationHours,
     frequencyChosen: true,
@@ -113,7 +152,9 @@ export async function PATCH(request: Request, { params }: { params: { id: string
   if (input.notify && row.email) {
     const appUrl = resolveAppUrl(request);
     const emailData = {
-      address: [address.address_line_1, address.postcode].filter(Boolean).join(", "),
+      address: address
+        ? [address.address_line_1, address.postcode].filter(Boolean).join(", ")
+        : [guestAddress?.address_line_1, guestAddress?.city, guestAddress?.postcode].filter(Boolean).join(", "),
       appUrl,
       bookingUrl,
       firstName: undefined as string | undefined,

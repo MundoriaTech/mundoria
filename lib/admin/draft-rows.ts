@@ -37,12 +37,20 @@ export function toAdminDraftRow(row: DraftRecord): AdminDraftRow {
     serviceLabel,
     step: String(row.current_step ?? "start"),
     updatedAt: row.updated_at,
-    // Editable once it has a service, an address and a time.
+    // Editable once it has a service, an address and a time. The address can
+    // be a saved one (account) or the one a guest typed before signing up.
     values:
-      draft.serviceType && draft.addressId && draft.scheduledDate && draft.scheduledTime
+      draft.serviceType && (draft.addressId || draft.guestAddress) && draft.scheduledDate && draft.scheduledTime
         ? {
             addOns: draft.selectedAddOns ?? [],
-            addressId: draft.addressId,
+            addressId: draft.addressId ?? "",
+            guestAddress: draft.guestAddress
+              ? {
+                  addressLine1: draft.guestAddress.address_line_1,
+                  city: draft.guestAddress.city,
+                  postcode: draft.guestAddress.postcode,
+                }
+              : null,
             bathrooms: Number(draft.numBathrooms ?? 1),
             bedrooms: Number(draft.numBedrooms ?? 1),
             cleaningStandard: (draft.cleaningStandard ?? "enhanced") as NonNullable<

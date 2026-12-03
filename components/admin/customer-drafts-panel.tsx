@@ -23,6 +23,8 @@ export type DraftValues = {
   cleaningStandard: "essential" | "enhanced" | "comprehensive";
   durationHours: number;
   frequency: "once" | "weekly" | "fortnightly" | "monthly";
+  /** Set (instead of a saved address) when the customer has no account yet. */
+  guestAddress: { addressLine1: string; city: string; postcode: string } | null;
   scheduledDate: string;
   scheduledTime: string;
   specialInstructions: string;
@@ -150,7 +152,14 @@ export function DraftEditor({
   const [error, setError] = useState("");
   const set = <K extends keyof DraftValues>(key: K, value: DraftValues[K]) =>
     setValues((current) => ({ ...current, [key]: value }));
+  const setGuest = (patch: Partial<NonNullable<DraftValues["guestAddress"]>>) =>
+    setValues((current) => ({
+      ...current,
+      guestAddress: current.guestAddress ? { ...current.guestAddress, ...patch } : current.guestAddress,
+    }));
   const label = "text-xs font-medium text-muted-foreground";
+  const inputClass =
+    "w-full rounded-md border border-[#e8e8eb] bg-white px-3 py-2 text-sm text-[#1c133b] outline-none focus:border-[#524096]";
 
   async function save() {
     setBusy(true);
@@ -250,16 +259,48 @@ export function DraftEditor({
               value={values.cleaningStandard}
             />
           </label>
-          <label className="space-y-1">
-            <span className={label}>Address</span>
-            <SimpleSelect
-              aria-label="Address"
-              className={selectClass}
-              onChange={(value) => set("addressId", value)}
-              options={addresses.map((address) => ({ label: address.label, value: address.id }))}
-              value={values.addressId}
-            />
-          </label>
+          {values.guestAddress ? (
+            <>
+              <label className="space-y-1 sm:col-span-2">
+                <span className={label}>Address (no account yet — what they typed)</span>
+                <input
+                  aria-label="Address"
+                  className={inputClass}
+                  onChange={(event) => setGuest({ addressLine1: event.target.value })}
+                  value={values.guestAddress.addressLine1}
+                />
+              </label>
+              <label className="space-y-1">
+                <span className={label}>Town or city</span>
+                <input
+                  aria-label="Town or city"
+                  className={inputClass}
+                  onChange={(event) => setGuest({ city: event.target.value })}
+                  value={values.guestAddress.city}
+                />
+              </label>
+              <label className="space-y-1">
+                <span className={label}>Postcode</span>
+                <input
+                  aria-label="Postcode"
+                  className={inputClass}
+                  onChange={(event) => setGuest({ postcode: event.target.value })}
+                  value={values.guestAddress.postcode}
+                />
+              </label>
+            </>
+          ) : (
+            <label className="space-y-1">
+              <span className={label}>Address</span>
+              <SimpleSelect
+                aria-label="Address"
+                className={selectClass}
+                onChange={(value) => set("addressId", value)}
+                options={addresses.map((address) => ({ label: address.label, value: address.id }))}
+                value={values.addressId}
+              />
+            </label>
+          )}
           <label className="space-y-1">
             <span className={label}>Bedrooms</span>
             <SimpleSelect
