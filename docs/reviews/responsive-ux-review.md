@@ -7,6 +7,7 @@ Review branch: `codex/responsive-ux-review`. Prepared 3 December 2026. Intended 
 - Address suggestions now follow the visible viewport, including keyboard resize and scrolling. Upward lists align using their actual height. Typing is debounced, obsolete requests abort, picking a result does not reopen search, and touch selection survives input blur. Arrow keys, Enter and Escape work with combobox semantics. Loading, empty and failed searches have separate states.
 - Editable mobile controls use at least 16px text to avoid iOS focus zoom. Keyboard-aware CSS clears fixed booking navigation and the Zoho chat launcher from the available editing space. The actual `.zsiq_float` launcher now clears the booking footer.
 - Shared dialogs fit the visible viewport, trap focus, restore the opener, handle nested scroll locks and scroll internally. Dismissible mobile sheets have a drag handle; a short interrupted drag returns to its position. Notification sheets use the same focus and drag behaviour.
+- Room counters stack on narrow phones and keep 44px controls. The mobile How it works page now exposes its visible title as an h1.
 - Customer, cleaner and admin shells use dynamic viewport heights. Closed drawers are removed from keyboard navigation. Drawer contents scroll in landscape. Narrow admin search filters and chat attachments no longer enforce a desktop minimum width. Shared data tables have an accessible horizontal scrolling region.
 - Back navigation keeps browser scroll restoration. Route changes no longer remount all persistent layouts. Marketing navigation avoids closing while the pointer takes a diagonal route into a submenu.
 
@@ -39,9 +40,11 @@ Review branch: `codex/responsive-ux-review`. Prepared 3 December 2026. Intended 
 
 The accompanying JSON inventories every page file, including dynamic templates, redirects and private portals. It is a source inventory, not a claim that every database-backed page has been exercised while signed in.
 
-Automated browser results: **54 passed** (46 route/fixture checks across nine sizes, plus eight interaction tests). This combines the initial sweep with the affected-case retest after fixing the mobile heading. See `responsive-browser-results.json`. Unit regression checks: **7 passed**. TypeScript and ESLint checks pass. The browser suite covers primary public templates and service pages at 320×568, 360×740, 390×844, 430×932, 768×1024, 844×390, 1024×768, 1440×900 and 1920×1080. The separate local fixture exercises the production shared components without writing customer data. Its route is unavailable unless `MUNDORIA_UI_TESTS=1`.
+Automated browser results: **54 passed** (46 route/fixture checks across nine sizes, plus eight interaction tests). This combines the initial sweep with the affected-case retest after fixing the mobile heading. See `responsive-browser-results.json`. Unit regression checks: **7 passed**. TypeScript and ESLint checks pass. The full production build passes with `MUNDORIA_LOCAL_VALIDATION=1 NEXT_TELEMETRY_DISABLED=1` (Sentry upload plugin disabled). Existing OpenTelemetry/Supabase bundler warnings remain; no compiler or lint errors. The browser suite covers primary public templates and service pages at 320×568, 360×740, 390×844, 430×932, 768×1024, 844×390, 1024×768, 1440×900 and 1920×1080. The separate local fixture exercises the production shared components without writing customer data. Its route is unavailable unless `MUNDORIA_UI_TESTS=1`.
 
-The following require staging access or physical devices before production sign-off:
+The owner confirmed that only the live website is currently available. No test account or payment credentials were supplied. These changes therefore remain a draft review: create an isolated preview with test data before production sign-off.
+
+The following require that preview or physical devices:
 
 - iPhone Safari: keyboard opening/closing, predictive text, browser bars, landscape, pinch zoom, VoiceOver and native swipe-back. Android Chrome: keyboard resize, back gesture and TalkBack. Browser emulation does not reproduce a physical software keyboard.
 - Customer, cleaner and admin pages with real representative **test** data: long names/addresses, empty lists, populated tables, messages, calendar, onboarding, address removal/undo including failure, and account switching.
