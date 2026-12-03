@@ -379,6 +379,7 @@ function resolveTemplate(
         subject: "Your Mundoria booking is waiting",
         title: "Still want this clean?",
         tone: "customer",
+        unsubscribeUrl: string(data.unsubscribeUrl) || undefined,
       };
     case "customer.cleaner_matched":
       return {
@@ -603,6 +604,7 @@ function resolveTemplate(
         subject: "Your Mundoria promo is ready",
         title: "Promo ready",
         tone: "customer",
+        unsubscribeUrl: string(data.unsubscribeUrl) || undefined,
       };
     case "cleaner.application_submitted":
       return {

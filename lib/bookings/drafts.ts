@@ -193,16 +193,36 @@ export async function processAbandonedBookingReminders(limit = 40) {
   // sends these follow-ups instead, so customers never get both.
   if (outreachEnabled()) return { scanned: 0, sent: 0 };
 
-  const { data: candidates } = await admin
-    .from("booking_drafts")
-    .select(
+  // reminders_opted_out_at arrives with its migration; until that has run,
+  // fall back to the older column list so reminders never break.
+  type Candidate = {
+    draft: unknown;
+    email: string;
+    id: string;
+    last_reminded_at: string | null;
+    reminder_count: number;
+    reminders_opted_out_at?: string | null;
+    resume_token: string;
+    updated_at: string;
+  };
+  const candidateQuery = (columns: string) =>
+    admin
+      .from("booking_drafts")
+      .select(columns)
+      .is("prepared_by", null)
+      .is("completed_at", null)
+      .lt("reminder_count", MAX_REMINDERS)
+      .order("updated_at", { ascending: true })
+      .limit(limit * 3);
+  let { data: candidateData } = await candidateQuery(
+    "id,resume_token,email,draft,reminder_count,last_reminded_at,reminders_opted_out_at,updated_at",
+  );
+  if (!candidateData) {
+    ({ data: candidateData } = await candidateQuery(
       "id,resume_token,email,draft,reminder_count,last_reminded_at,updated_at",
-    )
-    .is("prepared_by", null)
-    .is("completed_at", null)
-    .lt("reminder_count", MAX_REMINDERS)
-    .order("updated_at", { ascending: true })
-    .limit(limit * 3);
+    ));
+  }
+  const candidates = candidateData as Candidate[] | null;
 
   // One reminder per person: only their most recently started open draft (including
   // one an admin prepared, which already sent its own email) is reminded.
@@ -260,6 +280,9 @@ export async function processAbandonedBookingReminders(limit = 40) {
       continue;
     }
 
+    // They asked us to stop (one-click unsubscribe in an earlier reminder).
+    if (row.reminders_opted_out_at) continue;
+
     const draft = (row.draft ?? {}) as Partial<BookingDraft>;
     const resumeUrl = bookingDraftResumeUrl(row.resume_token);
     const ok = await sendBrandedEmail({
@@ -267,6 +290,7 @@ export async function processAbandonedBookingReminders(limit = 40) {
         appUrl: appUrl(),
         bookingUrl: resumeUrl,
         resumeUrl,
+        unsubscribeUrl: `${appUrl()}/api/unsubscribe/booking?token=${encodeURIComponent(row.resume_token)}`,
         scheduledDate: draft.scheduledDate,
         scheduledTime: draft.scheduledTime
           ? String(draft.scheduledTime).slice(0, 5)

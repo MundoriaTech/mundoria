@@ -18,16 +18,32 @@ export interface SendBrandedEmailInput {
   calendar?: CalendarRequest | false;
   data?: Record<string, unknown>;
   from?: string;
+  /** Extra headers. Anything set here wins over the automatic ones below. */
+  headers?: Record<string, string>;
   replyTo?: string;
   subject?: string;
   template: EmailTemplateId;
   to: string | string[];
 }
 
+/** Resend tag values only allow letters, numbers, underscores and dashes. */
+function tagValue(value: string) {
+  return value.replace(/[^a-zA-Z0-9_-]/g, "_");
+}
+
+/** Every send is tagged so delivery can be watched per kind of email. */
+function emailTags(template: EmailTemplateId) {
+  return [
+    { name: "stream", value: tagValue(template.split(".")[0] ?? "system") },
+    { name: "template", value: tagValue(template) },
+  ];
+}
+
 export async function sendBrandedEmail({
   calendar,
   data = {},
   from,
+  headers: extraHeaders,
   replyTo,
   subject,
   template,
@@ -66,6 +82,23 @@ export async function sendBrandedEmail({
       ? await calendarAttachment(calendarRequest, recipients[0]).catch(() => null)
       : null;
 
+  // Reminder-style emails that carry an unsubscribe link also get the
+  // one-click unsubscribe headers (RFC 8058): Gmail and Yahoo increasingly
+  // expect them, and their absence pushes mail towards Promotions/Spam.
+  const unsubscribeUrl =
+    typeof data.unsubscribeUrl === "string" && /^https?:\/\//i.test(data.unsubscribeUrl)
+      ? data.unsubscribeUrl
+      : null;
+  const headers = {
+    ...(unsubscribeUrl
+      ? {
+          "List-Unsubscribe": `<${unsubscribeUrl}>`,
+          "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+        }
+      : {}),
+    ...extraHeaders,
+  };
+
   let sent: { id?: string } | null = null;
   let error: { message: string; name?: string } | null = null;
   try {
@@ -74,8 +107,10 @@ export async function sendBrandedEmail({
       html: rendered.html,
       replyTo: replyTo ?? defaultReplyTo(),
       subject: finalSubject,
+      tags: emailTags(template),
       text: rendered.text,
       to: recipients.length === 1 ? recipients[0] : recipients,
+      ...(Object.keys(headers).length ? { headers } : {}),
       ...(attachment ? { attachments: [attachment] } : {}),
     });
     sent = result.data;
