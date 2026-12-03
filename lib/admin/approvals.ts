@@ -234,6 +234,7 @@ export async function decideApprovalRequest({
   await logAdminAction({
     action: "approval_decided",
     adminId: approverId,
+    approvalRequestId: requestId,
     entityId: requestId,
     entityType: "approval_request",
     metadata: {
@@ -255,6 +256,17 @@ export async function decideApprovalRequest({
     await executeApproval(decided, approverId);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Execution failed.";
+    // Failed executions stay visible in the audit trail (ADM-25.01).
+    await logAdminAction({
+      action: "approval_execution",
+      adminId: approverId,
+      approvalRequestId: requestId,
+      entityId: request.entity_id,
+      entityType: request.entity_type,
+      metadata: { actionType: request.action_type, error: message },
+      reason: request.reason,
+      result: "failed",
+    }).catch(() => undefined);
     const { data: failed } = await admin
       .from("approval_requests")
       .update({ execution_error: message, status: "execution_failed" })
@@ -286,6 +298,7 @@ async function executeApproval(request: ApprovalRequest, approverId: string) {
       await logAdminAction({
         action: "refund",
         adminId: approverId,
+        approvalRequestId: request.id,
         entityId: request.entity_id,
         entityType: "booking",
         metadata: {
@@ -334,6 +347,7 @@ async function executeApproval(request: ApprovalRequest, approverId: string) {
       await logAdminAction({
         action: "edit_booking",
         adminId: approverId,
+        approvalRequestId: request.id,
         entityId: request.entity_id,
         entityType: "booking",
         metadata: {
@@ -396,6 +410,7 @@ async function executeApproval(request: ApprovalRequest, approverId: string) {
       await logAdminAction({
         action: "status",
         adminId: approverId,
+        approvalRequestId: request.id,
         entityId: request.entity_id,
         entityType: "booking",
         metadata: {
@@ -426,6 +441,7 @@ async function executeApproval(request: ApprovalRequest, approverId: string) {
       await logAdminAction({
         action: "user_hard_deleted",
         adminId: approverId,
+        approvalRequestId: request.id,
         entityId: request.entity_id,
         entityType: "profile",
         metadata: {
@@ -466,6 +482,7 @@ async function executeApproval(request: ApprovalRequest, approverId: string) {
       await logAdminAction({
         action: "admin_invitation_created",
         adminId: approverId,
+        approvalRequestId: request.id,
         entityId: invitation.id,
         entityType: "admin_invitation",
         metadata: {

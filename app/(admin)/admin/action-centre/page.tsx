@@ -16,6 +16,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { ActionItemControls } from "@/components/admin/action-item-controls";
+import { maybeRunActionItemSweep } from "@/lib/admin/action-items";
 import { requireAdmin } from "@/lib/admin/auth";
 import { ukDateTime } from "@/lib/admin/format";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -86,6 +87,10 @@ export default async function ActionCentrePage({
 }) {
   const auth = await requireAdmin();
   if (!auth) redirect("/admin/login");
+
+  // Keep the queue fresh even without an external cron schedule: the
+  // sweep reconciles every few minutes at most (ADM-02.01/ADM-25.01).
+  await maybeRunActionItemSweep().catch(() => undefined);
 
   const statusFilter =
     searchParams.status === "resolved" || searchParams.status === "all"

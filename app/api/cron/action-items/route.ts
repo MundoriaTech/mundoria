@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 
-import { runActionItemSweep } from "@/lib/admin/action-items";
+import {
+  recordActionItemSweep,
+  runActionItemSweep,
+} from "@/lib/admin/action-items";
 
 /**
  * Action centre sweep (ADM-02.01): reconcile action items with the
@@ -14,6 +17,7 @@ export async function GET(request: Request) {
   }
   try {
     const summary = await runActionItemSweep();
+    await recordActionItemSweep(summary, "cron");
     return NextResponse.json({ success: true, summary });
   } catch (error) {
     console.error("[action-items] sweep failed", error);

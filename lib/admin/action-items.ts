@@ -1,3 +1,4 @@
+import { logAdminAction } from "@/lib/admin/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 /**
@@ -418,4 +419,52 @@ export async function runActionItemSweep(): Promise<SweepSummary> {
   }
 
   return summary;
+}
+
+/**
+ * Record a sweep run in the audit trail as a system actor (ADM-25.01).
+ * The entry doubles as the throttle stamp for opportunistic sweeps.
+ */
+export async function recordActionItemSweep(
+  summary: SweepSummary,
+  source: "cron" | "system",
+): Promise<void> {
+  await logAdminAction({
+    action: "action_items_sweep",
+    adminId: null,
+    entityType: "action_item",
+    metadata: {
+      autoResolved: summary.autoResolved,
+      created: summary.created,
+      reopened: summary.reopened,
+      touched: summary.touched,
+      unsnoozed: summary.unsnoozed,
+    },
+    reason: "Action centre sweep",
+    source,
+  }).catch(() => undefined);
+}
+
+const SWEEP_THROTTLE_MS = 10 * 60 * 1000;
+
+/**
+ * Run the sweep if it has not run in the last few minutes (ADM-02.01).
+ * Called when the action centre is opened, so the queue a human sees is
+ * never stale even before an external cron schedule exists. The sweep is
+ * idempotent, so overlapping runs are harmless.
+ */
+export async function maybeRunActionItemSweep(): Promise<boolean> {
+  const admin = createAdminClient();
+  const { data } = await admin
+    .from("admin_action_logs")
+    .select("created_at")
+    .eq("action", "action_items_sweep")
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const last = data?.created_at ? new Date(data.created_at as string).getTime() : 0;
+  if (Date.now() - last < SWEEP_THROTTLE_MS) return false;
+  const summary = await runActionItemSweep();
+  await recordActionItemSweep(summary, "system");
+  return true;
 }

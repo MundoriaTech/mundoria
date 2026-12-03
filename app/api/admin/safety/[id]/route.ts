@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
+import { logAdminAction } from "@/lib/admin/auth";
 import { adminUpdateSafetyAlert } from "@/lib/bookings/safety-alert";
 import { getRequestUser } from "@/lib/supabase/request-client";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -49,8 +50,27 @@ export async function POST(
       alertId: params.id,
       outcomeNotes: parsed.data.outcomeNotes,
     });
+    // Safety decisions are material actions: audit them (ADM-25.01).
+    await logAdminAction({
+      action: `safety_${parsed.data.action}`,
+      adminId: user.id,
+      entityId: params.id,
+      entityType: "safety_alert",
+      reason: parsed.data.outcomeNotes ?? null,
+    });
     return NextResponse.json({ success: true });
   } catch (error) {
+    await logAdminAction({
+      action: `safety_${parsed.data.action}`,
+      adminId: user.id,
+      entityId: params.id,
+      entityType: "safety_alert",
+      metadata: {
+        error: error instanceof Error ? error.message : "Unable to update the case.",
+      },
+      result: "failed",
+      reason: parsed.data.outcomeNotes ?? null,
+    }).catch(() => undefined);
     return NextResponse.json(
       {
         error:

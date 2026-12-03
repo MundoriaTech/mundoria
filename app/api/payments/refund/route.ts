@@ -63,6 +63,19 @@ export async function POST(request: Request) {
       reason: parsed.data.reason,
       requestedBy: auth.user.id,
     });
+    await logAdminAction({
+      action: "approval_requested",
+      adminId: auth.user.id,
+      approvalRequestId: approval.id,
+      entityId: approval.id,
+      entityType: "approval_request",
+      metadata: {
+        actionType: "refund",
+        amountPence: effectiveAmount,
+        bookingId: parsed.data.booking_id,
+      },
+      reason: parsed.data.reason,
+    });
     return NextResponse.json(
       { approval_request_id: approval.id, status: "pending_approval" },
       { status: 202 },
@@ -87,6 +100,19 @@ export async function POST(request: Request) {
     });
     return NextResponse.json({ payment_intent_id: paymentIntentId });
   } catch (error) {
+    // Failed money actions stay visible in the audit trail (ADM-25.01).
+    await logAdminAction({
+      action: "refund",
+      adminId: auth.user.id,
+      entityId: parsed.data.booking_id,
+      entityType: "booking",
+      metadata: {
+        amount: parsed.data.amount ?? null,
+        error: error instanceof Error ? error.message : "Refund failed",
+      },
+      result: "failed",
+      reason: parsed.data.reason,
+    }).catch(() => undefined);
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Refund failed" },
       { status: 400 },

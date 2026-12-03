@@ -398,6 +398,7 @@ export async function POST(
         await logAdminAction({
           action: "approval_requested",
           adminId: auth.user.id,
+          approvalRequestId: approval.id,
           entityId: approval.id,
           entityType: "approval_request",
           metadata: {
