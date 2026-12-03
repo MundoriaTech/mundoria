@@ -123,9 +123,26 @@ function visitStart(date: unknown, time: unknown): Date | null {
   return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
+const UK_DATE_TIME = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  month: "short",
+  timeZone: "Europe/London",
+  weekday: "short",
+});
+
 function visitLabel(date: unknown, time: unknown) {
   const start = visitStart(date, time);
-  return start ? start.toISOString() : "an unknown time";
+  return start ? UK_DATE_TIME.format(start) : "an unknown time";
+}
+
+function friendlyDateTime(value: unknown) {
+  if (!value) return "an unknown time";
+  const parsed = new Date(String(value));
+  return Number.isNaN(parsed.getTime())
+    ? "an unknown time"
+    : UK_DATE_TIME.format(parsed);
 }
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -308,7 +325,7 @@ async function disputeSignals(): Promise<ActionItemSignal[]> {
     bookingId: dispute.booking_id,
     customerId: dispute.raised_by,
     dedupeKey: `dispute_opened:${dispute.id}`,
-    detail: `A ${String(dispute.type).replaceAll("_", " ")} dispute was opened on ${visitLabel(String(dispute.created_at).slice(0, 10), null)}. Review the booking and respond to the customer.`,
+    detail: `A ${String(dispute.type).replaceAll("_", " ")} dispute was opened on ${friendlyDateTime(dispute.created_at)}. Review the booking and respond to the customer.`,
     dueAt: null,
     priority: "high",
     title: "Customer dispute opened",

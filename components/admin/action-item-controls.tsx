@@ -1,5 +1,6 @@
 "use client";
 
+import { Check, Clock } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
@@ -63,7 +64,7 @@ export function ActionItemControls({
   }
 
   return (
-    <div className="mt-3">
+    <div className="min-w-[260px]">
       <div className="flex flex-wrap items-center gap-2">
         {status === "open" ? (
           <Button
@@ -72,6 +73,7 @@ export function ActionItemControls({
             size="sm"
             type="button"
           >
+            <Check className="mr-1 h-3.5 w-3.5" />
             Acknowledge
           </Button>
         ) : null}
@@ -82,6 +84,7 @@ export function ActionItemControls({
           type="button"
           variant="outline"
         >
+          <Clock className="mr-1 h-3.5 w-3.5" />
           Snooze 24h
         </Button>
         <div className="w-44">
