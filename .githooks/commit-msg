@@ -1,0 +1,6 @@
+#!/bin/sh
+# Strip Cursor attribution trailers from commit messages.
+# Commits in this repo are always authored by the user, never Cursor:
+# no Co-authored-by: Cursor / cursoragent, no Made-with: Cursor.
+tmp="$1.tmp.$$"
+grep -viE '^(co-authored-by:[[:space:]]*(cursor|cursor[[:space:]]+agent|cursoragent)([[:space:]]*<[^>]*>)?|made-with:[[:space:]]*cursor|made[[:space:]]+with[[:space:]]+cursor)[[:space:]]*$' "$1" > "$tmp" && mv "$tmp" "$1"
