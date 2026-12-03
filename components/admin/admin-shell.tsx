@@ -50,7 +50,7 @@ import { createBrowserClient } from "@/lib/supabase/client";
 import type { AdminAccess, AdminArea } from "@/lib/admin/access";
 import { useFeedback } from "@/components/shared/feedback-provider";
 import { cn } from "@/lib/utils";
-import type { Profile } from "@/types/auth";
+import { adminRoleOf, type AdminRole, type Profile } from "@/types/auth";
 import type { Notification } from "@/types/customer";
 import { clearPersonalBrowserData } from "@/lib/auth/clear-personal-data";
 
@@ -61,6 +61,8 @@ type NavItem = {
   icon: LucideIcon;
   label: string;
   match?: (pathname: string) => boolean;
+  /** Only shown to these staff roles (ADM-23). */
+  roles?: AdminRole[];
 };
 
 const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
@@ -172,6 +174,12 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
         match: (p) => p === "/admin/finance" || p.startsWith("/admin/finance/"),
       },
       { area: "finance", href: "/admin/payouts", icon: Banknote, label: "Payouts" },
+      {
+        href: "/admin/approvals",
+        icon: FileCheck2,
+        label: "Approvals",
+        roles: ["finance", "management"],
+      },
       { href: "/admin/promos", icon: Percent, label: "Promos" },
       { href: "/admin/zones", icon: MapPinned, label: "Zones" },
     ],
@@ -207,6 +215,7 @@ const PAGE_SUBTITLES: Record<string, string> = {
   "/admin/verification": "Review identity and right-to-work documents.",
   "/admin/team": "Manage admin access and permissions.",
   "/admin/payouts": "Process and track cleaner payouts.",
+  "/admin/approvals": "Requests that need a second admin before money or access moves.",
   "/admin/finance": "Internal finance: money through Stripe, what's owed and held.",
   "/admin/promos": "Create and manage promotional codes.",
   "/admin/zones": "Define and edit coverage zones.",
@@ -270,11 +279,13 @@ function SidebarNav({
   collapsed,
   onNavigate,
   pathname,
+  role,
 }: {
   access: AdminAccess;
   collapsed: boolean;
   onNavigate?: () => void;
   pathname: string;
+  role: AdminRole;
 }) {
   return (
     <nav
@@ -284,7 +295,11 @@ function SidebarNav({
       <div className="flex flex-col gap-[18px] pb-4">
         {NAV_GROUPS.map((group) => ({
           ...group,
-          items: group.items.filter((item) => !item.area || access[item.area]),
+          items: group.items.filter(
+            (item) =>
+              (!item.area || access[item.area]) &&
+              (!item.roles || item.roles.includes(role)),
+          ),
         })).map((group) => (
           <div className="flex flex-col gap-[2px]" key={group.label}>
             {collapsed ? (
@@ -535,6 +550,7 @@ export function AdminShell({
         collapsed={collapsed && !inDrawer}
         onNavigate={inDrawer ? () => setDrawerOpen(false) : undefined}
         pathname={pathname}
+        role={adminRoleOf(admin)}
       />
 
       <SidebarFooter

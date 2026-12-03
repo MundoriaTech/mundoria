@@ -27,6 +27,13 @@ export const ADMIN_ROLE_LABELS: Record<AdminRole, string> = {
   support: "Support",
 };
 
+/** The staff role for an admin profile. Null reads as management. */
+export function adminRoleOf(
+  profile: { admin_role?: unknown } | null | undefined,
+): AdminRole {
+  return isAdminRole(profile?.admin_role) ? profile.admin_role : "management";
+}
+
 export interface Profile {
   id: string;
   full_name: string;

@@ -1,5 +1,7 @@
 import { requireAdmin } from "@/lib/admin/auth";
-import { isAdminRole, type AdminRole } from "@/types/auth";
+import { adminRoleOf, type AdminRole } from "@/types/auth";
+
+export { adminRoleOf };
 
 /**
  * Staff-role permissions (PRD ADM-23.01, decision D-07).
@@ -25,13 +27,6 @@ const ROLE_PERMISSIONS: Record<AdminRole, readonly AdminPermission[] | "*"> = {
   recruitment: [],
   support: [],
 };
-
-/** The staff role for an admin profile. Null reads as management. */
-export function adminRoleOf(
-  profile: { admin_role?: unknown } | null | undefined,
-): AdminRole {
-  return isAdminRole(profile?.admin_role) ? profile.admin_role : "management";
-}
 
 export function hasPermission(role: AdminRole, permission: AdminPermission) {
   const granted = ROLE_PERMISSIONS[role];

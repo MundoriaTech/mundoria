@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
+import {
+  createApprovalRequest,
+  getApprovalThresholds,
+} from "@/lib/admin/approvals";
 import { logAdminAction } from "@/lib/admin/auth";
 import { requirePermission } from "@/lib/admin/permissions";
 import { refundBookingPayment } from "@/lib/payments/service";
@@ -20,7 +24,7 @@ export async function POST(request: Request) {
 
   const { data: booking } = await auth.admin
     .from("bookings")
-    .select("payment_status")
+    .select("payment_status,amount_total")
     .eq("id", parsed.data.booking_id)
     .maybeSingle();
   if (!booking) {
@@ -30,6 +34,38 @@ export async function POST(request: Request) {
     return NextResponse.json(
       { error: "This booking has already been refunded." },
       { status: 400 },
+    );
+  }
+
+  // Over the D-07 threshold a second admin must approve before money moves.
+  const thresholds = await getApprovalThresholds();
+  const effectiveAmount = parsed.data.amount ?? Number(booking.amount_total ?? 0);
+  if (effectiveAmount > thresholds.refund_pence) {
+    const { data: open } = await auth.admin
+      .from("approval_requests")
+      .select("id")
+      .eq("action_type", "refund")
+      .eq("entity_id", parsed.data.booking_id)
+      .eq("status", "pending")
+      .maybeSingle();
+    if (open) {
+      return NextResponse.json(
+        { error: "A refund for this booking is already waiting for approval." },
+        { status: 409 },
+      );
+    }
+    const approval = await createApprovalRequest({
+      actionType: "refund",
+      amountPence: effectiveAmount,
+      entityId: parsed.data.booking_id,
+      entityType: "booking",
+      payload: { amount: parsed.data.amount ?? null },
+      reason: parsed.data.reason,
+      requestedBy: auth.user.id,
+    });
+    return NextResponse.json(
+      { approval_request_id: approval.id, status: "pending_approval" },
+      { status: 202 },
     );
   }
 
