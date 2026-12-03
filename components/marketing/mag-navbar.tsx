@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { useSafeHover } from "@/hooks/use-safe-hover";
 import { ChevronDown, Menu, X } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 
 import {
   LANDING_NAV_PILL_H,
@@ -27,29 +28,23 @@ const NAV_LINK_CLASS =
 function TopicsMegaMenu({ categories }: { categories: MagNavCategory[] }) {
   const menuId = useId();
   const [open, setOpen] = useState(false);
-  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hover = useSafeHover(() => setOpen(false));
 
   function openMenu() {
-    if (closeTimer.current) clearTimeout(closeTimer.current);
+    hover.cancel();
     setOpen(true);
   }
 
-  function scheduleClose() {
-    if (closeTimer.current) clearTimeout(closeTimer.current);
-    closeTimer.current = setTimeout(() => setOpen(false), 140);
-  }
+  const scheduleClose = hover.leave;
 
-  useEffect(() => {
-    return () => {
-      if (closeTimer.current) clearTimeout(closeTimer.current);
-    };
-  }, []);
 
   return (
     <div
       className="relative"
       onMouseEnter={openMenu}
       onMouseLeave={scheduleClose}
+      onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}
+      onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); setOpen(false); } }}
     >
       <button
         aria-controls={menuId}
@@ -79,8 +74,8 @@ function TopicsMegaMenu({ categories }: { categories: MagNavCategory[] }) {
         className={cn(
           "absolute left-1/2 top-full z-[60] w-[min(34rem,calc(100vw-2rem))] -translate-x-1/2 pt-3 transition duration-200",
           open
-            ? "pointer-events-auto translate-y-0 opacity-100"
-            : "pointer-events-none -translate-y-1 opacity-0",
+            ? "pointer-events-auto visible translate-y-0 opacity-100"
+            : "pointer-events-none invisible -translate-y-1 opacity-0",
         )}
         id={menuId}
         onMouseEnter={openMenu}

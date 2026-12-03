@@ -5,6 +5,7 @@ import {
   type ReactNode,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -16,6 +17,7 @@ import {
   type SuccessKind,
 } from "@/components/shared/success-modal";
 import { AppModal } from "@/components/shared/app-modal";
+import { FeedbackToast, type ToastOptions } from "@/components/shared/feedback-toast";
 import { Button, type ButtonProps } from "@/components/ui/button";
 
 type ConfirmOptions = {
@@ -41,6 +43,7 @@ type ErrorOptions = {
 };
 
 type FeedbackContextValue = {
+  toast: (options: ToastOptions) => void;
   confirm: (options: ConfirmOptions) => Promise<boolean>;
   error: (options: ErrorOptions) => void;
   success: (options: SuccessOptions) => void;
@@ -53,6 +56,17 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
   const [successState, setSuccessState] = useState<SuccessOptions | null>(null);
   const [errorState, setErrorState] = useState<ErrorOptions | null>(null);
   const confirmResolver = useRef<((value: boolean) => void) | null>(null);
+  const [toasts, setToasts] = useState<Array<ToastOptions & { id: number }>>([]);
+  const nextToast = useRef(0);
+  useEffect(() => {
+    const clear = () => { setToasts([]); setErrorState(null); setSuccessState(null); confirmResolver.current?.(false); setConfirmState(null); };
+    window.addEventListener("mundoria:personal-data-cleared", clear);
+    return () => window.removeEventListener("mundoria:personal-data-cleared", clear);
+  }, []);
+  const toast = useCallback((options: ToastOptions) => {
+    const id = ++nextToast.current;
+    setToasts((current) => [...current.slice(-2), { ...options, id }]);
+  }, []);
 
   const settleConfirm = useCallback((value: boolean) => {
     confirmResolver.current?.(value);
@@ -77,13 +91,16 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ confirm, success, error }),
-    [confirm, success, error],
+    () => ({ confirm, success, error, toast }),
+    [confirm, success, error, toast],
   );
 
   return (
     <FeedbackContext.Provider value={value}>
       {children}
+      <div aria-label="Updates" className="pointer-events-none fixed inset-x-3 bottom-[calc(6.5rem+env(safe-area-inset-bottom))] z-[300] mx-auto flex max-w-md flex-col gap-2 sm:left-auto sm:right-6 sm:bottom-6 sm:w-[min(26rem,calc(100vw-3rem))]">
+        {toasts.map((item) => <div className="pointer-events-auto" key={item.id}><FeedbackToast {...item} onClose={() => setToasts((current) => current.filter((entry) => entry.id !== item.id))} onError={() => error({ title: "Couldn’t undo that change", description: "Check your connection and try Undo again." })} /></div>)}
+      </div>
 
       {confirmState ? (
         <ConfirmModal

@@ -1,0 +1,94 @@
+"use client";
+
+import { useState } from "react";
+import { AddressAutocompleteInput } from "@/components/customer/address-manager";
+import { RoomCountStepper } from "@/components/customer/room-count-stepper";
+import { AppModal } from "@/components/shared/app-modal";
+import { useFeedback } from "@/components/shared/feedback-provider";
+import { CommandMenuTrigger } from "@/components/shared/command-menu";
+import { PagedTable } from "@/components/shared/paged-list";
+import { Button } from "@/components/ui/button";
+
+export function UiReviewFixture() {
+  const [rooms, setRooms] = useState<number | null>(null);
+  const [value, setValue] = useState("");
+  const [selected, setSelected] = useState("");
+  const [sheet, setSheet] = useState(false);
+  const [removed, setRemoved] = useState(false);
+  const { toast } = useFeedback();
+  return (
+    <main className="mx-auto max-w-3xl space-y-6 p-4 pb-32">
+      <h1 className="text-3xl font-semibold">Mundoria interaction review</h1>
+      <CommandMenuTrigger />
+      <AddressAutocompleteInput
+        apiKey="fixture-only"
+        id="review-address"
+        label="Search address"
+        value={value}
+        onQueryChange={setValue}
+        onPlaceSelected={(place) =>
+          setSelected(place.properties.formatted ?? "Selected")
+        }
+      />
+      <div className="grid grid-cols-1 gap-5 min-[380px]:grid-cols-2">
+        <RoomCountStepper
+          label="Bedrooms"
+          unitPlural="bedrooms"
+          unitSingular="bedroom"
+          value={rooms}
+          onChange={setRooms}
+        />
+        <RoomCountStepper
+          label="Bathrooms"
+          unitPlural="bathrooms"
+          unitSingular="bathroom"
+          value={rooms}
+          onChange={setRooms}
+        />
+      </div>
+      <p data-testid="selection">{selected}</p>
+      <Button onClick={() => setSheet(true)}>Open sheet</Button>
+      {!removed ? (
+        <Button
+          onClick={() => {
+            setRemoved(true);
+            toast({ title: "Item removed", onUndo: () => setRemoved(false) });
+          }}
+        >
+          Remove test item
+        </Button>
+      ) : null}
+      <p>Long content: {"A long address and customer message. ".repeat(12)}</p>
+      <PagedTable
+        headers={["Booking", "Amount", "Status"]}
+        items={[["Example booking with a long title", "£123.00", "Confirmed"]]}
+        renderRow={(row) => (
+          <tr key={row[0]}>
+            {row.map((cell) => (
+              <td className="p-4" key={cell}>
+                {cell}
+              </td>
+            ))}
+          </tr>
+        )}
+      />
+      <div
+        data-booking-footer
+        className="fixed inset-x-0 bottom-0 flex justify-between border-t bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
+      >
+        <span>£123.00</span>
+        <Button>Next</Button>
+      </div>
+      {sheet ? (
+        <AppModal title="Review sheet" onClose={() => setSheet(false)}>
+          <label className="block py-4">
+            Name
+            <input className="mt-2 w-full rounded border p-3 text-base" />
+          </label>
+          <p>{"Scrollable sheet content. ".repeat(80)}</p>
+          <Button onClick={() => setSheet(false)}>Done</Button>
+        </AppModal>
+      ) : null}
+    </main>
+  );
+}

@@ -11,6 +11,8 @@ import {
 import { createPortal } from "react-dom";
 
 import { cn } from "@/lib/utils";
+import { useDialogFocus } from "@/hooks/use-dialog-focus";
+import { useSwipeDismiss } from "@/hooks/use-swipe-dismiss";
 
 export function AppModal({
   accent = "none",
@@ -41,78 +43,54 @@ export function AppModal({
   const titleId = useId();
   const descriptionId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
-  const onCloseRef = useRef(onClose);
-  const closeDisabledRef = useRef(closeDisabled);
   const [mounted, setMounted] = useState(false);
-  onCloseRef.current = onClose;
-  closeDisabledRef.current = closeDisabled;
+  useDialogFocus(panelRef, mounted, onClose, closeDisabled);
+  const swipe = useSwipeDismiss(panelRef, onClose, closeDisabled || !dismissOnOverlay);
 
   useEffect(() => {
     setMounted(true);
-  }, []);
-
-  useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
-    const panel = panelRef.current;
-    if (panel && !panel.contains(document.activeElement)) {
-      const field = panel.querySelector<HTMLElement>(
-        "textarea, input, select",
-      );
-      (field ?? panel).focus();
-    }
-
-    function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape" && !closeDisabledRef.current) {
-        event.preventDefault();
-        onCloseRef.current();
-      }
-    }
-
-    document.addEventListener("keydown", onKey);
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = previousOverflow;
-      previous?.focus?.();
-    };
   }, []);
 
   if (!mounted) return null;
 
   return createPortal(
     <div
-      aria-describedby={description ? descriptionId : undefined}
-      aria-labelledby={titleId}
-      aria-modal="true"
       className={cn(
-        "fixed inset-0 z-[200] flex items-end justify-center p-0 sm:items-center sm:p-4",
+        "visible-viewport fixed z-[200] flex items-end justify-center p-0 sm:items-center sm:p-4",
         backdrop === "blur"
           ? "bg-[#1c133b]/20 backdrop-blur-md"
           : "bg-slate-950/45 backdrop-blur-[2px]",
       )}
-      role="dialog"
     >
       <button
         aria-label="Close dialog"
         className="absolute inset-0 cursor-default"
         disabled={closeDisabled || !dismissOnOverlay}
+        tabIndex={-1}
         onClick={() => {
           if (!closeDisabled && dismissOnOverlay) onClose();
         }}
         type="button"
       />
       <div
+        aria-describedby={description ? descriptionId : undefined}
+        aria-labelledby={titleId}
+        aria-modal="true"
+        role="dialog"
         className={cn(
-          "relative z-10 flex max-h-[min(92dvh,40rem)] w-full max-w-md flex-col overflow-hidden rounded-t-2xl border border-border bg-card text-card-foreground shadow-xl outline-none sm:rounded-2xl",
-          "animate-in fade-in zoom-in-95 duration-200",
+          "relative z-10 flex max-h-[min(calc(var(--visible-height,100dvh)-1rem),40rem)] w-full min-w-0 max-w-md flex-col overflow-hidden rounded-t-2xl border border-border bg-card text-card-foreground shadow-xl outline-none sm:rounded-2xl",
           "pb-[env(safe-area-inset-bottom)] sm:pb-0",
           className,
         )}
         ref={panelRef}
+        style={swipe.style}
         tabIndex={-1}
       >
+        {dismissOnOverlay && showClose ? (
+          <button aria-label="Drag down or activate to close" className="flex h-11 w-full shrink-0 touch-none items-center justify-center rounded-t-2xl sm:hidden" disabled={closeDisabled} type="button" {...swipe.handleProps}>
+            <span aria-hidden className="h-1 w-10 rounded-full bg-muted-foreground/35" />
+          </button>
+        ) : null}
         {accent === "peach" ? (
           <div aria-hidden className="h-1 w-full shrink-0 bg-[#ffc79f]" />
         ) : null}
@@ -120,7 +98,7 @@ export function AppModal({
           <div aria-hidden className="h-1 w-full shrink-0 bg-destructive" />
         ) : null}
 
-        <div className="overflow-y-auto overscroll-contain p-5 sm:p-6">
+        <div className="min-h-0 overflow-y-auto overscroll-contain p-5 sm:p-6">
           {showClose ? (
             <button
               aria-label="Close"

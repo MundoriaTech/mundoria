@@ -13,10 +13,13 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 
+import { useDialogFocus } from "@/hooks/use-dialog-focus";
+import { useSwipeDismiss } from "@/hooks/use-swipe-dismiss";
 import { EmptyState } from "@/components/shared/empty-state";
-import { LoadingSpinner } from "@/components/shared/loading-spinner";
+import { useFeedback } from "@/components/shared/feedback-provider";
 import { Button } from "@/components/ui/button";
 import { createBrowserClient } from "@/lib/supabase/client";
+import { notificationCache, cachedNotifications } from "@/lib/ui/notification-cache";
 import { cn } from "@/lib/utils";
 import type { Notification } from "@/types/customer";
 
@@ -26,7 +29,11 @@ import type { Notification } from "@/types/customer";
  */
 const POPUP_TYPES = new Set(["cleaner_changed", "booking_updated"]);
 
-export function NotificationBell({
+export function NotificationBell(props: { initialNotifications?: Notification[]; userId: string }) {
+  return <UserNotificationBell key={props.userId} {...props} />;
+}
+
+function UserNotificationBell({
   initialNotifications,
   userId,
 }: {
@@ -34,16 +41,22 @@ export function NotificationBell({
   userId: string;
 }) {
   const [notifications, setNotifications] = useState(
-    initialNotifications ?? [],
+    initialNotifications ?? cachedNotifications(userId) ?? [],
   );
   const pathname = usePathname();
-  const [loading, setLoading] = useState(!initialNotifications);
+  const [loading, setLoading] = useState(!initialNotifications && !cachedNotifications(userId));
+  const { toast, error: showError } = useFeedback();
+  const revision = useRef(0);
+  const cleared = useRef(false);
+  const pendingReads = useRef(new Set<string>());
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [panelStyle, setPanelStyle] = useState<CSSProperties>({});
   const [isDesktop, setIsDesktop] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  useDialogFocus(panelRef, open && mounted, () => setOpen(false));
+  const swipe = useSwipeDismiss(panelRef, () => setOpen(false), isDesktop);
   const listed = useMemo(
     () => notifications.filter((notification) => !POPUP_TYPES.has(notification.type)),
     [notifications],
@@ -61,12 +74,36 @@ export function NotificationBell({
   );
 
   async function dismissPopups() {
-    const ids = popups.map((notification) => notification.id);
-    if (!ids.length) return;
-    setNotifications((current) =>
-      current.map((item) => (ids.includes(item.id) ? { ...item, is_read: true } : item)),
-    );
-    await createBrowserClient().from("notifications").update({ is_read: true }).in("id", ids);
+    await updateRead(popups.filter((item) => !item.is_read).map((item) => item.id));
+  }
+
+  async function updateRead(ids: string[]) {
+    const targets = ids.filter((id) => !pendingReads.current.has(id));
+    if (!targets.length) return;
+    targets.forEach((id) => pendingReads.current.add(id));
+    revision.current++;
+    setNotifications((current) => current.map((item) => targets.includes(item.id) ? { ...item, is_read: true } : item));
+    try {
+      const { error } = await createBrowserClient().from("notifications").update({ is_read: true }).eq("user_id", userId).in("id", targets);
+      if (cleared.current) return;
+      if (error) throw error;
+      toast({ title: targets.length === 1 ? "Notification marked as read" : "Notifications marked as read", onUndo: async () => {
+        revision.current++;
+        const { error: undoError } = await createBrowserClient().from("notifications").update({ is_read: false }).eq("user_id", userId).in("id", targets);
+        if (undoError) throw undoError;
+        revision.current++;
+        setNotifications((current) => current.map((item) => targets.includes(item.id) ? { ...item, is_read: false } : item));
+        const cached = notificationCache.get(userId);
+        if (cached) notificationCache.set(userId, { at: Date.now(), items: cached.items.map((item) => targets.includes(item.id) ? { ...item, is_read: false } : item) });
+      } });
+    } catch {
+      if (cleared.current) return;
+      setNotifications((current) => current.map((item) => targets.includes(item.id) ? { ...item, is_read: false } : item));
+      showError({ title: "Couldn’t update notifications", description: "Your unread notifications have been restored. Please try again." });
+    } finally {
+      revision.current++;
+      targets.forEach((id) => pendingReads.current.delete(id));
+    }
   }
 
   useEffect(() => {
@@ -74,19 +111,41 @@ export function NotificationBell({
   }, []);
 
   useEffect(() => {
-    if (initialNotifications) return;
-    const supabase = createBrowserClient();
-    void supabase
-      .from("notifications")
-      .select("*")
-      .eq("user_id", userId)
-      .order("created_at", { ascending: false })
-      .limit(10)
-      .then(({ data }) => {
-        setNotifications((data as Notification[] | null) ?? []);
-        setLoading(false);
-      });
+    let disposed = false;
+    let fetching = false;
+    const cached = initialNotifications ?? cachedNotifications(userId);
+    setNotifications(cached ?? []);
+    setLoading(!cached);
+    async function refresh() {
+      if (disposed || cleared.current || fetching || document.visibilityState === "hidden") return;
+      fetching = true;
+      const version = revision.current;
+      try {
+        const { data, error } = await createBrowserClient().from("notifications").select("*").eq("user_id", userId).order("created_at", { ascending: false }).limit(10);
+        if (!disposed && !error && version === revision.current) setNotifications((data as Notification[] | null) ?? []);
+      } catch {
+        // Keep the cached list when offline; focus/online will retry.
+      } finally { fetching = false; if (!disposed) setLoading(false); }
+    }
+    void refresh();
+    const focus = () => { void refresh(); };
+    const clear = () => { cleared.current = true; revision.current++; notificationCache.clear(); setNotifications([]); setOpen(false); };
+    window.addEventListener("focus", focus);
+    window.addEventListener("online", focus);
+    window.addEventListener("mundoria:personal-data-cleared", clear);
+    return () => {
+      disposed = true;
+      window.removeEventListener("focus", focus);
+      window.removeEventListener("online", focus);
+      window.removeEventListener("mundoria:personal-data-cleared", clear);
+    };
   }, [initialNotifications, userId]);
+
+  useEffect(() => {
+    if (loading || cleared.current) return;
+    notificationCache.set(userId, { at: Date.now(), items: notifications });
+    if (notificationCache.size > 5) notificationCache.delete(notificationCache.keys().next().value!);
+  }, [notifications, userId, loading]);
 
   useEffect(() => {
     const supabase = createBrowserClient();
@@ -113,6 +172,8 @@ export function NotificationBell({
           table: "notifications",
         },
         (payload) => {
+          if (cleared.current) return;
+          revision.current++;
           if (payload.eventType === "INSERT") {
             setNotifications((current) =>
               [payload.new as Notification, ...current].slice(0, 10),
@@ -164,9 +225,9 @@ export function NotificationBell({
         top: "auto",
         right: 0,
         left: 0,
-        bottom: 0,
+        bottom: "calc(100dvh - var(--visible-height, 100dvh) - var(--visible-top, 0px))",
         width: "100%",
-        maxHeight: "min(88dvh, 40rem)",
+        maxHeight: "min(calc(var(--visible-height, 100dvh) - 1rem), 40rem)",
       });
     }
 
@@ -188,8 +249,6 @@ export function NotificationBell({
     document.addEventListener("touchstart", onPointerDown);
     document.addEventListener("keydown", onKey);
 
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
 
     return () => {
       window.removeEventListener("resize", layoutPanel);
@@ -197,33 +256,15 @@ export function NotificationBell({
       document.removeEventListener("mousedown", onPointerDown);
       document.removeEventListener("touchstart", onPointerDown);
       document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = previousOverflow;
     };
   }, [open]);
 
   async function markRead(notification: Notification) {
-    if (notification.is_read) return;
-    await createBrowserClient()
-      .from("notifications")
-      .update({ is_read: true })
-      .eq("id", notification.id)
-      .eq("user_id", userId);
-    setNotifications((current) =>
-      current.map((item) =>
-        item.id === notification.id ? { ...item, is_read: true } : item,
-      ),
-    );
+    if (!notification.is_read) await updateRead([notification.id]);
   }
 
   async function markAllRead() {
-    await createBrowserClient()
-      .from("notifications")
-      .update({ is_read: true })
-      .eq("user_id", userId)
-      .eq("is_read", false);
-    setNotifications((current) =>
-      current.map((notification) => ({ ...notification, is_read: true })),
-    );
+    await updateRead(listed.filter((item) => !item.is_read).map((item) => item.id));
   }
 
   function notificationHref(notification: Notification) {
@@ -241,8 +282,8 @@ export function NotificationBell({
   let list: ReactNode;
   if (loading) {
     list = (
-      <div className="flex justify-center p-8">
-        <LoadingSpinner label="Loading notifications" />
+      <div className="space-y-3 p-4" role="status" aria-label="Loading notifications" aria-busy="true">
+        {[0, 1, 2].map((key) => <div aria-hidden className="h-16 animate-pulse rounded-xl bg-muted" key={key} />)}
       </div>
     );
   } else if (listed.length) {
@@ -322,12 +363,14 @@ export function NotificationBell({
               )}
               ref={panelRef}
               role="dialog"
-              style={panelStyle}
+              aria-modal="true"
+              tabIndex={-1}
+              style={{ ...panelStyle, ...swipe.style }}
             >
               {!isDesktop ? (
-                <div className="flex shrink-0 items-center justify-center py-2">
-                  <span className="h-1 w-10 rounded-full bg-muted-foreground/30" />
-                </div>
+                <button type="button" aria-label="Drag down or activate to close notifications" className="flex h-11 shrink-0 touch-none items-center justify-center" {...swipe.handleProps}>
+                  <span aria-hidden className="h-1 w-10 rounded-full bg-muted-foreground/30" />
+                </button>
               ) : null}
               <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border px-4 py-3">
                 <p className="font-semibold text-foreground">Notifications</p>

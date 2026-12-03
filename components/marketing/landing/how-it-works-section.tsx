@@ -1,4 +1,4 @@
-import Image from "next/image";
+import { LazyImage as Image } from "@/components/shared/lazy-image";
 
 import { ScrollReveal } from "@/components/shared/scroll-reveal";
 

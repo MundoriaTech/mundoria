@@ -36,3 +36,8 @@ next-env.d.ts
 
 # PDFs stay local - do not publish
 *.pdf
+
+# Local responsive review and automated browser output
+/.next-ui-tests/
+/test-results/
+/playwright-report/

@@ -108,11 +108,11 @@ export function FormField({
             dense
               ? "[&_input]:h-6 [&_input]:rounded-none [&_input]:px-0 [&_input]:py-0"
               : "[&_input]:h-7 [&_input]:rounded-none [&_input]:px-0 [&_input]:py-0",
-            "[&_input]:text-[15px]",
+            "[&_input]:text-base",
             "[&_input]:placeholder:text-transparent",
             "[&_textarea]:min-h-[5.5rem] [&_textarea]:w-full [&_textarea]:resize-none",
             "[&_textarea]:rounded-none [&_textarea]:border-0 [&_textarea]:bg-transparent",
-            "[&_textarea]:px-0 [&_textarea]:py-0 [&_textarea]:text-[15px]",
+            "[&_textarea]:px-0 [&_textarea]:py-0 [&_textarea]:text-base",
             "[&_textarea]:leading-6 [&_textarea]:text-[#1c133b]",
             "[&_textarea]:outline-none [&_textarea]:ring-0",
             "[&_textarea]:placeholder:text-transparent",

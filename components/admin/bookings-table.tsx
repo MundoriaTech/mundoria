@@ -116,7 +116,7 @@ export function BookingsTable({ bookings }: { bookings: AdminBooking[] }) {
       {/* Filters */}
       <div className="flex flex-wrap items-center gap-2.5">
         <label
-          className="flex h-[46px] min-w-[220px] flex-1 items-center gap-2.5 rounded-full bg-[#F3F4F6] px-4"
+          className="flex h-[46px] min-w-0 w-full flex-1 sm:min-w-[220px] items-center gap-2.5 rounded-full bg-[#F3F4F6] px-4"
           style={{ boxSizing: "border-box" }}
         >
           <Search className="h-[18px] w-[18px] shrink-0 text-[#5F5F66] opacity-60" strokeWidth={2} />

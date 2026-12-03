@@ -297,7 +297,7 @@ export function Chat({
   const canSend = Boolean(content.trim() || pending.length) && !sending && !uploading;
 
   return (
-    <div className="flex h-[calc(100dvh-11rem-env(safe-area-inset-bottom))] min-h-[18rem] flex-col overflow-hidden rounded-[22px] bg-white sm:h-[calc(100vh-12rem)] sm:min-h-[28rem]">
+    <div className="flex h-[max(12rem,calc(var(--visible-height,100dvh)-11rem-env(safe-area-inset-bottom)))] min-h-0 flex-col overflow-hidden rounded-[22px] bg-white sm:h-[max(12rem,calc(var(--visible-height,100dvh)-12rem))]">
       <div className="shrink-0 p-4 sm:p-5">
         <div className="flex items-center gap-3.5 rounded-[18px] bg-[#F3F4F6] px-4 py-3.5">
           {peerTier ? (

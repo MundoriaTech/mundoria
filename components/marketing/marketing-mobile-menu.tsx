@@ -5,6 +5,8 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
+import { useDialogFocus } from "@/hooks/use-dialog-focus";
+import { CommandMenuTrigger } from "@/components/shared/command-menu";
 import { CrmLink } from "@/components/analytics/crm-link";
 import { landingCategoryNav } from "@/components/marketing/landing/constants";
 import { LandingLogo } from "@/components/marketing/landing/landing-logo";
@@ -85,38 +87,15 @@ export function MarketingMobileMenuSheet({
     setMounted(true);
   }, []);
 
-  useEffect(() => {
-    if (!mobileOpen) {
-      setPanel("main");
-      return;
-    }
-
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-
-    function onKey(event: KeyboardEvent) {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      if (panel !== "main") {
-        setPanel("main");
-        return;
-      }
-      onClose();
-    }
-
-    document.addEventListener("keydown", onKey);
-    panelRef.current?.focus();
-
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [mobileOpen, onClose, panel]);
+  useEffect(() => { if (!mobileOpen) setPanel("main"); }, [mobileOpen]);
+  useDialogFocus(panelRef, mobileOpen && mounted, () => {
+    if (panel !== "main") setPanel("main"); else onClose();
+  });
 
   if (!mobileOpen || !mounted) return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-[70]">
+    <div className="visible-viewport fixed z-[70]">
       <button
         aria-label="Close menu"
         className="absolute inset-0 bg-[#1c133b]/40"
@@ -126,6 +105,9 @@ export function MarketingMobileMenuSheet({
       <div
         className="absolute inset-y-0 left-0 flex w-[min(20.5rem,86vw)] outline-none"
         ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Site navigation"
         tabIndex={-1}
       >
         <div className="relative flex h-full w-full flex-col overflow-hidden bg-white shadow-[12px_0_40px_rgba(28,19,59,0.18)]">
@@ -142,7 +124,7 @@ export function MarketingMobileMenuSheet({
             <nav
               aria-hidden={panel !== "main"}
               aria-label="Mobile navigation"
-              className="flex h-full w-1/2 flex-col overflow-y-auto overscroll-contain px-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))]"
+              className={cn(panel !== "main" && "invisible", "flex h-full w-1/2 flex-col overflow-y-auto overscroll-contain px-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))]")}
             >
               <div className="mb-5 pt-1">
                 {variant === "mag" ? (
@@ -159,6 +141,7 @@ export function MarketingMobileMenuSheet({
                 )}
               </div>
 
+              <CommandMenuTrigger className="mb-4 justify-start" showLabel onBeforeOpen={onClose} />
               {variant === "mag" ? (
                 <section className="pb-6">
                   <h2 className="text-[17px] font-bold tracking-[-0.02em] text-[#1c133b]">
@@ -353,7 +336,7 @@ export function MarketingMobileMenuSheet({
                       ? `${activeCategory.label} services`
                       : "Services"
               }
-              className="flex h-full w-1/2 flex-col overflow-y-auto overscroll-contain pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-[max(0.75rem,env(safe-area-inset-top))]"
+              className={cn(panel === "main" && "invisible", "flex h-full w-1/2 flex-col overflow-y-auto overscroll-contain pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-[max(0.75rem,env(safe-area-inset-top))]")}
             >
               <div className="sticky top-0 z-10 bg-white px-3 py-2">
                 <button

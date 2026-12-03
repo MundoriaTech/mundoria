@@ -2,8 +2,10 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import { CommandMenuTrigger } from "@/components/shared/command-menu";
+import { useSafeHover } from "@/hooks/use-safe-hover";
 import { ChevronDown, Menu, X } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useState } from "react";
 
 import { CrmLink } from "@/components/analytics/crm-link";
 import { LandingLogo } from "@/components/marketing/landing/landing-logo";
@@ -217,6 +219,7 @@ export function LandingNavbar({
         </nav>
 
         <div className="hidden shrink-0 items-center gap-2 lg:flex">
+          <CommandMenuTrigger />
           {headerExtra}
           {viewer ? <NotificationBell userId={viewer.id} /> : null}
           {viewer ? (
@@ -270,32 +273,26 @@ function categoryBookHref(customerHref: string, category: string) {
 
 function FaqNavDropdown({ menu }: { menu: FaqNavMenu }) {
   const [open, setOpen] = useState(false);
-  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hover = useSafeHover(() => setOpen(false));
   const menuId = useId();
   const sections = menu.items.filter((item) => item.kind === "section");
   const questions = menu.items.filter((item) => item.kind === "question");
 
-  useEffect(() => {
-    return () => {
-      if (closeTimer.current) clearTimeout(closeTimer.current);
-    };
-  }, []);
 
   const openMenu = () => {
-    if (closeTimer.current) clearTimeout(closeTimer.current);
+    hover.cancel();
     setOpen(true);
   };
 
-  const scheduleClose = () => {
-    if (closeTimer.current) clearTimeout(closeTimer.current);
-    closeTimer.current = setTimeout(() => setOpen(false), 140);
-  };
+  const scheduleClose = hover.leave;
 
   return (
     <div
       className="relative"
       onMouseEnter={openMenu}
       onMouseLeave={scheduleClose}
+      onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}
+      onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); setOpen(false); } }}
     >
       <Link
         aria-controls={menuId}
@@ -324,8 +321,8 @@ function FaqNavDropdown({ menu }: { menu: FaqNavMenu }) {
         className={cn(
           "absolute left-1/2 top-full z-[60] w-[min(22rem,calc(100vw-2rem))] -translate-x-1/2 pt-3 transition duration-200",
           open
-            ? "pointer-events-auto translate-y-0 opacity-100"
-            : "pointer-events-none -translate-y-1 opacity-0",
+            ? "pointer-events-auto visible translate-y-0 opacity-100"
+            : "pointer-events-none invisible -translate-y-1 opacity-0",
         )}
         id={menuId}
         onMouseEnter={openMenu}
@@ -413,30 +410,24 @@ function CategoryNavDropdown({
   menu: (typeof landingCategoryNav)[number];
 }) {
   const [open, setOpen] = useState(false);
-  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hover = useSafeHover(() => setOpen(false));
   const menuId = useId();
 
-  useEffect(() => {
-    return () => {
-      if (closeTimer.current) clearTimeout(closeTimer.current);
-    };
-  }, []);
 
   const openMenu = () => {
-    if (closeTimer.current) clearTimeout(closeTimer.current);
+    hover.cancel();
     setOpen(true);
   };
 
-  const scheduleClose = () => {
-    if (closeTimer.current) clearTimeout(closeTimer.current);
-    closeTimer.current = setTimeout(() => setOpen(false), 140);
-  };
+  const scheduleClose = hover.leave;
 
   return (
     <div
       className="relative"
       onMouseEnter={openMenu}
       onMouseLeave={scheduleClose}
+      onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}
+      onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); setOpen(false); } }}
     >
       <Link
         aria-controls={menuId}
@@ -465,8 +456,8 @@ function CategoryNavDropdown({
         className={cn(
           "absolute left-1/2 top-full z-[60] w-[min(34rem,calc(100vw-2rem))] -translate-x-1/2 pt-3 transition duration-200",
           open
-            ? "pointer-events-auto translate-y-0 opacity-100"
-            : "pointer-events-none -translate-y-1 opacity-0",
+            ? "pointer-events-auto visible translate-y-0 opacity-100"
+            : "pointer-events-none invisible -translate-y-1 opacity-0",
         )}
         id={menuId}
         onMouseEnter={openMenu}

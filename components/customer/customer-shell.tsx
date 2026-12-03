@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { CrmLink } from "@/components/analytics/crm-link";
 import { SessionTimeoutGuard } from "@/components/auth/session-timeout-guard";
@@ -23,6 +23,8 @@ import {
   AccountMenu,
   CUSTOMER_ACCOUNT_MENU,
 } from "@/components/shared/account-menu";
+import { useDialogFocus } from "@/hooks/use-dialog-focus";
+import { CommandScope, CommandMenuTrigger } from "@/components/shared/command-menu";
 import { NotificationBell } from "@/components/shared/notification-bell";
 import { OneSignalEnroll } from "@/components/shared/onesignal-enroll";
 import { trackCrmEvent } from "@/lib/analytics/crm-events";
@@ -234,6 +236,9 @@ export function CustomerShell({
   const router = useRouter();
   const desktop = useIsDesktop();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const drawerRef = useRef<HTMLElement>(null);
+  useDialogFocus(drawerRef, drawerOpen, () => setDrawerOpen(false));
+  useEffect(() => { if (desktop) setDrawerOpen(false); }, [desktop]);
   const [signingOut, setSigningOut] = useState(false);
 
   const rawFirst = profile.full_name.trim().split(/\s+/)[0] || "there";
@@ -262,27 +267,16 @@ export function CustomerShell({
     setDrawerOpen(false);
   }, [pathname]);
 
-  useEffect(() => {
-    if (!drawerOpen) return;
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setDrawerOpen(false);
-    }
-    window.addEventListener("keydown", onKey);
-    return () => {
-      document.body.style.overflow = previous;
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [drawerOpen]);
+
 
   return (
     <>
+      <CommandScope items={CUSTOMER_ACCOUNT_MENU} />
       <SessionTimeoutGuard audience="customer" />
       <OneSignalEnroll />
 
       <div
-        className="min-h-screen bg-white text-[#000]"
+        className="min-h-dvh bg-white text-[#000]"
         style={{ fontFamily: "'Instrument Sans', system-ui, sans-serif" }}
       >
         {!desktop ? (
@@ -297,9 +291,14 @@ export function CustomerShell({
             ) : null}
 
             <aside
-              className={cn(
-                "fixed inset-y-0 left-0 z-50 flex w-[min(19rem,88vw)] flex-col bg-[#F3F4F6] shadow-2xl transition-transform duration-200 ease-out",
-                drawerOpen ? "translate-x-0" : "-translate-x-full",
+              ref={drawerRef}
+        role="dialog"
+        aria-modal={drawerOpen || undefined}
+        aria-label="Navigation menu"
+        tabIndex={-1}
+        className={cn(
+                "fixed inset-y-0 left-0 z-50 flex w-[min(19rem,88vw)] flex-col overflow-y-auto overscroll-contain pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] bg-[#F3F4F6] shadow-2xl transition-transform duration-200 ease-out",
+                drawerOpen ? "translate-x-0 visible" : "-translate-x-full invisible pointer-events-none",
               )}
             >
               <div className="flex items-center justify-between p-5">
@@ -368,6 +367,7 @@ export function CustomerShell({
                   </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-1.5">
+                  <CommandMenuTrigger />
                   <NotificationBell userId={profile.id} />
                   <AccountMenu
                     items={CUSTOMER_ACCOUNT_MENU}
@@ -381,9 +381,9 @@ export function CustomerShell({
 
         {desktop ? (
           <div
-            className="mx-auto flex min-h-screen max-w-[1600px] gap-5 p-5"
+            className="mx-auto flex min-h-dvh max-w-[1600px] gap-5 p-5"
           >
-            <aside className="sticky top-5 h-[calc(100vh-40px)] w-[280px] shrink-0">
+            <aside className="sticky top-5 h-[calc(100dvh-40px)] w-[280px] shrink-0">
               <CustomerSidebarFull
                 onLogout={() => void logout()}
                 pathname={pathname}
@@ -431,6 +431,7 @@ export function CustomerShell({
                 </div>
 
                 <div className="flex h-[98px] shrink-0 items-center gap-4 rounded-[22px] bg-[#F3F4F6] px-4">
+                  <CommandMenuTrigger />
                   <NotificationBell userId={profile.id} />
                   <AccountMenu
                     items={CUSTOMER_ACCOUNT_MENU}
@@ -452,7 +453,7 @@ export function CustomerShell({
             </main>
           </div>
         ) : (
-          <div className="min-h-[calc(100vh-3.5rem)] bg-[#F3F4F6] px-3 py-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:px-4 sm:py-5">
+          <div className="min-h-[calc(100dvh-3.5rem)] bg-[#F3F4F6] px-3 py-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:px-4 sm:py-5">
             {backLink ? (
               <DashboardBackLink
                 className="mb-3 -ml-1"
@@ -481,7 +482,7 @@ export function CustomerShell({
         )}
 
         {!desktop ? (
-          <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-black/5 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl">
+          <nav data-bottom-navigation className="fixed inset-x-0 bottom-0 z-40 border-t border-black/5 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl">
             <div
               className="mx-auto grid h-16 max-w-lg"
               style={{

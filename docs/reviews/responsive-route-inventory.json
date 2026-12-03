@@ -1,0 +1,842 @@
+[
+  {
+    "route": "/admin/abandoned-bookings",
+    "area": "Admin",
+    "source": "app/(admin)/admin/abandoned-bookings/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/admin/action-centre",
+    "area": "Admin",
+    "source": "app/(admin)/admin/action-centre/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/admin/approvals",
+    "area": "Admin",
+    "source": "app/(admin)/admin/approvals/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/admin/booking/[id]",
+    "area": "Admin",
+    "source": "app/(admin)/admin/booking/[id]/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/admin/bookings",
+    "area": "Admin",
+    "source": "app/(admin)/admin/bookings/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/admin/callback-leads/[id]",
+    "area": "Admin",
+    "source": "app/(admin)/admin/callback-leads/[id]/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/admin/callback-leads",
+    "area": "Admin",
+    "source": "app/(admin)/admin/callback-leads/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/admin/cleaner/[id]",
+    "area": "Admin",
+    "source": "app/(admin)/admin/cleaner/[id]/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/admin/cleaners/[id]",
+    "area": "Admin",
+    "source": "app/(admin)/admin/cleaners/[id]/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/admin/cleaners",
+    "area": "Admin",
+    "source": "app/(admin)/admin/cleaners/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/admin/customer/[id]",
+    "area": "Admin",
+    "source": "app/(admin)/admin/customer/[id]/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/admin/customers/new",
+    "area": "Admin",
+    "source": "app/(admin)/admin/customers/new/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/admin/customers",
+    "area": "Admin",
+    "source": "app/(admin)/admin/customers/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/admin/dashboard",
+    "area": "Admin",
+    "source": "app/(admin)/admin/dashboard/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/admin/disputes/[id]",
+    "area": "Admin",
+    "source": "app/(admin)/admin/disputes/[id]/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/admin/disputes",
+    "area": "Admin",
+    "source": "app/(admin)/admin/disputes/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/admin/feedback",
+    "area": "Admin",
+    "source": "app/(admin)/admin/feedback/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/admin/finance/documents",
+    "area": "Admin",
+    "source": "app/(admin)/admin/finance/documents/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/admin/finance",
+    "area": "Admin",
+    "source": "app/(admin)/admin/finance/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/admin/finance/transactions",
+    "area": "Admin",
+    "source": "app/(admin)/admin/finance/transactions/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/admin/inbox/[id]",
+    "area": "Admin",
+    "source": "app/(admin)/admin/inbox/[id]/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/admin/inbox",
+    "area": "Admin",
+    "source": "app/(admin)/admin/inbox/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/admin/incidents/[id]",
+    "area": "Admin",
+    "source": "app/(admin)/admin/incidents/[id]/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/admin/incidents",
+    "area": "Admin",
+    "source": "app/(admin)/admin/incidents/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/admin/leads/[id]",
+    "area": "Admin",
+    "source": "app/(admin)/admin/leads/[id]/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/admin/leads/new",
+    "area": "Admin",
+    "source": "app/(admin)/admin/leads/new/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/admin/leads",
+    "area": "Admin",
+    "source": "app/(admin)/admin/leads/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/admin/leads/reports",
+    "area": "Admin",
+    "source": "app/(admin)/admin/leads/reports/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/admin/mag/[id]",
+    "area": "Admin",
+    "source": "app/(admin)/admin/mag/[id]/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/admin/mag/new",
+    "area": "Admin",
+    "source": "app/(admin)/admin/mag/new/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/admin/mag",
+    "area": "Admin",
+    "source": "app/(admin)/admin/mag/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/admin/matching",
+    "area": "Admin",
+    "source": "app/(admin)/admin/matching/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/admin/meta-leads/[id]",
+    "area": "Admin",
+    "source": "app/(admin)/admin/meta-leads/[id]/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/admin/meta-leads",
+    "area": "Admin",
+    "source": "app/(admin)/admin/meta-leads/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/admin",
+    "area": "Admin",
+    "source": "app/(admin)/admin/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/admin/payouts/[id]",
+    "area": "Admin",
+    "source": "app/(admin)/admin/payouts/[id]/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/admin/payouts",
+    "area": "Admin",
+    "source": "app/(admin)/admin/payouts/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/admin/promos",
+    "area": "Admin",
+    "source": "app/(admin)/admin/promos/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/admin/safety/[id]",
+    "area": "Admin",
+    "source": "app/(admin)/admin/safety/[id]/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/admin/safety",
+    "area": "Admin",
+    "source": "app/(admin)/admin/safety/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/admin/sales",
+    "area": "Admin",
+    "source": "app/(admin)/admin/sales/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/admin/settings",
+    "area": "Admin",
+    "source": "app/(admin)/admin/settings/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/admin/team",
+    "area": "Admin",
+    "source": "app/(admin)/admin/team/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/admin/verification",
+    "area": "Admin",
+    "source": "app/(admin)/admin/verification/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/admin/voice",
+    "area": "Admin",
+    "source": "app/(admin)/admin/voice/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/admin/zones",
+    "area": "Admin",
+    "source": "app/(admin)/admin/zones/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/admin/login",
+    "area": "Authentication",
+    "source": "app/(auth)/admin/login/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/admin/two-factor",
+    "area": "Authentication",
+    "source": "app/(auth)/admin/two-factor/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/admin-invite",
+    "area": "Authentication",
+    "source": "app/(auth)/admin-invite/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/complete-profile",
+    "area": "Authentication",
+    "source": "app/(auth)/complete-profile/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/forgot-password",
+    "area": "Authentication",
+    "source": "app/(auth)/forgot-password/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/forgot-password/sent",
+    "area": "Authentication",
+    "source": "app/(auth)/forgot-password/sent/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/login/cleaner",
+    "area": "Authentication",
+    "source": "app/(auth)/login/cleaner/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/login",
+    "area": "Authentication",
+    "source": "app/(auth)/login/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/signup/cleaner",
+    "area": "Authentication",
+    "source": "app/(auth)/signup/cleaner/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/signup/confirmed",
+    "area": "Authentication",
+    "source": "app/(auth)/signup/confirmed/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/signup",
+    "area": "Authentication",
+    "source": "app/(auth)/signup/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/update-password",
+    "area": "Authentication",
+    "source": "app/(auth)/update-password/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/cleaner/dashboard",
+    "area": "Cleaner",
+    "source": "app/(cleaner)/cleaner/dashboard/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/cleaner/diary",
+    "area": "Cleaner",
+    "source": "app/(cleaner)/cleaner/diary/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/cleaner/earnings",
+    "area": "Cleaner",
+    "source": "app/(cleaner)/cleaner/earnings/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/cleaner/incidents",
+    "area": "Cleaner",
+    "source": "app/(cleaner)/cleaner/incidents/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/cleaner/job/[id]",
+    "area": "Cleaner",
+    "source": "app/(cleaner)/cleaner/job/[id]/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/cleaner/jobs",
+    "area": "Cleaner",
+    "source": "app/(cleaner)/cleaner/jobs/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/cleaner/messages/[bookingId]",
+    "area": "Cleaner",
+    "source": "app/(cleaner)/cleaner/messages/[bookingId]/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/cleaner/messages",
+    "area": "Cleaner",
+    "source": "app/(cleaner)/cleaner/messages/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/cleaner",
+    "area": "Cleaner",
+    "source": "app/(cleaner)/cleaner/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/cleaner/performance",
+    "area": "Cleaner",
+    "source": "app/(cleaner)/cleaner/performance/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/cleaner/profile",
+    "area": "Cleaner",
+    "source": "app/(cleaner)/cleaner/profile/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/addresses",
+    "area": "Customer",
+    "source": "app/(customer)/addresses/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/booking/[id]",
+    "area": "Customer",
+    "source": "app/(customer)/booking/[id]/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/booking/[id]/receipt",
+    "area": "Customer",
+    "source": "app/(customer)/booking/[id]/receipt/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/bookings",
+    "area": "Customer",
+    "source": "app/(customer)/bookings/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/dashboard",
+    "area": "Customer",
+    "source": "app/(customer)/dashboard/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/messages/[bookingId]",
+    "area": "Customer",
+    "source": "app/(customer)/messages/[bookingId]/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/messages",
+    "area": "Customer",
+    "source": "app/(customer)/messages/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/payments",
+    "area": "Customer",
+    "source": "app/(customer)/payments/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/profile",
+    "area": "Customer",
+    "source": "app/(customer)/profile/page.tsx",
+    "coverage": "Source review; needs authenticated staging data"
+  },
+  {
+    "route": "/about",
+    "area": "Public / special",
+    "source": "app/about/page.tsx",
+    "coverage": "Source review; see browser suite for exercised URLs"
+  },
+  {
+    "route": "/airbnb-cleaning/[[...segments]]",
+    "area": "Public / special",
+    "source": "app/airbnb-cleaning/[[...segments]]/page.tsx",
+    "coverage": "Source review; see browser suite for exercised URLs"
+  },
+  {
+    "route": "/auth/deactivated",
+    "area": "Public / special",
+    "source": "app/auth/deactivated/page.tsx",
+    "coverage": "Source review; see browser suite for exercised URLs"
+  },
+  {
+    "route": "/bathroom-cleaning",
+    "area": "Public / special",
+    "source": "app/bathroom-cleaning/page.tsx",
+    "coverage": "Source review; see browser suite for exercised URLs"
+  },
+  {
+    "route": "/blog/[slug]",
+    "area": "Public / special",
+    "source": "app/blog/[slug]/page.tsx",
+    "coverage": "Source review; see browser suite for exercised URLs"
+  },
+  {
+    "route": "/blog",
+    "area": "Public / special",
+    "source": "app/blog/page.tsx",
+    "coverage": "Source review; see browser suite for exercised URLs"
+  },
+  {
+    "route": "/book-2-get-1-free",
+    "area": "Public / special",
+    "source": "app/book-2-get-1-free/page.tsx",
+    "coverage": "Source review; see browser suite for exercised URLs"
+  },
+  {
+    "route": "/booking/new",
+    "area": "Public / special",
+    "source": "app/booking/new/page.tsx",
+    "coverage": "Source review; see browser suite for exercised URLs"
+  },
+  {
+    "route": "/cabinet-cleaning",
+    "area": "Public / special",
+    "source": "app/cabinet-cleaning/page.tsx",
+    "coverage": "Source review; see browser suite for exercised URLs"
+  },
+  {
+    "route": "/cleaners/[area]",
+    "area": "Public / special",
+    "source": "app/cleaners/[area]/page.tsx",
+    "coverage": "Source review; see browser suite for exercised URLs"
+  },
+  {
+    "route": "/cleaners/birmingham/[area]",
+    "area": "Public / special",
+    "source": "app/cleaners/birmingham/[area]/page.tsx",
+    "coverage": "Source review; see browser suite for exercised URLs"
+  },
+  {
+    "route": "/cleaners/birmingham/[area]/profile/[cleaner]",
+    "area": "Public / special",
+    "source": "app/cleaners/birmingham/[area]/profile/[cleaner]/page.tsx",
+    "coverage": "Source review; see browser suite for exercised URLs"
+  },
+  {
+    "route": "/cleaners/birmingham",
+    "area": "Public / special",
+    "source": "app/cleaners/birmingham/page.tsx",
+    "coverage": "Source review; see browser suite for exercised URLs"
+  },
+  {
+    "route": "/cleaners/birmingham/wider/[zone]",
+    "area": "Public / special",
+    "source": "app/cleaners/birmingham/wider/[zone]/page.tsx",
+    "coverage": "Source review; see browser suite for exercised URLs"
+  },
+  {
+    "route": "/cleaning/[slug]/birmingham/[area]",
+    "area": "Public / special",
+    "source": "app/cleaning/[slug]/birmingham/[area]/page.tsx",
+    "coverage": "Source review; see browser suite for exercised URLs"
+  },
+  {
+    "route": "/cleaning/[slug]/birmingham",
+    "area": "Public / special",
+    "source": "app/cleaning/[slug]/birmingham/page.tsx",
+    "coverage": "Source review; see browser suite for exercised URLs"
+  },
+  {
+    "route": "/cleaning/[slug]/birmingham/wider/[zone]",
+    "area": "Public / special",
+    "source": "app/cleaning/[slug]/birmingham/wider/[zone]/page.tsx",
+    "coverage": "Source review; see browser suite for exercised URLs"
+  },
+  {
+    "route": "/cleaning/[slug]/guides/[topic]",
+    "area": "Public / special",
+    "source": "app/cleaning/[slug]/guides/[topic]/page.tsx",
+    "coverage": "Source review; see browser suite for exercised URLs"
+  },
+  {
+    "route": "/cleaning/[slug]",
+    "area": "Public / special",
+    "source": "app/cleaning/[slug]/page.tsx",
+    "coverage": "Source review; see browser suite for exercised URLs"
+  },
+  {
+    "route": "/cleaning/commercial",
+    "area": "Public / special",
+    "source": "app/cleaning/commercial/page.tsx",
+    "coverage": "Source review; see browser suite for exercised URLs"
+  },
+  {
+    "route": "/cleaning/moving-home",
+    "area": "Public / special",
+    "source": "app/cleaning/moving-home/page.tsx",
+    "coverage": "Source review; see browser suite for exercised URLs"
+  },
+  {
+    "route": "/cleaning",
+    "area": "Public / special",
+    "source": "app/cleaning/page.tsx",
+    "coverage": "Source review; see browser suite for exercised URLs"
+  },
+  {
+    "route": "/cleaning/recovery",
+    "area": "Public / special",
+    "source": "app/cleaning/recovery/page.tsx",
+    "coverage": "Source review; see browser suite for exercised URLs"
+  },
+  {
+    "route": "/cleaning/residential",
+    "area": "Public / special",
+    "source": "app/cleaning/residential/page.tsx",
+    "coverage": "Source review; see browser suite for exercised URLs"
+  },
+  {
+    "route": "/cleaning/short-lets",
+    "area": "Public / special",
+    "source": "app/cleaning/short-lets/page.tsx",
+    "coverage": "Source review; see browser suite for exercised URLs"
+  },
+  {
+    "route": "/confirm-email-change",
+    "area": "Public / special",
+    "source": "app/confirm-email-change/page.tsx",
+    "coverage": "Source review; see browser suite for exercised URLs"
+  },
+  {
+    "route": "/contact",
+    "area": "Public / special",
+    "source": "app/contact/page.tsx",
+    "coverage": "Source review; see browser suite for exercised URLs"
+  },
+  {
+    "route": "/cookies",
+    "area": "Public / special",
+    "source": "app/cookies/page.tsx",
+    "coverage": "Source review; see browser suite for exercised URLs"
+  },
+  {
+    "route": "/dev/cleaner-onboarding",
+    "area": "Public / special",
+    "source": "app/dev/cleaner-onboarding/page.tsx",
+    "coverage": "Development fixture; disabled unless explicitly enabled"
+  },
+  {
+    "route": "/dev/ui-review",
+    "area": "Public / special",
+    "source": "app/dev/ui-review/page.tsx",
+    "coverage": "Development fixture; disabled unless explicitly enabled"
+  },
+  {
+    "route": "/domestic-cleaning",
+    "area": "Public / special",
+    "source": "app/domestic-cleaning/page.tsx",
+    "coverage": "Source review; see browser suite for exercised URLs"
+  },
+  {
+    "route": "/faq/[section]",
+    "area": "Public / special",
+    "source": "app/faq/[section]/page.tsx",
+    "coverage": "Source review; see browser suite for exercised URLs"
+  },
+  {
+    "route": "/faq",
+    "area": "Public / special",
+    "source": "app/faq/page.tsx",
+    "coverage": "Source review; see browser suite for exercised URLs"
+  },
+  {
+    "route": "/for-cleaners",
+    "area": "Public / special",
+    "source": "app/for-cleaners/page.tsx",
+    "coverage": "Source review; see browser suite for exercised URLs"
+  },
+  {
+    "route": "/fridge-cleaning",
+    "area": "Public / special",
+    "source": "app/fridge-cleaning/page.tsx",
+    "coverage": "Source review; see browser suite for exercised URLs"
+  },
+  {
+    "route": "/help/[collection]",
+    "area": "Public / special",
+    "source": "app/help/[collection]/page.tsx",
+    "coverage": "Source review; see browser suite for exercised URLs"
+  },
+  {
+    "route": "/help/article/[slug]",
+    "area": "Public / special",
+    "source": "app/help/article/[slug]/page.tsx",
+    "coverage": "Source review; see browser suite for exercised URLs"
+  },
+  {
+    "route": "/help",
+    "area": "Public / special",
+    "source": "app/help/page.tsx",
+    "coverage": "Source review; see browser suite for exercised URLs"
+  },
+  {
+    "route": "/house-cleaning/[[...segments]]",
+    "area": "Public / special",
+    "source": "app/house-cleaning/[[...segments]]/page.tsx",
+    "coverage": "Source review; see browser suite for exercised URLs"
+  },
+  {
+    "route": "/housekeeping",
+    "area": "Public / special",
+    "source": "app/housekeeping/page.tsx",
+    "coverage": "Source review; see browser suite for exercised URLs"
+  },
+  {
+    "route": "/how-it-works",
+    "area": "Public / special",
+    "source": "app/how-it-works/page.tsx",
+    "coverage": "Source review; see browser suite for exercised URLs"
+  },
+  {
+    "route": "/ironing",
+    "area": "Public / special",
+    "source": "app/ironing/page.tsx",
+    "coverage": "Source review; see browser suite for exercised URLs"
+  },
+  {
+    "route": "/laundry-cleaning",
+    "area": "Public / special",
+    "source": "app/laundry-cleaning/page.tsx",
+    "coverage": "Source review; see browser suite for exercised URLs"
+  },
+  {
+    "route": "/legal/booking-payment-policy",
+    "area": "Public / special",
+    "source": "app/legal/booking-payment-policy/page.tsx",
+    "coverage": "Source review; see browser suite for exercised URLs"
+  },
+  {
+    "route": "/legal/cleaner-agreement",
+    "area": "Public / special",
+    "source": "app/legal/cleaner-agreement/page.tsx",
+    "coverage": "Source review; see browser suite for exercised URLs"
+  },
+  {
+    "route": "/legal/cleaner-standards",
+    "area": "Public / special",
+    "source": "app/legal/cleaner-standards/page.tsx",
+    "coverage": "Source review; see browser suite for exercised URLs"
+  },
+  {
+    "route": "/linen-change",
+    "area": "Public / special",
+    "source": "app/linen-change/page.tsx",
+    "coverage": "Source review; see browser suite for exercised URLs"
+  },
+  {
+    "route": "/moving-cleaning/[[...segments]]",
+    "area": "Public / special",
+    "source": "app/moving-cleaning/[[...segments]]/page.tsx",
+    "coverage": "Source review; see browser suite for exercised URLs"
+  },
+  {
+    "route": "/offers/20-off-first-clean",
+    "area": "Public / special",
+    "source": "app/offers/20-off-first-clean/page.tsx",
+    "coverage": "Source review; see browser suite for exercised URLs"
+  },
+  {
+    "route": "/oven-cleaning",
+    "area": "Public / special",
+    "source": "app/oven-cleaning/page.tsx",
+    "coverage": "Source review; see browser suite for exercised URLs"
+  },
+  {
+    "route": "/",
+    "area": "Public / special",
+    "source": "app/page.tsx",
+    "coverage": "Source review; see browser suite for exercised URLs"
+  },
+  {
+    "route": "/patio-cleaning",
+    "area": "Public / special",
+    "source": "app/patio-cleaning/page.tsx",
+    "coverage": "Source review; see browser suite for exercised URLs"
+  },
+  {
+    "route": "/privacy",
+    "area": "Public / special",
+    "source": "app/privacy/page.tsx",
+    "coverage": "Source review; see browser suite for exercised URLs"
+  },
+  {
+    "route": "/recovery-cleaning/[[...segments]]",
+    "area": "Public / special",
+    "source": "app/recovery-cleaning/[[...segments]]/page.tsx",
+    "coverage": "Source review; see browser suite for exercised URLs"
+  },
+  {
+    "route": "/review/[token]",
+    "area": "Public / special",
+    "source": "app/review/[token]/page.tsx",
+    "coverage": "Source review; see browser suite for exercised URLs"
+  },
+  {
+    "route": "/review",
+    "area": "Public / special",
+    "source": "app/review/page.tsx",
+    "coverage": "Source review; see browser suite for exercised URLs"
+  },
+  {
+    "route": "/setup",
+    "area": "Public / special",
+    "source": "app/setup/page.tsx",
+    "coverage": "Source review; see browser suite for exercised URLs"
+  },
+  {
+    "route": "/spring-cleaning",
+    "area": "Public / special",
+    "source": "app/spring-cleaning/page.tsx",
+    "coverage": "Source review; see browser suite for exercised URLs"
+  },
+  {
+    "route": "/terms",
+    "area": "Public / special",
+    "source": "app/terms/page.tsx",
+    "coverage": "Source review; see browser suite for exercised URLs"
+  },
+  {
+    "route": "/unsubscribe",
+    "area": "Public / special",
+    "source": "app/unsubscribe/page.tsx",
+    "coverage": "Source review; see browser suite for exercised URLs"
+  },
+  {
+    "route": "/window-cleaning",
+    "area": "Public / special",
+    "source": "app/window-cleaning/page.tsx",
+    "coverage": "Source review; see browser suite for exercised URLs"
+  },
+  {
+    "route": "/workspace-cleaning/[[...segments]]",
+    "area": "Public / special",
+    "source": "app/workspace-cleaning/[[...segments]]/page.tsx",
+    "coverage": "Source review; see browser suite for exercised URLs"
+  }
+]

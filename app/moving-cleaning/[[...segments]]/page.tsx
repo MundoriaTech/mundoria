@@ -7,6 +7,11 @@ import {
 
 export const revalidate = 300;
 
+export function generateStaticParams() {
+  return [{"segments": []}, {"segments": ["move-in-move-out"]}, {"segments": ["end-of-tenancy"]}];
+}
+
+
 type PageProps = {
   params: { segments?: string[] };
 };

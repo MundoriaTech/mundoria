@@ -40,6 +40,7 @@ const STANDALONE_TOWNS =
 /** @type {import("next").NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  distDir: process.env.MUNDORIA_UI_TESTS === "1" ? ".next-ui-tests" : ".next",
   async redirects() {
     const legacyCleaningVariants = Object.entries(LEGACY_CLEANING_PATHS).flatMap(
       ([from, to]) => [
@@ -192,6 +193,7 @@ const nextConfig = {
   },
   experimental: {
     instrumentationHook: true,
+    ...(process.env.MUNDORIA_LOCAL_VALIDATION === "1" ? { cpus: 2 } : {}),
   },
   // Avoid corrupted PackFileCacheStrategy ("invalid block type") on this machine.
   webpack: (config, { dev }) => {
@@ -202,7 +204,8 @@ const nextConfig = {
   },
 };
 
-export default withSentryConfig(nextConfig, {
+// Local review builds must never upload source maps or contact Sentry.
+export default process.env.MUNDORIA_LOCAL_VALIDATION === "1" ? nextConfig : withSentryConfig(nextConfig, {
   org: process.env.SENTRY_ORG,
   project: process.env.SENTRY_PROJECT,
   authToken: process.env.SENTRY_AUTH_TOKEN,
