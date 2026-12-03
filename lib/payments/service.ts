@@ -397,7 +397,7 @@ export async function refundBookingPayment(
   const { data: booking } = await admin
     .from("bookings")
     .select(
-      "stripe_payment_intent_id,customer:profiles!bookings_customer_id_fkey(email,full_name,notification_preferences)",
+      "payment_status,stripe_payment_intent_id,customer:profiles!bookings_customer_id_fkey(email,full_name,notification_preferences)",
     )
     .eq("id", bookingId)
     .single();
@@ -409,20 +409,52 @@ export async function refundBookingPayment(
     booking.stripe_payment_intent_id,
   );
   let refundedPence = 0;
+  let settled = false;
   if (intent.status === "succeeded") {
-    const refund = await stripe.refunds.create({
-      amount,
+    // What has already gone back to the card, so a retried request or a
+    // second admin action can't refund the same money twice.
+    const existing = await stripe.refunds.list({
+      limit: 100,
       payment_intent: intent.id,
-      reason: "requested_by_customer",
     });
+    const alreadyRefunded = existing.data
+      .filter((refund) => refund.status === "succeeded" || refund.status === "pending")
+      .reduce((sum, refund) => sum + refund.amount, 0);
+    const captured = intent.amount_received ?? 0;
+    if (captured > 0 && alreadyRefunded >= captured) {
+      throw new Error("This booking has already been fully refunded.");
+    }
+    if (amount != null && alreadyRefunded + amount > captured) {
+      throw new Error(
+        `Only £${((captured - alreadyRefunded) / 100).toFixed(2)} is left to refund on this booking.`,
+      );
+    }
+    const refund = await stripe.refunds.create(
+      {
+        amount,
+        payment_intent: intent.id,
+        reason: "requested_by_customer",
+      },
+      // Same booking + same starting point = same key, so Stripe returns
+      // the original refund instead of paying out a second time.
+      { idempotencyKey: `mundoria-refund-${bookingId}-${alreadyRefunded}` },
+    );
     refundedPence = refund.amount;
+    settled = captured > 0 && alreadyRefunded + refundedPence >= captured;
   } else if (!["canceled", "requires_payment_method"].includes(intent.status)) {
     // An uncaptured hold is released, not refunded: nothing was charged.
     await stripe.paymentIntents.cancel(intent.id);
+    settled = true;
   }
   await admin
     .from("bookings")
-    .update({ payment_status: "refunded", payment_capture_scheduled_for: null })
+    .update({
+      // Only a full refund (or a released hold) settles the payment. A
+      // partial refund leaves the status alone; callers that close the
+      // booking out (e.g. customer cancellation with a fee) set it.
+      payment_status: settled ? "refunded" : booking.payment_status,
+      payment_capture_scheduled_for: null,
+    })
     .eq("id", bookingId);
 
   // A credit note for each refund against an issued invoice.

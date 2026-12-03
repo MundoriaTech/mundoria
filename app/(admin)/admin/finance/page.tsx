@@ -151,10 +151,16 @@ export default async function AdminFinancePage({ searchParams }: { searchParams:
           </section>
 
           <section className={card}>
-            <h2 className="font-semibold text-[#1E1848]">Not here yet</h2>
+            <h2 className="font-semibold text-[#1E1848]">Invoices and statements</h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              Customer invoices, cleaner settlement statements, commission invoices and credit notes are waiting on the
-              accountant&apos;s answer on VAT (agent or principal). Until then, send the accountant the monthly pack above.
+              Customer invoices, cleaner settlement statements, commission invoices and credit notes are issued
+              automatically when a visit is charged. The monthly accountant pack above is still the quickest way
+              to send a whole month to the accountant.
+            </p>
+            <p className="mt-3 text-sm">
+              <Link className="font-medium text-primary hover:underline" href="/admin/finance/documents">
+                Open financial documents
+              </Link>
             </p>
           </section>
         </>

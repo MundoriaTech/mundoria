@@ -3,6 +3,7 @@ import { SKIPPED_VISIT_REASON } from "@/lib/bookings/recurring";
 import { bookingServiceName } from "@/lib/customer/services";
 import { sendBrandedEmail } from "@/lib/email/send-email";
 import { offerAdminAssignedJob } from "@/lib/matching/admin-offer";
+import { checkManualAssignment } from "@/lib/matching/assignment-checks";
 import { runMatchingEngine } from "@/lib/matching/engine";
 import { filterCleanersForBooking } from "@/lib/matching/seed-accounts";
 import { createInAppNotification } from "@/lib/notifications/send";
@@ -12,7 +13,7 @@ import type { createAdminClient } from "@/lib/supabase/admin";
 type Admin = ReturnType<typeof createAdminClient>;
 
 export const REINSTATE_SELECT =
-  "id,customer_id,cleaner_id,status,payment_status,scheduled_date,scheduled_start_time,is_recurring,parent_booking_id,cancellation_reason,cancelled_at,cancelled_by,stripe_payment_method_id,payment_preauth_failed_at,service_type";
+  "id,customer_id,cleaner_id,status,payment_status,scheduled_date,scheduled_start_time,estimated_duration_hours,is_recurring,parent_booking_id,cancellation_reason,cancelled_at,cancelled_by,stripe_payment_method_id,payment_preauth_failed_at,service_type";
 
 export type ReinstateCandidate = {
   cancellation_reason: string | null;
@@ -20,6 +21,7 @@ export type ReinstateCandidate = {
   cancelled_by: string | null;
   cleaner_id: string | null;
   customer_id: string;
+  estimated_duration_hours: number | null;
   id: string;
   is_recurring: boolean | null;
   parent_booking_id: string | null;
@@ -195,6 +197,25 @@ export async function reinstateCancelledBooking({
     if (!allowed.length) {
       throw new Error("That cleaner can't be assigned to this booking.");
     }
+    // The hand-picked cleaner must pass the matching engine's mandatory
+    // checks. Any block on the anchor visit stops the reinstate; in the
+    // series loop below, date-specific blocks skip just that visit.
+    const check = await checkManualAssignment(
+      admin,
+      {
+        estimated_duration_hours: anchor.estimated_duration_hours,
+        id: anchor.id,
+        scheduled_date: newDate ?? anchor.scheduled_date,
+        scheduled_start_time: newTime ? `${newTime}:00` : String(anchor.scheduled_start_time),
+        service_type: anchor.service_type,
+      },
+      assignCleanerId,
+    );
+    if (check.blockers.length) {
+      throw new Error(
+        `${check.cleanerName ?? "That cleaner"} can't be assigned: ${check.blockers.map((blocker) => blocker.message).join("; ")}`,
+      );
+    }
   }
 
   // Series targets: this visit and later ones cancelled in the same action.
@@ -232,6 +253,27 @@ export async function reinstateCancelledBooking({
     if (check.needsNewDate && !isAnchor) {
       skipped.push({ date: target.scheduled_date, reason: "The date has passed." });
       continue;
+    }
+    if (assignCleanerId && !isAnchor) {
+      const assignment = await checkManualAssignment(
+        admin,
+        {
+          estimated_duration_hours: target.estimated_duration_hours,
+          id: target.id,
+          scheduled_date: target.scheduled_date,
+          scheduled_start_time: String(target.scheduled_start_time),
+          service_type: target.service_type,
+        },
+        assignCleanerId,
+      );
+      const visitBlockers = assignment.blockers.filter((blocker) => blocker.scope === "visit");
+      if (visitBlockers.length) {
+        skipped.push({
+          date: target.scheduled_date,
+          reason: `${assignment.cleanerName ?? "The cleaner"} ${visitBlockers.map((blocker) => blocker.message).join("; ")}.`,
+        });
+        continue;
+      }
     }
     const { data: updated, error } = await admin
       .from("bookings")

@@ -9,6 +9,7 @@ import {
 } from "@/lib/bookings/geofence";
 import { reinstateCancelledBooking } from "@/lib/bookings/reinstate";
 import { offerAdminAssignedJob } from "@/lib/matching/admin-offer";
+import { checkManualAssignment } from "@/lib/matching/assignment-checks";
 import { runMatchingEngine } from "@/lib/matching/engine";
 import { refundBookingPayment } from "@/lib/payments/service";
 import { filterCleanersForBooking } from "@/lib/matching/seed-accounts";
@@ -88,7 +89,7 @@ export async function POST(
   const { data: booking } = await auth.admin
     .from("bookings")
     .select(
-      "id,status,payment_status,cleaner_id,allocated_cleaners,checkin_verified,actual_start_time,actual_end_time,arrived_at,stripe_payment_method_id,stripe_payment_intent_id",
+      "id,status,payment_status,cleaner_id,allocated_cleaners,checkin_verified,actual_start_time,actual_end_time,arrived_at,stripe_payment_method_id,stripe_payment_intent_id,scheduled_date,scheduled_start_time,estimated_duration_hours,service_type",
     )
     .eq("id", params.id)
     .maybeSingle();
@@ -224,6 +225,35 @@ export async function POST(
           error:
             "Test (seed) cleaners can't be assigned to real bookings, and real cleaners can't be assigned to test bookings.",
         },
+        { status: 400 },
+      );
+    }
+    // A hand-picked cleaner must pass the same mandatory checks the matching
+    // engine enforces (DBS, insurance, right-to-work, no clashes). Ranking
+    // factors like distance stay the admin's judgement, and the cleaner
+    // still has to accept the offer.
+    const failures: string[] = [];
+    for (const id of requestedCleaners) {
+      const check = await checkManualAssignment(
+        auth.admin,
+        {
+          estimated_duration_hours: booking.estimated_duration_hours,
+          id: params.id,
+          scheduled_date: String(booking.scheduled_date),
+          scheduled_start_time: String(booking.scheduled_start_time),
+          service_type: String(booking.service_type),
+        },
+        id,
+      );
+      if (check.blockers.length) {
+        failures.push(
+          `${check.cleanerName ?? "A cleaner"}: ${check.blockers.map((blocker) => blocker.message).join("; ")}`,
+        );
+      }
+    }
+    if (failures.length) {
+      return NextResponse.json(
+        { error: `Can't assign — ${failures.join(" · ")}` },
         { status: 400 },
       );
     }
