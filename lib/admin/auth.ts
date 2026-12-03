@@ -22,11 +22,17 @@ export async function requireAdmin() {
   const admin = createAdminClient();
   const { data: profile } = await admin
     .from("profiles")
-    .select("id, full_name, email, role, admin_role, admin_roles")
+    .select("id, full_name, email, role, admin_role, admin_roles, deactivated_at")
     .eq("id", user.id)
     .single();
 
   if (profile?.role !== "admin") {
+    return null;
+  }
+
+  // Deactivated admins (ADM-23.02) are locked out on their next API call,
+  // even with a live session token.
+  if (profile.deactivated_at) {
     return null;
   }
 

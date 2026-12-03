@@ -105,6 +105,11 @@ export function AdminTwoFactor({ redirectTo }: { redirectTo: string }) {
       setCode("");
       return;
     }
+    // Record the sign-in for the team page's login history (ADM-23.02).
+    // Fire-and-forget: it must never block getting into the portal.
+    void fetch("/api/admin/session", { keepalive: true, method: "POST" }).catch(
+      () => undefined,
+    );
     // A full load so the server sees the upgraded session.
     window.location.assign(redirectTo);
   }

@@ -261,6 +261,9 @@ function resolveTemplate(
         buttonLabel: "Accept admin invitation",
         cards: [
           { label: "Invited email", value: data.email },
+          ...(string(data.rolesLabel)
+            ? [{ label: "Your role", value: data.rolesLabel }]
+            : []),
           { label: "Expires", value: data.expiresAt },
         ],
         intro: firstName ? `Hi ${firstName},` : "Hi there,",

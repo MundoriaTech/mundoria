@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { AdminAccountControls } from "@/components/admin/admin-account-controls";
 import {
   AdminInvitationsManager,
   type AdminInvitationRow,
@@ -13,7 +14,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createServerClient } from "@/lib/supabase/server";
 import { ADMIN_ROLE_LABELS, type Profile } from "@/types/auth";
 import { redirect } from "next/navigation";
-import { ukDate } from "@/lib/admin/format";
+import { ukDate, ukDateTime } from "@/lib/admin/format";
 
 export default async function AdminTeamPage() {
   const session = createServerClient();
@@ -34,7 +35,7 @@ export default async function AdminTeamPage() {
   const [{ data: admins }, { data: invitations }] = await Promise.all([
     admin
       .from("profiles")
-      .select("id,full_name,email,phone,avatar_url,admin_role,admin_roles,created_at,updated_at")
+      .select("id,full_name,email,phone,avatar_url,admin_role,admin_roles,created_at,updated_at,deactivated_at")
       .eq("role", "admin")
       .order("full_name", { ascending: true }),
     admin
@@ -46,14 +47,21 @@ export default async function AdminTeamPage() {
       .limit(25),
   ]);
 
-  // Who has an authenticator app set up (a verified TOTP factor).
+  // Who has an authenticator app set up (a verified TOTP factor), and
+  // when each admin last signed in (ADM-23.02 login history at a glance).
   const twoFactorOn = new Set<string>();
+  const lastLoginAt = new Map<string, string | null>();
   await Promise.all(
     (admins ?? []).map(async (member) => {
-      const { data } = await admin.auth.admin.mfa.listFactors({ userId: member.id });
-      if ((data?.factors ?? []).some((factor) => factor.status === "verified")) twoFactorOn.add(member.id);
+      const [{ data: factors }, { data: userData }] = await Promise.all([
+        admin.auth.admin.mfa.listFactors({ userId: member.id }),
+        admin.auth.admin.getUserById(member.id),
+      ]);
+      if ((factors?.factors ?? []).some((factor) => factor.status === "verified")) twoFactorOn.add(member.id);
+      lastLoginAt.set(member.id, userData?.user?.last_sign_in_at ?? null);
     }),
   );
+  const activeCount = (admins ?? []).filter((member) => !member.deactivated_at).length;
 
   return (
     <div className="space-y-7">
@@ -71,17 +79,20 @@ export default async function AdminTeamPage() {
           <div>
             <h2 className="font-semibold text-[#1c133b]">Administrators</h2>
             <p className="mt-1 text-sm text-[#5a5470]">
-              {admins?.length ?? 0} active account
-              {(admins?.length ?? 0) === 1 ? "" : "s"}
+              {activeCount} active account{activeCount === 1 ? "" : "s"}
+              {admins && admins.length > activeCount
+                ? ` · ${admins.length - activeCount} deactivated`
+                : ""}
             </p>
           </div>
         </div>
         <ul className="mt-5 divide-y divide-border">
           {(admins ?? []).map((member) => {
             const isYou = member.id === user.id;
+            const deactivated = Boolean(member.deactivated_at);
             return (
               <li
-                className="flex items-center gap-4 py-4 first:pt-0 last:pb-0"
+                className={`flex items-center gap-4 py-4 first:pt-0 last:pb-0 ${deactivated ? "opacity-60" : ""}`}
                 key={member.id}
               >
                 <UserAvatar
@@ -124,15 +135,29 @@ export default async function AdminTeamPage() {
                   >
                     {twoFactorOn.has(member.id) ? "Two-factor on" : "Two-factor not set up"}
                   </span>
+                  {deactivated ? (
+                    <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs font-medium text-red-700">
+                      Deactivated
+                    </span>
+                  ) : null}
                   {canManageTeam && !isYou ? (
                     <AdminRoleSelect adminId={member.id} roles={adminRolesOf(member)} />
                   ) : null}
                   {canManageTeam && !isYou && twoFactorOn.has(member.id) ? (
                     <ResetTwoFactorButton adminId={member.id} name={member.full_name ?? "This admin"} />
                   ) : null}
+                  {canManageTeam && !isYou ? (
+                    <AdminAccountControls
+                      adminId={member.id}
+                      deactivated={deactivated}
+                      name={member.full_name ?? "This admin"}
+                    />
+                  ) : null}
                   <p className="hidden text-xs text-muted-foreground sm:block">
-                    Joined{" "}
-                    {ukDate(member.created_at)}
+                    Joined {ukDate(member.created_at)} · Last login{" "}
+                    {lastLoginAt.get(member.id)
+                      ? ukDateTime(lastLoginAt.get(member.id))
+                      : "never"}
                   </p>
                 </div>
               </li>

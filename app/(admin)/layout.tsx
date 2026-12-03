@@ -45,6 +45,10 @@ export default async function AdminLayout({
       .in("status", ["open", "acknowledged"]),
   ]);
   if (profile?.role !== "admin") redirect("/");
+  // Deactivated admins (ADM-23.02) land on a sign-out page, not the portal.
+  if ((profile as { deactivated_at?: string | null }).deactivated_at) {
+    redirect("/auth/deactivated");
+  }
   const { data: assurance } = await session.auth.mfa.getAuthenticatorAssuranceLevel();
   if (assurance?.currentLevel !== "aal2") redirect("/admin/two-factor");
   const access = await adminAccessFor(profile.email as string | null);

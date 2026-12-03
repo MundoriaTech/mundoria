@@ -4,7 +4,7 @@ import * as Sentry from "@sentry/nextjs";
 
 import { sendBrandedEmail } from "@/lib/email/send-email";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { ADMIN_ROLES, type AdminRole } from "@/types/auth";
+import { ADMIN_ROLES, ADMIN_ROLE_LABELS, type AdminRole } from "@/types/auth";
 
 export type AdminInvitationRow = {
   admin_role: string;
@@ -96,6 +96,7 @@ export async function createAdminInvitation({
         firstName: fullName?.split(" ")[0],
         fullName,
         invitedBy: invitedByName,
+        rolesLabel: finalRoles.map((role) => ADMIN_ROLE_LABELS[role]).join(", "),
       },
       template: "auth.admin_invitation",
       to: email,
