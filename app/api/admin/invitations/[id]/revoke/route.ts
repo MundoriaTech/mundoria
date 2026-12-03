@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server";
 
-import { logAdminAction, requireAdmin } from "@/lib/admin/auth";
+import { logAdminAction } from "@/lib/admin/auth";
+import { requirePermission } from "@/lib/admin/permissions";
 
 export async function POST(
   _request: Request,
   { params }: { params: { id: string } },
 ) {
-  const auth = await requireAdmin();
+  const auth = await requirePermission("team:manage");
 
   if (!auth) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });

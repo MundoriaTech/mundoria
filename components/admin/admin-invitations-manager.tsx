@@ -12,10 +12,18 @@ import { ActionError } from "@/components/shared/action-error";
 import { useFeedback } from "@/components/shared/feedback-provider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SimpleSelect } from "@/components/ui/select";
 import { ukDate } from "@/lib/admin/format";
+import {
+  ADMIN_ROLE_LABELS,
+  ADMIN_ROLES,
+  isAdminRole,
+  type AdminRole,
+} from "@/types/auth";
 
 export interface AdminInvitationRow {
   accepted_at: string | null;
+  admin_role: string;
   created_at: string;
   email: string;
   expires_at: string;
@@ -26,14 +34,21 @@ export interface AdminInvitationRow {
   status: "pending" | "accepted" | "revoked" | "expired";
 }
 
+function roleLabel(role: string | null | undefined) {
+  return ADMIN_ROLE_LABELS[isAdminRole(role) ? role : "operations"];
+}
+
 export function AdminInvitationsManager({
+  canManageTeam,
   initialInvitations,
 }: {
+  canManageTeam: boolean;
   initialInvitations: AdminInvitationRow[];
 }) {
   const { confirm, success } = useFeedback();
   const [email, setEmail] = useState("");
   const [fullName, setFullName] = useState("");
+  const [adminRole, setAdminRole] = useState<AdminRole>("operations");
   const [invitations, setInvitations] = useState(initialInvitations);
   const [actionError, setActionError] = useState<{
     message: string;
@@ -62,7 +77,7 @@ export function AdminInvitationsManager({
 
     try {
       const response = await fetch("/api/admin/invitations", {
-        body: JSON.stringify({ email, full_name: fullName }),
+        body: JSON.stringify({ admin_role: adminRole, email, full_name: fullName }),
         headers: { "Content-Type": "application/json" },
         method: "POST",
       });
@@ -165,26 +180,41 @@ export function AdminInvitationsManager({
         </div>
       </div>
 
-      <form
-        className="mt-5 grid gap-3 sm:mt-6 md:grid-cols-[1fr_1fr_auto]"
-        onSubmit={inviteAdmin}
-      >
-        <Input
-          onChange={(event) => setEmail(event.target.value)}
-          placeholder="admin@mundoriauk.com"
-          required
-          type="email"
-          value={email}
-        />
-        <Input
-          onChange={(event) => setFullName(event.target.value)}
-          placeholder="Full name"
-          value={fullName}
-        />
-        <Button className="w-full md:w-auto" disabled={isSubmitting} type="submit">
-          {isSubmitting ? "Sending…" : "Send invite"}
-        </Button>
-      </form>
+      {canManageTeam ? (
+        <form
+          className="mt-5 grid gap-3 sm:mt-6 md:grid-cols-[1fr_1fr_1fr_auto]"
+          onSubmit={inviteAdmin}
+        >
+          <Input
+            onChange={(event) => setEmail(event.target.value)}
+            placeholder="admin@mundoriauk.com"
+            required
+            type="email"
+            value={email}
+          />
+          <Input
+            onChange={(event) => setFullName(event.target.value)}
+            placeholder="Full name"
+            value={fullName}
+          />
+          <SimpleSelect
+            aria-label="Staff role"
+            onChange={(value) => setAdminRole(value as AdminRole)}
+            options={ADMIN_ROLES.map((role) => ({
+              label: ADMIN_ROLE_LABELS[role],
+              value: role,
+            }))}
+            value={adminRole}
+          />
+          <Button className="w-full md:w-auto" disabled={isSubmitting} type="submit">
+            {isSubmitting ? "Sending…" : "Send invite"}
+          </Button>
+        </form>
+      ) : (
+        <p className="mt-5 text-sm text-muted-foreground">
+          Only management admins can invite new admins or revoke invitations.
+        </p>
+      )}
 
       {actionError ? (
         <div className="mt-4">
@@ -215,6 +245,9 @@ export function AdminInvitationsManager({
                 <p className="mt-0.5 truncate text-sm text-muted-foreground">
                   {invitation.email}
                 </p>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  {roleLabel(invitation.admin_role)} role
+                </p>
               </div>
               <span className="shrink-0 rounded-md bg-muted px-2 py-1 text-xs capitalize">
                 {invitation.status}
@@ -224,7 +257,7 @@ export function AdminInvitationsManager({
               Expires{" "}
               {ukDate(invitation.expires_at)}
             </p>
-            {invitation.status === "pending" ? (
+            {canManageTeam && invitation.status === "pending" ? (
               <Button
                 className="mt-3 w-full"
                 onClick={() => void revokeInvitation(invitation.id)}
@@ -264,6 +297,9 @@ export function AdminInvitationsManager({
                   <small className="block text-muted-foreground">
                     {invitation.email}
                   </small>
+                  <small className="block text-muted-foreground">
+                    {roleLabel(invitation.admin_role)} role
+                  </small>
                 </td>
                 <td className="capitalize">{invitation.status}</td>
                 <td>{invitation.invited_by_profile?.full_name ?? "-"}</td>
@@ -274,7 +310,7 @@ export function AdminInvitationsManager({
                   {ukDate(invitation.created_at)}
                 </td>
                 <td className="p-3 text-right">
-                  {invitation.status === "pending" ? (
+                  {canManageTeam && invitation.status === "pending" ? (
                     <Button
                       onClick={() => void revokeInvitation(invitation.id)}
                       size="sm"

@@ -2,7 +2,8 @@ import { revalidatePath, revalidateTag } from "next/cache";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import { logAdminAction, requireAdmin } from "@/lib/admin/auth";
+import { logAdminAction } from "@/lib/admin/auth";
+import { requirePermission } from "@/lib/admin/permissions";
 import {
   clearServicePricingCache,
   normalizeServicePricing,
@@ -19,7 +20,9 @@ const schema = z.object({
 });
 
 export async function POST(request: Request) {
-  const auth = await requireAdmin();
+  // Platform settings move money (commission, pricing, payment timing):
+  // management only (ADM-23.01).
+  const auth = await requirePermission("settings:write");
   if (!auth) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   const parsed = schema.safeParse(await request.json());
   if (!parsed.success) {

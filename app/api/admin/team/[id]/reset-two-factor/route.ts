@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import { logAdminAction, requireAdmin } from "@/lib/admin/auth";
+import { logAdminAction } from "@/lib/admin/auth";
+import { requirePermission } from "@/lib/admin/permissions";
 import { sendBrandedEmail } from "@/lib/email/send-email";
 
 const schema = z.object({ note: z.string().trim().min(3, "Give a reason for the reset.") });
@@ -11,7 +12,7 @@ const schema = z.object({ note: z.string().trim().min(3, "Give a reason for the 
  * their next sign-in (e.g. a lost phone). Admins can't reset their own.
  */
 export async function POST(request: Request, { params }: { params: { id: string } }) {
-  const auth = await requireAdmin();
+  const auth = await requirePermission("team:manage");
   if (!auth) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   const parsed = schema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {

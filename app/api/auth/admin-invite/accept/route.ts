@@ -116,6 +116,7 @@ export async function POST(request: Request) {
     const { error: promoteError } = await admin
       .from("profiles")
       .update({
+        admin_role: invitation.admin_role ?? "operations",
         full_name: parsed.data.full_name,
         role: "admin",
       })
@@ -126,6 +127,7 @@ export async function POST(request: Request) {
   } else {
     const { error: profileError } = await admin.from("profiles").upsert(
       {
+        admin_role: invitation.admin_role ?? "operations",
         email,
         full_name: parsed.data.full_name,
         id: userId,
@@ -155,6 +157,7 @@ export async function POST(request: Request) {
     entity_type: "admin_invitation",
     metadata: {
       accepted_by: userId,
+      admin_role: invitation.admin_role ?? "operations",
       email,
       promoted_existing: promotedExisting,
     },

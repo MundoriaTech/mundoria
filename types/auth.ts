@@ -2,6 +2,31 @@ export const USER_ROLES = ["customer", "cleaner", "admin"] as const;
 
 export type UserRole = (typeof USER_ROLES)[number];
 
+/** Staff role for admin accounts (PRD ADM-23, decision D-07). */
+export const ADMIN_ROLES = [
+  "management",
+  "operations",
+  "support",
+  "finance",
+  "recruitment",
+  "growth",
+] as const;
+
+export type AdminRole = (typeof ADMIN_ROLES)[number];
+
+export function isAdminRole(value: unknown): value is AdminRole {
+  return ADMIN_ROLES.includes(value as AdminRole);
+}
+
+export const ADMIN_ROLE_LABELS: Record<AdminRole, string> = {
+  finance: "Finance",
+  growth: "Growth",
+  management: "Management",
+  operations: "Operations",
+  recruitment: "Recruitment",
+  support: "Support",
+};
+
 export interface Profile {
   id: string;
   full_name: string;
@@ -10,6 +35,8 @@ export interface Profile {
   /** Set when the current phone passed SMS OTP (required for trusted cleaner contact). */
   phone_verified_at?: string | null;
   role: UserRole;
+  /** Staff role when role is "admin"; null reads as management (rollout safety). */
+  admin_role?: AdminRole | null;
   avatar_url: string | null;
   onesignal_player_id: string | null;
   stripe_customer_id: string | null;

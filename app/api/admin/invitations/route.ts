@@ -4,16 +4,20 @@ import * as Sentry from "@sentry/nextjs";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import { logAdminAction, requireAdmin } from "@/lib/admin/auth";
+import { logAdminAction } from "@/lib/admin/auth";
+import { requirePermission } from "@/lib/admin/permissions";
 import { sendBrandedEmail } from "@/lib/email/send-email";
+import { ADMIN_ROLES } from "@/types/auth";
 
 const invitationSchema = z.object({
+  admin_role: z.enum(ADMIN_ROLES).default("operations"),
   email: z.string().email(),
   full_name: z.string().trim().max(120).optional().or(z.literal("")),
 });
 
 export async function POST(request: Request) {
-  const auth = await requireAdmin();
+  // Inviting an admin grants platform access: management only (ADM-23.01).
+  const auth = await requirePermission("team:manage");
 
   if (!auth) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
@@ -58,13 +62,14 @@ export async function POST(request: Request) {
   const { data: invitation, error } = await auth.admin
     .from("admin_invitations")
     .insert({
+      admin_role: parsed.data.admin_role,
       email,
       expires_at: expiresAt,
       full_name: fullName,
       invited_by: auth.user.id,
       token_hash: tokenHash,
     })
-    .select("id, email, full_name, status, expires_at, created_at")
+    .select("id, email, full_name, admin_role, status, expires_at, created_at")
     .single();
 
   if (error || !invitation) {
@@ -100,7 +105,7 @@ export async function POST(request: Request) {
     adminId: auth.user.id,
     entityId: invitation.id,
     entityType: "admin_invitation",
-    metadata: { email, emailSent, expiresAt },
+    metadata: { adminRole: parsed.data.admin_role, email, emailSent, expiresAt },
     reason: "Admin invited a new platform administrator",
   });
 

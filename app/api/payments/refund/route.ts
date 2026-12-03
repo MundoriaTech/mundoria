@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import { logAdminAction, requireAdmin } from "@/lib/admin/auth";
+import { logAdminAction } from "@/lib/admin/auth";
+import { requirePermission } from "@/lib/admin/permissions";
 import { refundBookingPayment } from "@/lib/payments/service";
 
 const schema = z.object({
@@ -11,7 +12,8 @@ const schema = z.object({
 });
 
 export async function POST(request: Request) {
-  const auth = await requireAdmin();
+  // Refunds are a finance action (ADM-23.01): finance or management roles.
+  const auth = await requirePermission("refunds:execute");
   if (!auth) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   const parsed = schema.safeParse(await request.json());
   if (!parsed.success) return NextResponse.json({ error: "Invalid refund" }, { status: 400 });
