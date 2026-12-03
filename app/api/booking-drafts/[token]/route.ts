@@ -20,6 +20,7 @@ export async function GET(
       currentStep: row.current_step,
       draft: row.draft,
       email: row.email,
+      preparedByAdmin: Boolean(row.prepared_by),
       resumeToken: row.resume_token,
       success: true,
     });

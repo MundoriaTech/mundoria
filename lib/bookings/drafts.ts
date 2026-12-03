@@ -35,6 +35,8 @@ export type BookingDraftRow = {
   resume_token: string;
   email: string;
   user_id: string | null;
+  /** Set when an admin prepared this booking for the customer. */
+  prepared_by?: string | null;
   draft: BookingDraft | Record<string, unknown>;
   current_step: string | null;
   completed_at: string | null;
@@ -111,7 +113,7 @@ export async function getBookingDraftByToken(token: string) {
   const { data, error } = await admin
     .from("booking_drafts")
     .select(
-      "id,resume_token,email,user_id,draft,current_step,completed_at,completed_booking_id,reminder_count,last_reminded_at,updated_at,created_at",
+      "id,resume_token,email,user_id,prepared_by,draft,current_step,completed_at,completed_booking_id,reminder_count,last_reminded_at,updated_at,created_at",
     )
     .eq("resume_token", token)
     .maybeSingle();

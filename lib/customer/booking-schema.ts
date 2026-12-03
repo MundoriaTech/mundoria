@@ -37,6 +37,8 @@ const cleaningStandard = z.enum(["essential", "enhanced", "comprehensive"]);
 
 export const bookingDraftSchema = z.object({
   addressId: z.string().uuid(),
+  /** Resume token of the draft being completed, when continuing one. */
+  resumeToken: z.string().trim().max(128).optional(),
   guestAddress: z
     .object({
       address_line_1: z.string().trim().min(1),

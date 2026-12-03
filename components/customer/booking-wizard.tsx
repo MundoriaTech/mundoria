@@ -392,6 +392,7 @@ export function BookingWizard({
   profileNeedsPhone = false,
   requestedPro = null,
   requestedProCoverage = [],
+  resumePrepared = false,
   returnTo = null,
   suggestFromHistory = true,
   userId,
@@ -415,6 +416,8 @@ export function BookingWizard({
   requestedPro?: string | null;
   /** Postcode districts that cleaner travels to. */
   requestedProCoverage?: string[];
+  /** The resumed draft was prepared by an admin (short-notice rules apply). */
+  resumePrepared?: boolean;
   returnTo?: string | null;
   suggestFromHistory?: boolean;
   userId: string | null;
@@ -443,6 +446,8 @@ export function BookingWizard({
     };
   });
   const [stepIndex, setStepIndex] = useState(0);
+  /** Resumed draft was prepared by an admin on the customer's behalf. */
+  const [preparedResume, setPreparedResume] = useState(resumePrepared);
   const [hydrated, setHydrated] = useState(false);
   const [draftResumeToken, setDraftResumeToken] = useState<string | null>(null);
   const draftSyncTimerRef = useRef<number | null>(null);
@@ -987,9 +992,11 @@ export function BookingWizard({
           draft?: Partial<BookingDraft>;
           email?: string;
           error?: string;
+          preparedByAdmin?: boolean;
           resumeToken?: string;
         };
         if (cancelled || !response.ok || !result.draft) return;
+        setPreparedResume(Boolean(result.preparedByAdmin));
 
         writeDraftResumeToken(result.resumeToken ?? token);
         setDraftResumeToken(result.resumeToken ?? token);
@@ -2157,6 +2164,7 @@ export function BookingWizard({
           durationHours={
             draft.estimatedDurationHours ?? duration?.hours ?? 2
           }
+          minLeadHours={preparedResume ? 0 : BOOKING_MIN_LEAD_HOURS}
           update={update}
         />
       ) : null}
@@ -4013,17 +4021,20 @@ function DateStep({
   collectEmail = true,
   draft,
   durationHours,
+  minLeadHours = BOOKING_MIN_LEAD_HOURS,
   update,
 }: {
   collectEmail?: boolean;
   draft: BookingDraft;
   durationHours: number;
+  /** Admin-prepared bookings may start sooner than the usual notice. */
+  minLeadHours?: number;
   update: <K extends keyof BookingDraft>(
     key: K,
     value: BookingDraft[K],
   ) => void;
 }) {
-  const minDate = earliestBookableDateKey(BOOKING_MIN_LEAD_HOURS);
+  const minDate = earliestBookableDateKey(minLeadHours);
   const selectedDate = isoDateOrEmpty(draft.scheduledDate);
   const selectedLabel = formatBookingDate(selectedDate, {
     weekday: "long",
@@ -4695,7 +4706,7 @@ function CheckoutStep({
         const payload = bookingPayload(savedAddress);
         setPaymentPhase("saving_card");
         const setupResponse = await fetch("/api/bookings/payment-intent", {
-          body: JSON.stringify(payload),
+          body: JSON.stringify({ ...payload, resumeToken: draftResumeToken ?? undefined }),
           headers: { "Content-Type": "application/json" },
           method: "POST",
         });
@@ -4810,6 +4821,7 @@ function CheckoutStep({
           body: JSON.stringify({
             ...payload,
             paymentMethodId: selectedPaymentMethodId,
+            resumeToken: draftResumeToken ?? undefined,
           }),
           headers: { "Content-Type": "application/json" },
           method: "POST",
@@ -4829,7 +4841,7 @@ function CheckoutStep({
           throw new Error("Enter your card details to continue.");
         }
         const setupResponse = await fetch("/api/bookings/payment-intent", {
-          body: JSON.stringify(payload),
+          body: JSON.stringify({ ...payload, resumeToken: draftResumeToken ?? undefined }),
           headers: { "Content-Type": "application/json" },
           method: "POST",
         });

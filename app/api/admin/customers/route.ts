@@ -19,6 +19,7 @@ import {
 } from "@/lib/customer/services";
 import { sendBrandedEmail } from "@/lib/email/send-email";
 import { geocodeAddress } from "@/lib/geo/geocode";
+import { bookingStartUtc } from "@/lib/payments/uk-schedule";
 import { syncSignupToZoho } from "@/lib/zoho/crm";
 import type { BookingDraft, ServiceType } from "@/types/customer";
 
@@ -86,9 +87,16 @@ export async function POST(request: Request) {
   const phone = input.phone.replace(/[^\d+]/g, "");
 
   if (input.booking) {
-    const today = new Date().toISOString().slice(0, 10);
-    if (input.booking.scheduledDate <= today) {
-      return NextResponse.json({ error: "Choose a date from tomorrow onwards." }, { status: 400 });
+    // Admins book on the phone for people who need a clean soon: any future
+    // start is allowed, including later today (inside the usual 48h notice
+    // customers get when booking themselves — the prepared-booking checkout
+    // exempts those). Only a start in the past is refused.
+    const start = bookingStartUtc(input.booking.scheduledDate, input.booking.scheduledTime);
+    if (!start || start.getTime() <= Date.now()) {
+      return NextResponse.json(
+        { error: "Choose a date and time in the future." },
+        { status: 400 },
+      );
     }
   }
 

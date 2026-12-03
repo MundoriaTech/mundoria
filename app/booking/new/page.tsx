@@ -1,4 +1,9 @@
+import { redirect } from "next/navigation";
+
 import { BookingWizard } from "@/components/customer/booking-wizard";
+import { getBookingDraftByToken } from "@/lib/bookings/drafts";
+import { isBookingFlowStepId } from "@/lib/customer/booking-flow";
+import { createAdminClient } from "@/lib/supabase/admin";
 import {
   normalizeStandard,
   recommendedStandardFor,
@@ -122,6 +127,7 @@ export default async function NewBookingPage({
     rebook?: string;
     returnTo?: string;
     service?: string;
+    step?: string;
   };
 }) {
   const supabase = createServerClient();
@@ -139,6 +145,7 @@ export default async function NewBookingPage({
     searchParams,
   );
   let previousCleaner: CleanerPublicProfile | null = null;
+  let resumePrepared = false;
   const fresh = searchParams.fresh === "1" || searchParams.fresh === "true";
   const entryLock: BookingEntryLock = initialDraft?.serviceType
     ? "service"
@@ -276,6 +283,51 @@ export default async function NewBookingPage({
     }
   }
 
+  // Resume link (abandoned-booking reminder, or a booking an admin prepared
+  // for the customer): load the draft here, on the server. Doing it client
+  // side only meant the prepared address — a saved address the wizard can
+  // only see when its owner is signed in — never resolved for signed-out
+  // customers, so checkout bounced them back to the start of a fresh
+  // booking. With the draft and its address loaded up front, and the step
+  // pinned in the URL, every customer continues at checkout (or the sign-in
+  // gate just before it), exactly like a normal booking.
+  if (searchParams.draft) {
+    const row = await getBookingDraftByToken(searchParams.draft).catch(
+      () => null,
+    );
+    if (row && !row.completed_at) {
+      const savedDraft = (row.draft ?? {}) as Partial<BookingDraft>;
+      initialDraft = { ...(initialDraft ?? {}), ...savedDraft };
+      resumePrepared = Boolean(row.prepared_by);
+      if (
+        savedDraft.addressId &&
+        !addresses.some((address) => address.id === savedDraft.addressId)
+      ) {
+        const { data: draftAddress } = await createAdminClient()
+          .from("addresses")
+          .select("*")
+          .eq("id", savedDraft.addressId)
+          .maybeSingle();
+        if (draftAddress) {
+          addresses = [draftAddress as Address, ...addresses];
+        }
+      }
+      if (!searchParams.step) {
+        const step =
+          row.current_step &&
+          row.current_step !== "checkout" &&
+          isBookingFlowStepId(row.current_step)
+            ? row.current_step
+            : user
+              ? "checkout"
+              : "auth";
+        redirect(
+          `/booking/new?draft=${encodeURIComponent(searchParams.draft)}&step=${step}`,
+        );
+      }
+    }
+  }
+
   return (
     <BookingWizard
       cleaningHistory={cleaningHistory}
@@ -296,6 +348,7 @@ export default async function NewBookingPage({
       profileNeedsPhone={profileNeedsPhone}
       requestedPro={requestedProName(searchParams.pro)}
       requestedProCoverage={requestedProCoverage(searchParams.cover)}
+      resumePrepared={resumePrepared}
       returnTo={returnTo}
       suggestFromHistory={!searchParams.rebook}
       userId={user?.id ?? null}

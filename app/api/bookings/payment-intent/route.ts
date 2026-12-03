@@ -29,6 +29,7 @@ import {
   confirmBookingSetupIntentWithSavedCard,
   createBookingSetupIntent,
 } from "@/lib/payments/lifecycle";
+import { getBookingDraftByToken } from "@/lib/bookings/drafts";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getStripe } from "@/lib/stripe/server";
 import type { Address } from "@/types/customer";
@@ -50,20 +51,6 @@ export async function POST(request: Request) {
   ) {
     return NextResponse.json(
       { error: "Workspace cleaning needs a repeat schedule." },
-      { status: 400 },
-    );
-  }
-
-  // Same notice the booking form asks for; stops an old or edited request
-  // booking a clean sooner than that.
-  if (
-    hoursFromNow(parsed.data.scheduledDate, parsed.data.scheduledTime) <
-    BOOKING_MIN_LEAD_HOURS
-  ) {
-    return NextResponse.json(
-      {
-        error: `Choose a time at least ${BOOKING_MIN_LEAD_HOURS} hours from now.`,
-      },
       { status: 400 },
     );
   }
@@ -107,6 +94,32 @@ export async function POST(request: Request) {
       { error: "Address or customer profile not found" },
       { status: 404 },
     );
+  }
+
+  // Same notice the booking form asks for; stops an old or edited request
+  // booking a clean sooner than that. The one exception: a booking an admin
+  // prepared for this customer, which they are continuing from the resume
+  // link — those may start inside the usual notice, so long as the start
+  // is still in the future.
+  const leadHours = hoursFromNow(parsed.data.scheduledDate, parsed.data.scheduledTime);
+  if (leadHours < BOOKING_MIN_LEAD_HOURS) {
+    let preparedExempt = false;
+    if (parsed.data.resumeToken && leadHours > 0) {
+      const draft = await getBookingDraftByToken(parsed.data.resumeToken).catch(
+        () => null,
+      );
+      preparedExempt = Boolean(
+        draft?.prepared_by && !draft.completed_at && draft.user_id === user.id,
+      );
+    }
+    if (!preparedExempt) {
+      return NextResponse.json(
+        {
+          error: `Choose a time at least ${BOOKING_MIN_LEAD_HOURS} hours from now.`,
+        },
+        { status: 400 },
+      );
+    }
   }
 
   if (profile.role !== "customer") {

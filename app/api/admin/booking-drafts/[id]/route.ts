@@ -6,6 +6,7 @@ import { buildAppAuthLink, resolveAppUrl } from "@/lib/auth/send-auth-link-email
 import { bookingDraftResumeUrl } from "@/lib/bookings/drafts";
 import { bookingServiceName, SERVICE_ADD_ONS, serviceDefinition } from "@/lib/customer/services";
 import { sendBrandedEmail } from "@/lib/email/send-email";
+import { bookingStartUtc } from "@/lib/payments/uk-schedule";
 import type { BookingDraft, ServiceType } from "@/types/customer";
 
 const schema = z.object({
@@ -50,8 +51,11 @@ export async function PATCH(request: Request, { params }: { params: { id: string
       { status: 400 },
     );
   }
-  if (input.scheduledDate < new Date().toISOString().slice(0, 10)) {
-    return NextResponse.json({ error: "Choose a date from today onwards." }, { status: 400 });
+  // Same rule as preparing a booking from scratch: any future start,
+  // including inside 24 hours; only the past is refused.
+  const start = bookingStartUtc(input.scheduledDate, input.scheduledTime);
+  if (!start || start.getTime() <= Date.now()) {
+    return NextResponse.json({ error: "Choose a date and time in the future." }, { status: 400 });
   }
 
   const { data: address } = await admin

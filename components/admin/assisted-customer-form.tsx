@@ -77,7 +77,13 @@ export function AssistedCustomerForm() {
       ),
     [service],
   );
-  const tomorrow = new Date(Date.now() + 864e5).toISOString().slice(0, 10);
+  // Bookings can be for later today, so the earliest pickable date is today (UK).
+  const todayUk = new Intl.DateTimeFormat("en-CA", {
+    day: "2-digit",
+    month: "2-digit",
+    timeZone: "Europe/London",
+    year: "numeric",
+  }).format(new Date());
 
   function setB<K extends keyof typeof booking>(key: K, value: string) {
     setBooking((current) => ({ ...current, [key]: value }));
@@ -232,7 +238,7 @@ export function AssistedCustomerForm() {
               </Field>
               <Field label="Date">
                 <DatePickerField
-                  min={tomorrow}
+                  min={todayUk}
                   onChange={(next) => setB("scheduledDate", next)}
                   required
                   value={booking.scheduledDate}
