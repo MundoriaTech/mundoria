@@ -39,10 +39,11 @@ import {
   formatServiceName,
   standardLabel,
 } from "@/lib/customer/services";
+import { PaymentConsole } from "@/components/admin/payment-console";
 import { requireAdmin } from "@/lib/admin/auth";
+import { hasPermission } from "@/lib/admin/permissions";
 import { availableTransitions } from "@/lib/bookings/transitions";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getStripe } from "@/lib/stripe/server";
 import { adminRolesOf } from "@/types/auth";
 import type { Address, OfficeSpaceDraft } from "@/types/customer";
 
@@ -87,6 +88,9 @@ export default async function AdminBookingPage({ params }: { params: { id: strin
   const adminAuth = await requireAdmin();
   const canOverrideStatus = adminAuth
     ? adminRolesOf(adminAuth.profile).includes("management")
+    : false;
+  const canRefundMoney = adminAuth
+    ? hasPermission(adminRolesOf(adminAuth.profile), "refunds:execute")
     : false;
   const statusOptions = availableTransitions(booking);
   const [{ data: promo }, { data: preferredCleaner }, { data: preparer }, { data: redeemedCallback }, { data: cancelledBy }] = await Promise.all([
@@ -147,11 +151,6 @@ export default async function AdminBookingPage({ params }: { params: { id: strin
       offer.expires_at &&
       new Date(offer.expires_at).getTime() > Date.now(),
   );
-  let payment: { id: string; status: string; amount: number; amount_capturable: number } | null = null;
-  if (booking.stripe_payment_intent_id && process.env.STRIPE_SECRET_KEY) {
-    const intent = await getStripe().paymentIntents.retrieve(booking.stripe_payment_intent_id);
-    payment = { id: intent.id, status: intent.status, amount: intent.amount, amount_capturable: intent.amount_capturable };
-  }
   const liveAddress = (booking.address ?? null) as Address | null;
   const editable = (FULLY_EDITABLE_STATUSES as readonly string[]).includes(booking.status);
   const notesOnly = (NOTES_ONLY_STATUSES as readonly string[]).includes(booking.status);
@@ -726,26 +725,7 @@ export default async function AdminBookingPage({ params }: { params: { id: strin
           teamMemberIds={(team ?? []).map((row) => row.cleaner_id)}
         />
       </div>
-      <section className="rounded-xl border bg-card p-4 sm:p-5">
-        <h2 className="font-semibold">Stripe payment</h2>
-        {payment ? (
-          <div className="mt-3 grid gap-2 text-sm sm:grid-cols-3">
-            <p className="break-all">ID: {payment.id}</p>
-            <p>Status: {payment.status}</p>
-            <p>Capturable: {formatMoney(payment.amount_capturable)}</p>
-          </div>
-        ) : (
-          <div className="mt-3 grid gap-2 text-sm sm:grid-cols-3">
-            <p>
-              {booking.stripe_setup_intent_id || booking.stripe_payment_method_id
-                ? "Card saved; the hold is placed about 24 hours before the visit."
-                : "No card saved."}
-            </p>
-            {booking.stripe_setup_intent_id ? <p className="break-all">Setup: {booking.stripe_setup_intent_id}</p> : null}
-            {booking.stripe_payment_method_id ? <p className="break-all">Card: {booking.stripe_payment_method_id}</p> : null}
-          </div>
-        )}
-      </section>
+      <PaymentConsole bookingId={params.id} canRefundMoney={canRefundMoney} />
       <section className="rounded-xl border bg-card p-4 sm:p-5">
         <h2 className="font-semibold">Invoices and statements</h2>
         {financialDocs?.length ? (
