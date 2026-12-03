@@ -787,6 +787,17 @@ export default async function AdminBookingPage({ params }: { params: { id: strin
         offerOpen={Boolean(openOffer)}
         status={booking.status}
       />
+      <DetailSection
+        description="The five independent status dimensions (ADM-04). Kept in step automatically; the legacy booking status remains authoritative until the lifecycle cutover."
+        rows={[
+          { label: "Lifecycle", value: humanize(booking.lifecycle_status) },
+          { label: "Matching", value: humanize(booking.matching_status) },
+          { label: "Attendance", value: humanize(booking.attendance_status) },
+          { label: "Payment", value: humanize(booking.payment_state) },
+          { label: "Payout", value: humanize(booking.payout_state) },
+        ]}
+        title="Status dimensions"
+      />
       <PagedSimpleTable title="Status timeline" rows={(timeline ?? []).map((item) => [ukDateTime(item.created_at), `${item.from_status ?? "created"} → ${item.to_status}`, item.note ?? "-"])} />
       <PagedSimpleTable title="Messages thread" rows={(messages ?? []).map((item) => [ukDateTime(item.created_at), item.sender?.full_name ?? "Unknown", item.content])} />
     </div>
