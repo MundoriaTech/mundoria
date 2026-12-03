@@ -432,19 +432,12 @@ export async function runMatchingEngine(
 
   async function sendCleanerJobOfferEmail() {
     if (winner.emailPreference === false || !winner.email) return false;
-    const { cleanerPayForDisplay } = await import("@/lib/cleaner/pay-display");
-    const shownPay = await cleanerPayForDisplay(
-      bookingId,
-      winner.cleanerId,
-      booking.amount_cleaner,
-    );
     const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
     return sendBrandedEmail({
       data: {
         address: boroughOnly(booking.address.city, booking.address.postcode),
         appUrl,
         bookingId,
-        earnings: shownPay != null ? `£${(Number(shownPay) / 100).toFixed(2)}` : undefined,
         jobUrl: `${appUrl}/cleaner/job/${bookingId}`,
         respondBy: respondBy.toLocaleString("en-GB"),
         scheduledDate: booking.scheduled_date,

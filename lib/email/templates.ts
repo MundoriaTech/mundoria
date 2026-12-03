@@ -727,8 +727,9 @@ function resolveTemplate(
         ].join("\n\n"),
         buttonHref: string(data.jobUrl),
         buttonLabel: "View and accept",
+        // Cleaners don't see earnings on job offers yet, so no earnings
+        // card here (or in the data the senders pass).
         cards: bookingCards(data, [
-          { label: "Estimated earnings", value: data.earnings },
           { label: "Respond by", value: data.respondBy },
         ]),
         intro: hello,
