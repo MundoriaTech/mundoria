@@ -26,6 +26,7 @@ export const ACTION_ITEM_TYPES = [
   "document_expiring",
   "dispute_opened",
   "chargeback_opened",
+  "delivery_failed",
 ] as const;
 
 export type ActionItemType = (typeof ACTION_ITEM_TYPES)[number];

@@ -188,7 +188,9 @@ export default async function AdminBookingPage({ params }: { params: { id: strin
       .order("created_at", { ascending: false }),
     admin
       .from("email_log")
-      .select("id,subject,template,status,error,user_id,recipient_email,created_at")
+      .select(
+        "id,channel,subject,template,status,error,user_id,recipient_email,recipient_phone,created_at",
+      )
       .eq("booking_id", params.id)
       .order("created_at", { ascending: false })
       .limit(100),
@@ -208,12 +210,13 @@ export default async function AdminBookingPage({ params }: { params: { id: strin
   const emailEntries: EmailLogEntry[] = (emailRows ?? []).map((row) => {
     const person = row.user_id ? emailPeopleById.get(row.user_id as string) : undefined;
     return {
+      channel: (row.channel as string | null) ?? "email",
       createdAt: row.created_at as string,
       error: row.error as string | null,
       id: row.id as string,
       recipient: person
         ? `${person.full_name || "Unknown"} (${person.role ?? "account"})`
-        : String(row.recipient_email ?? "Unknown"),
+        : String(row.recipient_email ?? row.recipient_phone ?? "Unknown"),
       status: row.status as string,
       subject: String(row.subject || row.template),
     };

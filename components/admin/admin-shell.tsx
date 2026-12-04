@@ -144,6 +144,12 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
         match: (p) => p === "/admin/cases" || p.startsWith("/admin/cases/"),
       },
       {
+        href: "/admin/delivery",
+        icon: MailWarning,
+        label: "Delivery",
+        match: (p) => p === "/admin/delivery" || p.startsWith("/admin/delivery/"),
+      },
+      {
         href: "/admin/inbox",
         icon: Inbox,
         label: "Inbox",
@@ -253,6 +259,7 @@ const PAGE_SUBTITLES: Record<string, string> = {
   "/admin/leads": "Every prospect, their follow-ups, AI replies and calls, and who needs a person.",
   "/admin/leads/reports": "Weekly lead automation reports.",
   "/admin/cases": "Unified queue across disputes, inbox, safety, and incidents.",
+  "/admin/delivery": "Failed email, SMS and push deliveries that need a look.",
   "/admin/inbox": "Support conversations with customers and cleaners.",
   "/admin/disputes": "Manage and resolve booking disputes.",
   "/admin/safety": "Track and resolve safety incidents and SOS alerts.",

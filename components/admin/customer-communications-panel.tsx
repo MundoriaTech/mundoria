@@ -22,7 +22,7 @@ export function CustomerCommunicationsPanel({
       <section className="rounded-xl border bg-card p-4 sm:p-5">
         <h2 className="font-semibold">Notifications</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          In-app and push notifications sent to this customer
+          In-app notification history for this customer
         </p>
         {notifications.length ? (
           <ul className="mt-4 divide-y text-sm">

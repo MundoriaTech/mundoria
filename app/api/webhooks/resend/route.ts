@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from "crypto";
 import { NextResponse } from "next/server";
 
+import { raiseDeliveryFailureForLog } from "@/lib/email/log";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 /** Later or worse news wins; a late "delivered" never hides a bounce. */
@@ -59,28 +60,48 @@ export async function POST(request: Request) {
   const admin = createAdminClient();
   const { data: rows } = await admin
     .from("email_log")
-    .select("id,status")
+    .select(
+      "id,status,template,subject,user_id,booking_id,recipient_email,channel,error",
+    )
     .eq("provider_message_id", messageId);
-  const toUpdate = (rows ?? []).filter((row) => (RANK[status] ?? 0) >= (RANK[String(row.status)] ?? 0));
+  const toUpdate = (rows ?? []).filter(
+    (row) => (RANK[status] ?? 0) >= (RANK[String(row.status)] ?? 0),
+  );
   if (toUpdate.length) {
+    const bounceError =
+      status === "bounced"
+        ? event.type === "email.suppressed"
+          ? "Not sent: this address is on Resend's suppression list (it bounced or complained before)."
+          : (event.data?.bounce?.message?.slice(0, 500) ?? "Bounced")
+        : status === "complained"
+          ? "Recipient marked the message as spam"
+          : null;
     await admin
       .from("email_log")
       .update({
         status,
         updated_at: new Date().toISOString(),
-        ...(status === "bounced"
-          ? {
-              error:
-                event.type === "email.suppressed"
-                  ? "Not sent: this address is on Resend's suppression list (it bounced or complained before)."
-                  : (event.data?.bounce?.message?.slice(0, 500) ?? "Bounced"),
-            }
-          : {}),
+        ...(bounceError ? { error: bounceError } : {}),
       })
       .in(
         "id",
         toUpdate.map((row) => row.id),
       );
+    if (status === "bounced" || status === "complained") {
+      for (const row of toUpdate) {
+        await raiseDeliveryFailureForLog({
+          bookingId: (row.booking_id as string | null) ?? null,
+          channel: (row.channel as "email" | null) ?? "email",
+          error: bounceError ?? (row.error as string | null),
+          logId: row.id as string,
+          recipient: (row.recipient_email as string | null) ?? null,
+          status,
+          subject: (row.subject as string | null) ?? null,
+          template: (row.template as string) || "email",
+          userId: (row.user_id as string | null) ?? null,
+        });
+      }
+    }
   }
   return NextResponse.json({ updated: toUpdate.length });
 }

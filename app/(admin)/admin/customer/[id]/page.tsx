@@ -161,7 +161,9 @@ export default async function AdminCustomerPage({
       .limit(20),
     admin
       .from("email_log")
-      .select("id,subject,template,status,error,recipient_email,created_at")
+      .select(
+        "id,channel,subject,template,status,error,recipient_email,recipient_phone,created_at",
+      )
       .eq("user_id", params.id)
       .order("created_at", { ascending: false })
       .limit(40),
@@ -449,10 +451,16 @@ export default async function AdminCustomerPage({
 
       <CustomerCommunicationsPanel
         emails={(emailRows ?? []).map((row) => ({
+          channel: (row.channel as string | null) ?? "email",
           createdAt: row.created_at as string,
           error: (row.error as string | null) ?? null,
           id: row.id as string,
-          recipient: String(row.recipient_email ?? profile.email ?? "Customer"),
+          recipient: String(
+            row.recipient_email ??
+              row.recipient_phone ??
+              profile.email ??
+              "Customer",
+          ),
           status: row.status as string,
           subject: String(row.subject || row.template),
         }))}
