@@ -91,13 +91,13 @@ export default async function HowItWorksPage() {
           className="relative mx-auto w-full max-w-[1320px] px-4 pb-16 sm:px-6 lg:hidden"
           style={{ paddingTop: `calc(${LANDING_NAV_BLOCK} + 2.5rem)` }}
         >
-          <div className="max-w-sm text-[2.65rem] font-semibold leading-[0.98] tracking-[-0.04em] text-[#504477]">
+          <h1 className="max-w-sm text-[2.65rem] font-semibold leading-[0.98] tracking-[-0.04em] text-[#504477]">
             How
             <br />
             Mundoria
             <br />
             works
-          </div>
+          </h1>
           <p className="mt-4 max-w-[17rem] text-sm leading-6 text-[#1a191d]">
             Mundoria is designed so customers never feel like they’re filling
             in an insurance form, tell us what you need, see a clear estimate,

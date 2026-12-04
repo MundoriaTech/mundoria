@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { SessionTimeoutGuard } from "@/components/auth/session-timeout-guard";
 import {
@@ -27,6 +27,8 @@ import {
   appParentBackLink,
   DashboardBackLink,
 } from "@/components/shared/dashboard-back-link";
+import { useDialogFocus } from "@/hooks/use-dialog-focus";
+import { CommandScope, CommandMenuTrigger } from "@/components/shared/command-menu";
 import { NotificationBell } from "@/components/shared/notification-bell";
 import { OneSignalEnroll } from "@/components/shared/onesignal-enroll";
 import { clearPersonalBrowserData } from "@/lib/auth/clear-personal-data";
@@ -282,6 +284,9 @@ export function CleanerShell({
   const router = useRouter();
   const desktop = useIsDesktop();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const drawerRef = useRef<HTMLElement>(null);
+  useDialogFocus(drawerRef, drawerOpen, () => setDrawerOpen(false));
+  useEffect(() => { if (desktop) setDrawerOpen(false); }, [desktop]);
   const [signingOut, setSigningOut] = useState(false);
 
   const awaiting = isAwaitingApproval(cleaner);
@@ -308,19 +313,7 @@ export function CleanerShell({
     setDrawerOpen(false);
   }, [pathname]);
 
-  useEffect(() => {
-    if (!drawerOpen) return;
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setDrawerOpen(false);
-    }
-    window.addEventListener("keydown", onKey);
-    return () => {
-      document.body.style.overflow = previous;
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [drawerOpen]);
+
 
   const accountBanner =
     cleaner.status !== "certified" &&
@@ -331,11 +324,12 @@ export function CleanerShell({
 
   return (
     <>
+      <CommandScope items={navItems} />
       <SessionTimeoutGuard audience="cleaner" />
       <OneSignalEnroll />
 
       <div
-        className="min-h-screen bg-white text-[#000]"
+        className="min-h-dvh bg-white text-[#000]"
         style={{ fontFamily: "'Instrument Sans', system-ui, sans-serif" }}
       >
         {!desktop ? (
@@ -350,9 +344,14 @@ export function CleanerShell({
             ) : null}
 
             <aside
-              className={cn(
-                "fixed inset-y-0 left-0 z-50 flex w-[min(19rem,88vw)] flex-col bg-[#F3F4F6] shadow-2xl transition-transform duration-200 ease-out",
-                drawerOpen ? "translate-x-0" : "-translate-x-full",
+              ref={drawerRef}
+        role="dialog"
+        aria-modal={drawerOpen || undefined}
+        aria-label="Navigation menu"
+        tabIndex={-1}
+        className={cn(
+                "fixed inset-y-0 left-0 z-50 flex w-[min(19rem,88vw)] flex-col overflow-y-auto overscroll-contain pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] bg-[#F3F4F6] shadow-2xl transition-transform duration-200 ease-out",
+                drawerOpen ? "translate-x-0 visible" : "-translate-x-full invisible pointer-events-none",
               )}
             >
               <div className="flex items-center justify-between p-5">
@@ -426,6 +425,7 @@ export function CleanerShell({
                   </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-1.5">
+                  <CommandMenuTrigger />
                   <NotificationBell userId={profile.id} />
                   <AccountMenu
                     items={CLEANER_ACCOUNT_MENU}
@@ -439,8 +439,8 @@ export function CleanerShell({
         ) : null}
 
         {desktop ? (
-          <div className="mx-auto flex min-h-screen max-w-[1600px] gap-5 p-5">
-            <aside className="sticky top-5 h-[calc(100vh-40px)] w-[280px] shrink-0">
+          <div className="mx-auto flex min-h-dvh max-w-[1600px] gap-5 p-5">
+            <aside className="sticky top-5 h-[calc(100dvh-40px)] w-[280px] shrink-0">
               <CleanerSidebarFull
                 awaiting={awaiting}
                 onLogout={() => void logout()}
@@ -495,6 +495,7 @@ export function CleanerShell({
                 </div>
 
                 <div className="flex h-[98px] shrink-0 items-center gap-4 rounded-[22px] bg-[#F3F4F6] px-4">
+                  <CommandMenuTrigger />
                   <NotificationBell userId={profile.id} />
                   <AccountMenu
                     items={CLEANER_ACCOUNT_MENU}
@@ -518,7 +519,7 @@ export function CleanerShell({
             </main>
           </div>
         ) : (
-          <div className="min-h-[calc(100vh-3.5rem)] bg-[#F3F4F6] px-3 py-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:px-4 sm:py-5">
+          <div className="min-h-[calc(100dvh-3.5rem)] bg-[#F3F4F6] px-3 py-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:px-4 sm:py-5">
             {backLink ? (
               <DashboardBackLink
                 className="mb-3 -ml-1"

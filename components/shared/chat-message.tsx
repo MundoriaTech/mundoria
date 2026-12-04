@@ -59,7 +59,7 @@ export function ChatMessage({
               {attachments.map((attachment) =>
                 attachment.type === "audio" ? (
                   <audio
-                    className="w-full min-w-[220px]"
+                    className="w-full min-w-0 sm:min-w-[220px]"
                     controls
                     key={attachment.url}
                     preload="metadata"

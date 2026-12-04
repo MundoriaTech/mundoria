@@ -157,6 +157,10 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(callback);
   }
 
+  if (pathname === "/dev/ui-review" && process.env.MUNDORIA_UI_TESTS === "1") {
+    return NextResponse.next();
+  }
+
   if (!hasSupabasePublicConfig()) {
     if (pathname.startsWith("/api/")) {
       return NextResponse.json(

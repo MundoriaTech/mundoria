@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import Script from "next/script";
 
 import "maplibre-gl/dist/maplibre-gl.css";
@@ -11,6 +11,8 @@ import { AuthHashHandler } from "@/components/auth/auth-hash-handler";
 import { AttributionCapture } from "@/components/shared/attribution-capture";
 import { PageTransition } from "@/components/shared/page-transition";
 import { ScrollToTopOnLoad } from "@/components/shared/scroll-to-top-on-load";
+import { ViewportObserver } from "@/components/shared/viewport-observer";
+import { CommandMenuProvider } from "@/components/shared/command-menu";
 import { sora } from "@/lib/fonts";
 import { getGtmId } from "@/lib/analytics/gtm";
 import {
@@ -22,6 +24,7 @@ import {
 } from "@/lib/seo/site";
 
 const GTM_ID = getGtmId();
+export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover" };
 
 export const metadata: Metadata = {
   metadataBase: new URL(getSiteUrl()),
@@ -91,12 +94,15 @@ export default function RootLayout({
         ) : null}
         <ThemeProvider>
           <FeedbackProvider>
+            <CommandMenuProvider>
             <AnalyticsProvider>
+              <ViewportObserver />
               <AuthHashHandler />
               <AttributionCapture />
               <ScrollToTopOnLoad />
               <PageTransition>{children}</PageTransition>
             </AnalyticsProvider>
+            </CommandMenuProvider>
           </FeedbackProvider>
         </ThemeProvider>
       </body>

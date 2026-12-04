@@ -64,7 +64,7 @@ export function ActionItemControls({
   }
 
   return (
-    <div className="min-w-[260px]">
+    <div className="w-full min-w-0 sm:min-w-[260px]">
       <div className="flex flex-wrap items-center gap-2">
         {status === "open" ? (
           <Button

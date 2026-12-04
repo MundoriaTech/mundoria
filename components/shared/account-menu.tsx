@@ -16,6 +16,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
+import { useSafeHover } from "@/hooks/use-safe-hover";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
@@ -56,7 +57,7 @@ export function AccountMenu({
   const [signingOut, setSigningOut] = useState(false);
   const [canHover, setCanHover] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
-  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hover = useSafeHover(() => setOpen(false));
   const firstName = profile.full_name.trim().split(/\s+/)[0] || "Account";
   const isPanel = variant === "panel";
 
@@ -68,23 +69,14 @@ export function AccountMenu({
     return () => media.removeEventListener("change", sync);
   }, []);
 
-  useEffect(() => {
-    return () => {
-      if (closeTimer.current) clearTimeout(closeTimer.current);
-    };
-  }, []);
 
   function openFromHover() {
     if (!canHover) return;
-    if (closeTimer.current) clearTimeout(closeTimer.current);
+    hover.cancel();
     setOpen(true);
   }
 
-  function scheduleClose() {
-    if (!canHover) return;
-    if (closeTimer.current) clearTimeout(closeTimer.current);
-    closeTimer.current = setTimeout(() => setOpen(false), 140);
-  }
+  const scheduleClose = hover.leave;
 
   useEffect(() => {
     setOpen(false);
@@ -141,6 +133,7 @@ export function AccountMenu({
   return (
     <div
       className={cn("relative", isPanel && "min-w-0")}
+      onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}
       onMouseEnter={openFromHover}
       onMouseLeave={scheduleClose}
       ref={rootRef}
@@ -155,7 +148,7 @@ export function AccountMenu({
         }
         onClick={() => {
           if (canHover) {
-            if (closeTimer.current) clearTimeout(closeTimer.current);
+            hover.cancel();
             setOpen(true);
             return;
           }

@@ -1,0 +1,315 @@
+{
+  "date": "2026-12-03",
+  "engine": "Chromium 158 (headless Linux)",
+  "screenSizes": [
+    [
+      320,
+      568
+    ],
+    [
+      360,
+      740
+    ],
+    [
+      390,
+      844
+    ],
+    [
+      430,
+      932
+    ],
+    [
+      768,
+      1024
+    ],
+    [
+      844,
+      390
+    ],
+    [
+      1024,
+      768
+    ],
+    [
+      1440,
+      900
+    ],
+    [
+      1920,
+      1080
+    ]
+  ],
+  "results": [
+    {
+      "name": "address selection with keyboard stays closed and preserves the chosen value",
+      "project": "chromium",
+      "status": "passed"
+    },
+    {
+      "name": "mobile tap selects suggestions without losing the click on blur",
+      "project": "chromium",
+      "status": "passed"
+    },
+    {
+      "name": "command menu supports search, Escape and restored focus",
+      "project": "chromium",
+      "status": "passed"
+    },
+    {
+      "name": "undo restores the reversible item",
+      "project": "chromium",
+      "status": "passed"
+    },
+    {
+      "name": "short drag leaves the sheet open; a full drag dismisses it",
+      "project": "chromium",
+      "status": "passed"
+    },
+    {
+      "name": "reduced motion stops decorative animation",
+      "project": "chromium",
+      "status": "passed"
+    },
+    {
+      "name": "/ fits phone, tablet, landscape and desktop",
+      "project": "chromium",
+      "status": "passed"
+    },
+    {
+      "name": "/about fits phone, tablet, landscape and desktop",
+      "project": "chromium",
+      "status": "passed"
+    },
+    {
+      "name": "/contact fits phone, tablet, landscape and desktop",
+      "project": "chromium",
+      "status": "passed"
+    },
+    {
+      "name": "/how-it-works fits phone, tablet, landscape and desktop",
+      "project": "chromium",
+      "status": "passed"
+    },
+    {
+      "name": "/for-cleaners fits phone, tablet, landscape and desktop",
+      "project": "chromium",
+      "status": "passed"
+    },
+    {
+      "name": "/faq fits phone, tablet, landscape and desktop",
+      "project": "chromium",
+      "status": "passed"
+    },
+    {
+      "name": "/help fits phone, tablet, landscape and desktop",
+      "project": "chromium",
+      "status": "passed"
+    },
+    {
+      "name": "/blog fits phone, tablet, landscape and desktop",
+      "project": "chromium",
+      "status": "passed"
+    },
+    {
+      "name": "/house-cleaning fits phone, tablet, landscape and desktop",
+      "project": "chromium",
+      "status": "passed"
+    },
+    {
+      "name": "/house-cleaning/regular fits phone, tablet, landscape and desktop",
+      "project": "chromium",
+      "status": "passed"
+    },
+    {
+      "name": "/house-cleaning/one-off fits phone, tablet, landscape and desktop",
+      "project": "chromium",
+      "status": "passed"
+    },
+    {
+      "name": "/house-cleaning/deep fits phone, tablet, landscape and desktop",
+      "project": "chromium",
+      "status": "passed"
+    },
+    {
+      "name": "/house-cleaning/birmingham/edgbaston fits phone, tablet, landscape and desktop",
+      "project": "chromium",
+      "status": "passed"
+    },
+    {
+      "name": "/house-cleaning/smethwick fits phone, tablet, landscape and desktop",
+      "project": "chromium",
+      "status": "passed"
+    },
+    {
+      "name": "/moving-cleaning fits phone, tablet, landscape and desktop",
+      "project": "chromium",
+      "status": "passed"
+    },
+    {
+      "name": "/moving-cleaning/move-in-move-out fits phone, tablet, landscape and desktop",
+      "project": "chromium",
+      "status": "passed"
+    },
+    {
+      "name": "/moving-cleaning/end-of-tenancy fits phone, tablet, landscape and desktop",
+      "project": "chromium",
+      "status": "passed"
+    },
+    {
+      "name": "/workspace-cleaning fits phone, tablet, landscape and desktop",
+      "project": "chromium",
+      "status": "passed"
+    },
+    {
+      "name": "/workspace-cleaning/office fits phone, tablet, landscape and desktop",
+      "project": "chromium",
+      "status": "passed"
+    },
+    {
+      "name": "/workspace-cleaning/retail-and-hospitality fits phone, tablet, landscape and desktop",
+      "project": "chromium",
+      "status": "passed"
+    },
+    {
+      "name": "/workspace-cleaning/education fits phone, tablet, landscape and desktop",
+      "project": "chromium",
+      "status": "passed"
+    },
+    {
+      "name": "/workspace-cleaning/communal-areas fits phone, tablet, landscape and desktop",
+      "project": "chromium",
+      "status": "passed"
+    },
+    {
+      "name": "/airbnb-cleaning fits phone, tablet, landscape and desktop",
+      "project": "chromium",
+      "status": "passed"
+    },
+    {
+      "name": "/airbnb-cleaning/shortlet fits phone, tablet, landscape and desktop",
+      "project": "chromium",
+      "status": "passed"
+    },
+    {
+      "name": "/airbnb-cleaning/serviced fits phone, tablet, landscape and desktop",
+      "project": "chromium",
+      "status": "passed"
+    },
+    {
+      "name": "/recovery-cleaning fits phone, tablet, landscape and desktop",
+      "project": "chromium",
+      "status": "passed"
+    },
+    {
+      "name": "/recovery-cleaning/pregnancy-and-postpartum fits phone, tablet, landscape and desktop",
+      "project": "chromium",
+      "status": "passed"
+    },
+    {
+      "name": "/recovery-cleaning/hospital-discharge fits phone, tablet, landscape and desktop",
+      "project": "chromium",
+      "status": "passed"
+    },
+    {
+      "name": "/recovery-cleaning/bereavement-support fits phone, tablet, landscape and desktop",
+      "project": "chromium",
+      "status": "passed"
+    },
+    {
+      "name": "/domestic-cleaning fits phone, tablet, landscape and desktop",
+      "project": "chromium",
+      "status": "passed"
+    },
+    {
+      "name": "/housekeeping fits phone, tablet, landscape and desktop",
+      "project": "chromium",
+      "status": "passed"
+    },
+    {
+      "name": "/spring-cleaning fits phone, tablet, landscape and desktop",
+      "project": "chromium",
+      "status": "passed"
+    },
+    {
+      "name": "/ironing fits phone, tablet, landscape and desktop",
+      "project": "chromium",
+      "status": "passed"
+    },
+    {
+      "name": "/laundry-cleaning fits phone, tablet, landscape and desktop",
+      "project": "chromium",
+      "status": "passed"
+    },
+    {
+      "name": "/fridge-cleaning fits phone, tablet, landscape and desktop",
+      "project": "chromium",
+      "status": "passed"
+    },
+    {
+      "name": "/oven-cleaning fits phone, tablet, landscape and desktop",
+      "project": "chromium",
+      "status": "passed"
+    },
+    {
+      "name": "/window-cleaning fits phone, tablet, landscape and desktop",
+      "project": "chromium",
+      "status": "passed"
+    },
+    {
+      "name": "/cabinet-cleaning fits phone, tablet, landscape and desktop",
+      "project": "chromium",
+      "status": "passed"
+    },
+    {
+      "name": "/patio-cleaning fits phone, tablet, landscape and desktop",
+      "project": "chromium",
+      "status": "passed"
+    },
+    {
+      "name": "/bathroom-cleaning fits phone, tablet, landscape and desktop",
+      "project": "chromium",
+      "status": "passed"
+    },
+    {
+      "name": "/linen-change fits phone, tablet, landscape and desktop",
+      "project": "chromium",
+      "status": "passed"
+    },
+    {
+      "name": "/privacy fits phone, tablet, landscape and desktop",
+      "project": "chromium",
+      "status": "passed"
+    },
+    {
+      "name": "/terms fits phone, tablet, landscape and desktop",
+      "project": "chromium",
+      "status": "passed"
+    },
+    {
+      "name": "/cookies fits phone, tablet, landscape and desktop",
+      "project": "chromium",
+      "status": "passed"
+    },
+    {
+      "name": "/book-2-get-1-free fits phone, tablet, landscape and desktop",
+      "project": "chromium",
+      "status": "passed"
+    },
+    {
+      "name": "/dev/ui-review fits phone, tablet, landscape and desktop",
+      "project": "chromium",
+      "status": "passed"
+    },
+    {
+      "name": "simulated software keyboard keeps suggestions visible and clears the booking footer",
+      "project": "chromium",
+      "status": "passed"
+    },
+    {
+      "name": "room controls retain 44px targets at narrow phone widths",
+      "project": "chromium",
+      "status": "passed"
+    }
+  ],
+  "note": "Combined initial sweep and affected-case retest after fixing the mobile How it works heading. Physical keyboards, authenticated pages and Stripe operations not covered."
+}

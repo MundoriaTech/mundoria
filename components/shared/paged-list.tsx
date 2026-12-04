@@ -81,7 +81,7 @@ export function PagedTable<T>({
 
   return (
     <div className={cn("min-w-0", className)}>
-      <div className={cn("overflow-x-auto", tableClassName)}>
+      <div aria-label="Scrollable results" role="region" tabIndex={0} className={cn("max-w-full overflow-x-auto overscroll-x-contain rounded-lg", tableClassName)}>
         <table className={cn("w-full text-sm", minWidthClassName)}>
           <thead>
             <tr>

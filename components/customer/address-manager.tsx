@@ -2,6 +2,7 @@
 
 import { Check, Pencil, Plus, Trash2, X } from "lucide-react";
 import {
+  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
@@ -9,7 +10,9 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { useRouter } from "next/navigation";
 
+import { floatingListPosition } from "@/lib/ui/viewport";
 import { FormField } from "@/components/auth/form-field";
 import { ActionError } from "@/components/shared/action-error";
 import { useFeedback } from "@/components/shared/feedback-provider";
@@ -69,7 +72,9 @@ export function AddressManager({
   initialAddresses: Address[];
   userId: string;
 }) {
-  const { confirm, error: showError, success } = useFeedback();
+  const { toast, error: showError, success } = useFeedback();
+  const router = useRouter();
+  const removing = useRef(new Set<string>());
   const [addresses, setAddresses] = useState(initialAddresses);
   const [editing, setEditing] = useState<Address | null>(null);
   const [showForm, setShowForm] = useState(false);
@@ -97,41 +102,36 @@ export function AddressManager({
   }
 
   async function removeAddress(address: Address) {
-    const label = address.label ?? "this address";
-    const ok = await confirm({
-      action: "Delete address",
-      description: `Remove ${label} from your saved places? You can always add it again later.`,
-      title: "Delete this address?",
-      variant: "destructive",
+    if (removing.current.has(address.id)) return;
+    removing.current.add(address.id);
+    const index = addresses.findIndex((item) => item.id === address.id);
+    const restoreList = () => setAddresses((current) => {
+      if (current.some((item) => item.id === address.id)) return current;
+      const next = [...current];
+      next.splice(Math.max(0, index), 0, address);
+      return next;
     });
-    if (!ok) return;
-
-    const { error } = await createBrowserClient()
-      .from("addresses")
-      .delete()
-      .eq("id", address.id);
-
-    if (error) {
-      const stillBooked =
-        error.code === "23503" || /foreign key constraint/i.test(error.message);
-      showError({
-        description: stillBooked
-          ? "This place is still on a booking. Refresh the page and delete it again."
-          : error.message,
-        onRetry: () => void removeAddress(address),
-        title: "Couldn’t delete this address",
-      });
-      return;
+    setAddresses((current) => current.filter((item) => item.id !== address.id));
+    const archivedAt = new Date().toISOString();
+    try {
+      const { data, error } = await createBrowserClient().from("addresses")
+        .update({ archived_at: archivedAt }).eq("id", address.id).eq("customer_id", userId)
+        .is("archived_at", null).select("id").maybeSingle();
+      if (error || !data) throw error ?? new Error("This address has already changed. Refresh and try again.");
+      toast({ title: "Address removed", note: "Your existing bookings keep this address.", onUndo: async () => {
+        const { data: restored, error: undoError } = await createBrowserClient().from("addresses")
+          .update({ archived_at: null }).eq("id", address.id).eq("customer_id", userId)
+          .eq("archived_at", archivedAt).select("*").maybeSingle();
+        if (undoError || !restored) throw undoError ?? new Error("Address changed since removal.");
+        setAddresses((current) => current.some((item) => item.id === address.id) ? current : [...current, restored as Address]);
+        router.refresh();
+      } });
+    } catch (error) {
+      restoreList();
+      showError({ title: "Couldn’t remove this address", description: error instanceof Error ? error.message : "Please try again." });
+    } finally {
+      removing.current.delete(address.id);
     }
-
-    setAddresses((current) =>
-      current.filter((item) => item.id !== address.id),
-    );
-    success({
-      kind: "deleted",
-      title: "Address removed",
-      note: "One less place on the list.",
-    });
   }
 
   return (
@@ -525,7 +525,7 @@ export function AddressForm({
   return (
     <form className="space-y-4" onSubmit={submit}>
       {error ? (
-        <ActionError message={error} title="Couldn’t save this address" />
+        <ActionError message={error} title={localOnly ? "Check your address" : "Couldn’t save this address"} />
       ) : null}
 
       {/* Asked first: a guest's address is saved as soon as they pick it. */}
@@ -600,6 +600,7 @@ export function AddressForm({
             value={values.address_line_1}
             onQueryChange={(next) => {
               update("address_line_1", next);
+              setError(null);
               setDetail({ auto: false, house: "", needed: false, street: "" });
               if (loadedAddressId && onClearSelection) {
                 syncedAddressIdRef.current = null;
@@ -782,245 +783,171 @@ function houseDetailFor(
   return { auto: Boolean(house && street), house, needed: true, street };
 }
 
-function AddressAutocompleteInput({
-  apiKey,
-  id,
-  label,
-  onPlaceSelected,
-  onQueryChange,
-  value,
+export function AddressAutocompleteInput({
+  apiKey, id, label, onPlaceSelected, onQueryChange, value,
 }: {
-  apiKey: string;
-  id: string;
-  label: string;
+  apiKey: string; id: string; label: string;
   onPlaceSelected: (place: GeoapifyFeature, typed?: GeoapifyParsedQuery | null) => void;
-  onQueryChange: (value: string) => void;
-  value: string;
+  onQueryChange: (value: string) => void; value: string;
 }) {
   const [suggestions, setSuggestions] = useState<GeoapifyFeature[]>([]);
-  // Geoapify's reading of what was typed (e.g. the house number), kept with
-  // the suggestions it came with.
   const parsedQueryRef = useRef<GeoapifyParsedQuery | null>(null);
+  // Only typing starts a search. A formatted selection must not search again.
+  const [query, setQuery] = useState<string | null>(null);
+  const [focused, setFocused] = useState(false);
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
-  const [mounted, setMounted] = useState(false);
-  const [menuBox, setMenuBox] = useState<{
-    left: number;
-    maxHeight: number;
-    top: number;
-    width: number;
-  } | null>(null);
-  const blurTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [active, setActive] = useState(-1);
+  const [menuBox, setMenuBox] = useState<ReturnType<typeof floatingListPosition> | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const menuRef = useRef<HTMLUListElement>(null);
+  const menuPointer = useRef(false);
+  const pointerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const listId = `${id}-suggestions`;
 
   useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  useEffect(() => {
-    if (value.trim().length < 3) {
-      setSuggestions([]);
-      setOpen(false);
-      setFetchError(null);
+    if (!focused || query === null || query.trim().length < 3) {
+      setSuggestions([]); setOpen(false); setLoading(false); setFetchError(null);
       return;
     }
-
     const controller = new AbortController();
-    const timeout = setTimeout(async () => {
-      setLoading(true);
-      setFetchError(null);
+    setLoading(true); setOpen(true); setFetchError(null); setSuggestions([]); setActive(-1);
+    const timer = setTimeout(async () => {
       try {
         const url = new URL("https://api.geoapify.com/v1/geocode/autocomplete");
         url.searchParams.set("apiKey", apiKey);
         url.searchParams.set("filter", "countrycode:gb");
         url.searchParams.set("format", "geojson");
         url.searchParams.set("limit", "6");
-        url.searchParams.set("text", value);
-
+        url.searchParams.set("text", query);
         const response = await fetch(url, { signal: controller.signal });
-        if (!response.ok) {
-          setSuggestions([]);
-          setOpen(true);
-          setFetchError("Address search failed. Try again in a moment.");
-          return;
-        }
-
+        if (!response.ok) throw new Error("Address search is unavailable. Please try again.");
         const data = (await response.json()) as GeoapifyAutocompleteResponse;
+        if (controller.signal.aborted) return;
         parsedQueryRef.current = data.query?.parsed ?? null;
         setSuggestions(data.features ?? []);
-        setOpen(true);
       } catch (error) {
-        if ((error as Error).name !== "AbortError") {
-          setSuggestions([]);
-          setOpen(true);
-          setFetchError("Couldn’t reach address search.");
-        }
+        if (!controller.signal.aborted) setFetchError(error instanceof Error ? error.message : "Couldn’t reach address search.");
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     }, 250);
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [apiKey, query, focused]);
 
-    return () => {
-      controller.abort();
-      clearTimeout(timeout);
-    };
-  }, [apiKey, value]);
-
-  const syncMenuBox = () => {
+  const syncMenuBox = useCallback(() => {
     const node = rootRef.current;
     if (!node) return;
-    const rect = node.getBoundingClientRect();
     const viewport = window.visualViewport;
-    const viewportHeight = viewport?.height ?? window.innerHeight;
-    const viewportTop = viewport?.offsetTop ?? 0;
-    const viewportBottom = viewportTop + viewportHeight;
-    const gap = 6;
-    const spaceBelow = viewportBottom - rect.bottom - gap;
-    const spaceAbove = rect.top - viewportTop - gap;
-    const openUpward = spaceBelow < 160 && spaceAbove > spaceBelow;
-    const available = Math.max(96, openUpward ? spaceAbove : spaceBelow);
-    const maxHeight = Math.min(288, available);
-    const top = openUpward
-      ? Math.max(viewportTop + 8, rect.top - gap - maxHeight)
-      : rect.bottom + gap;
-    setMenuBox({
-      left: rect.left,
-      maxHeight,
-      top,
-      width: rect.width,
-    });
-  };
+    setMenuBox(floatingListPosition(node.getBoundingClientRect(), {
+      height: viewport?.height ?? window.innerHeight,
+      width: viewport?.width ?? window.innerWidth,
+      top: viewport?.offsetTop ?? 0,
+      left: viewport?.offsetLeft ?? 0,
+    }));
+  }, []);
 
   useLayoutEffect(() => {
-    if (!open) {
-      setMenuBox(null);
-      return;
-    }
+    if (!open) { setMenuBox(null); return; }
     syncMenuBox();
     const viewport = window.visualViewport;
+    const resize = new ResizeObserver(syncMenuBox);
+    if (rootRef.current) resize.observe(rootRef.current);
     window.addEventListener("resize", syncMenuBox);
     window.addEventListener("scroll", syncMenuBox, true);
     viewport?.addEventListener("resize", syncMenuBox);
     viewport?.addEventListener("scroll", syncMenuBox);
     return () => {
+      resize.disconnect();
       window.removeEventListener("resize", syncMenuBox);
       window.removeEventListener("scroll", syncMenuBox, true);
       viewport?.removeEventListener("resize", syncMenuBox);
       viewport?.removeEventListener("scroll", syncMenuBox);
     };
-  }, [open, suggestions.length, loading]);
+  }, [open, syncMenuBox]);
 
   useEffect(() => {
-    function onPointerDown(event: MouseEvent) {
+    function outside(event: PointerEvent) {
       const target = event.target as Node;
-      if (
-        rootRef.current?.contains(target) ||
-        menuRef.current?.contains(target)
-      ) {
-        return;
+      menuPointer.current = Boolean(menuRef.current?.contains(target));
+      if (!rootRef.current?.contains(target) && !menuPointer.current) {
+        setOpen(false); setFocused(false);
       }
-      setOpen(false);
     }
-    document.addEventListener("mousedown", onPointerDown);
-    return () => document.removeEventListener("mousedown", onPointerDown);
+    function released() {
+      pointerTimer.current = setTimeout(() => { menuPointer.current = false; }, 0);
+    }
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("pointerup", released);
+    document.addEventListener("pointercancel", released);
+    return () => {
+      if (pointerTimer.current) clearTimeout(pointerTimer.current);
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("pointerup", released);
+      document.removeEventListener("pointercancel", released);
+    };
   }, []);
 
-  const showMenu =
-    mounted && open && menuBox && (suggestions.length > 0 || loading || fetchError);
+  useEffect(() => {
+    if (active >= 0) document.getElementById(`${listId}-${active}`)?.scrollIntoView({ block: "nearest" });
+  }, [active, listId]);
 
-  return (
-    <div className="relative" ref={rootRef}>
-      <FormField htmlFor={id} label={label} plain>
-        <Input
-          autoComplete="off"
-          id={id}
-          onBlur={() => {
-            blurTimer.current = setTimeout(() => setOpen(false), 180);
-          }}
-          onChange={(event) => onQueryChange(event.target.value)}
-          onFocus={() => {
-            if (blurTimer.current) clearTimeout(blurTimer.current);
-            if (suggestions.length || fetchError) setOpen(true);
-          }}
-          placeholder=" "
-          ref={inputRef}
-          required
-          value={value}
-        />
-      </FormField>
-      {showMenu
-        ? createPortal(
-            <ul
-              className="fixed z-[120] overflow-auto overscroll-contain rounded-xl border border-[#d9ccef] bg-white p-1 shadow-[0_16px_40px_rgba(28,19,59,0.18)]"
-              ref={menuRef}
-              role="listbox"
-              style={{
-                left: menuBox.left,
-                maxHeight: menuBox.maxHeight,
-                top: menuBox.top,
-                width: menuBox.width,
-              }}
-            >
-              {loading ? (
-                <li className="px-3 py-2 text-sm text-muted-foreground">
-                  Searching addresses…
-                </li>
-              ) : null}
-              {fetchError && !loading ? (
-                <li className="px-3 py-2 text-sm text-amber-800">{fetchError}</li>
-              ) : null}
-              {suggestions.map((suggestion) => {
-                const primary =
-                  suggestion.properties.formatted ||
-                  suggestion.properties.address_line1 ||
-                  "Address";
-                return (
-                  <li
-                    key={`${suggestion.properties.lat}-${suggestion.properties.lon}-${primary}`}
-                  >
-                    <button
-                      className="block w-full rounded-lg px-3 py-2.5 text-left text-sm transition hover:bg-[#efe6ff] touch-manipulation"
-                      onMouseDown={(event) => event.preventDefault()}
-                      onClick={() => {
-                        if (blurTimer.current) clearTimeout(blurTimer.current);
-                        const formatted =
-                          suggestion.properties.formatted ||
-                          suggestion.properties.address_line1 ||
-                          value;
-                        onQueryChange(formatted);
-                        onPlaceSelected(suggestion, parsedQueryRef.current);
-                        setOpen(false);
-                        setSuggestions([]);
-                      }}
-                      type="button"
-                    >
-                      <span className="font-medium text-[#1c133b]">
-                        {primary}
-                      </span>
-                      {suggestion.properties.city ||
-                      suggestion.properties.postcode ? (
-                        <span className="mt-0.5 block text-xs text-muted-foreground">
-                          {[
-                            suggestion.properties.city,
-                            suggestion.properties.postcode,
-                          ]
-                            .filter(Boolean)
-                            .join(" · ")}
-                        </span>
-                      ) : null}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>,
-            document.body,
-          )
-        : null}
-    </div>
-  );
+  function select(place: GeoapifyFeature) {
+    const typed = parsedQueryRef.current;
+    setQuery(null); setOpen(false); setSuggestions([]); setActive(-1); setFocused(false);
+    onQueryChange(place.properties.formatted || place.properties.address_line1 || value);
+    onPlaceSelected(place, typed);
+    inputRef.current?.blur();
+  }
+  const showMenu = open && menuBox && menuBox.maxHeight > 0;
+  return <div className="relative" ref={rootRef}>
+    <FormField htmlFor={id} label={label} plain>
+      <Input autoComplete="off" autoCapitalize="words" spellCheck={false} id={id} ref={inputRef} required value={value} placeholder=" "
+        role="combobox" aria-autocomplete="list" aria-expanded={Boolean(showMenu)} aria-controls={listId}
+        aria-activedescendant={showMenu && active >= 0 ? `${listId}-${active}` : undefined}
+        onFocus={() => setFocused(true)}
+        onBlur={(event) => {
+          if (menuPointer.current || menuRef.current?.contains(event.relatedTarget as Node)) return;
+          setFocused(false); setOpen(false);
+        }}
+        onChange={(event) => { setQuery(event.target.value); setFocused(true); onQueryChange(event.target.value); }}
+        onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing) return;
+          if (event.key === "Escape") { setOpen(false); event.preventDefault(); event.stopPropagation(); }
+          if (event.key === "Tab") { setOpen(false); return; }
+          if ((event.key === "ArrowDown" || event.key === "ArrowUp") && suggestions.length) {
+            event.preventDefault(); setOpen(true);
+            setActive((index) => index < 0 ? (event.key === "ArrowDown" ? 0 : suggestions.length - 1) : (index + (event.key === "ArrowDown" ? 1 : -1) + suggestions.length) % suggestions.length);
+          }
+          if (event.key === "Enter" && query !== null) {
+            event.preventDefault();
+            if (suggestions[active]) select(suggestions[active]);
+            else if (suggestions.length === 1) select(suggestions[0]);
+            else setOpen(true);
+          }
+        }}
+      />
+    </FormField>
+    {showMenu ? createPortal(<ul id={listId} aria-label="Address suggestions" aria-busy={loading} role="listbox" ref={menuRef}
+      className="fixed z-[220] overflow-y-auto overscroll-contain rounded-xl border border-[#d9ccef] bg-white p-1 shadow-[0_16px_40px_rgba(28,19,59,0.18)]"
+      style={{ left: menuBox.left, top: menuBox.top, width: menuBox.width, maxHeight: menuBox.maxHeight, transform: menuBox.upward ? "translateY(-100%)" : undefined }}>
+      {loading ? <li role="presentation" className="space-y-2 px-3 py-3"><span className="sr-only" role="status">Searching addresses…</span><div aria-hidden className="h-4 w-4/5 animate-pulse rounded bg-muted" /><div aria-hidden className="h-3 w-1/2 animate-pulse rounded bg-muted" /></li> : null}
+      {fetchError && !loading ? <li role="presentation" className="px-3 py-3 text-sm text-amber-800">{fetchError}</li> : null}
+      {!loading && !fetchError && !suggestions.length ? <li role="presentation" className="px-3 py-3 text-sm text-muted-foreground">No addresses found. Try your postcode and street.</li> : null}
+      {suggestions.map((suggestion, index) => {
+        const primary = suggestion.properties.formatted || suggestion.properties.address_line1 || "Address";
+        return <li id={`${listId}-${index}`} role="option" aria-selected={active === index} key={`${suggestion.properties.lat}-${suggestion.properties.lon}-${primary}`}>
+          <button type="button" tabIndex={-1} className={`block min-h-11 w-full touch-pan-y rounded-lg px-3 py-2.5 text-left text-sm transition-colors hover:bg-[#efe6ff] ${active === index ? "bg-[#efe6ff]" : ""}`}
+            onMouseDown={(event) => event.preventDefault()} onClick={() => select(suggestion)}>
+            <span className="break-words font-medium text-[#1c133b]">{primary}</span>
+            <span className="mt-0.5 block text-xs text-muted-foreground">{[suggestion.properties.city, suggestion.properties.postcode].filter(Boolean).join(" · ")}</span>
+          </button>
+        </li>;
+      })}
+    </ul>, document.body) : null}
+  </div>;
 }
 
 const PROPERTY_TYPES = [

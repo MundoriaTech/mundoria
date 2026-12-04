@@ -1,6 +1,6 @@
 "use client";
 
-import Image from "next/image";
+import { LazyImage as Image } from "@/components/shared/lazy-image";
 import { useEffect, useState } from "react";
 
 const HOLD_MS = 3200;

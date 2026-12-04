@@ -1,5 +1,7 @@
 "use client";
 
+import { RoomCountStepper } from "@/components/customer/room-count-stepper";
+
 import {
   CardElement,
   Elements,
@@ -22,8 +24,6 @@ import {
   CreditCard,
   Info,
   MapPin,
-  Minus,
-  Plus,
   X,
 } from "lucide-react";
 import {
@@ -422,6 +422,10 @@ export function BookingWizard({
   suggestFromHistory?: boolean;
   userId: string | null;
 }) {
+  useEffect(() => {
+    document.documentElement.setAttribute("data-booking-wizard", "");
+    return () => document.documentElement.removeAttribute("data-booking-wizard");
+  }, []);
   const router = useRouter();
   const [addresses, setAddresses] = useState(initialAddresses);
   const [basketOpen, setBasketOpen] = useState(false);
@@ -2303,7 +2307,7 @@ export function BookingWizard({
       <div
         className={cn(
           // WeCasa funnel: 1140px shell. Extra mobile pad clears sticky Next bar + help line.
-          "mx-auto box-border w-full max-w-[1140px] flex-1 px-5 pt-6 pb-[calc(7.5rem+env(safe-area-inset-bottom))] sm:pt-8 md:px-5 md:pt-6 lg:pb-10 xl:px-0",
+          "booking-content mx-auto box-border w-full max-w-[1140px] flex-1 px-5 pt-6 pb-[calc(7.5rem+env(safe-area-inset-bottom))] sm:pt-8 md:px-5 md:pt-6 lg:pb-10 xl:px-0",
         )}
       >
         <div className="flex w-full flex-col gap-8 lg:flex-row lg:items-start lg:gap-0">
@@ -2344,7 +2348,7 @@ export function BookingWizard({
       </div>
 
       {stepId !== "checkout" ? (
-        <div className="fixed inset-x-0 bottom-0 z-[70] border-t border-[#e8e0d0]/80 bg-[#f9f6ef]/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur-sm md:px-5 lg:hidden">
+        <div data-booking-footer className="fixed inset-x-0 bottom-0 z-[70] border-t border-[#e8e0d0]/80 bg-[#f9f6ef]/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur-sm md:px-5 lg:hidden">
           <div className="relative mx-auto flex w-full max-w-[1140px] items-center">
             <button
               aria-expanded={basketOpen}
@@ -3143,7 +3147,7 @@ function AddressStep({
           <p className="mt-3 text-sm leading-6 text-[#5a5470]">
             This helps size duration and price for the clean.
           </p>
-          <div className="mt-8 grid grid-cols-2 gap-3 sm:gap-6">
+          <div className="mt-8 grid grid-cols-1 gap-5 min-[380px]:grid-cols-2 sm:gap-6">
             <RoomCountStepper
               label="Bedrooms"
               onChange={onBedrooms}
@@ -3381,64 +3385,6 @@ function CountField({
         value={String(value)}
       />
     </label>
-  );
-}
-
-function RoomCountStepper({
-  label,
-  onChange,
-  unitPlural,
-  unitSingular,
-  value,
-}: {
-  label: string;
-  onChange: (value: number) => void;
-  unitPlural: string;
-  unitSingular: string;
-  value: number | null;
-}) {
-  const min = ROOM_COUNT_OPTIONS[0];
-  const max = ROOM_COUNT_OPTIONS[ROOM_COUNT_OPTIONS.length - 1]!;
-  const set = value != null;
-
-  return (
-    <div className="grid min-w-0 grid-rows-[auto_auto] gap-2">
-      <p className="text-sm font-medium text-[#291845]">{label}</p>
-      <div className="flex h-11 min-w-0 items-center justify-between gap-1.5 sm:gap-3">
-        <button
-          aria-label={`Decrease ${label.toLowerCase()}`}
-          className="inline-flex h-11 w-10 shrink-0 items-center justify-center rounded-xl border-2 border-[#1c133b] bg-[#f9f6ef] text-[#1c133b] transition touch-manipulation hover:bg-[#1c133b] hover:text-white disabled:cursor-not-allowed disabled:opacity-40 sm:w-11"
-          disabled={set && value <= min}
-          onClick={() => {
-            if (!set) onChange(min);
-            else onChange(Math.max(min, value - 1));
-          }}
-          type="button"
-        >
-          <Minus className="h-4 w-4" strokeWidth={2.5} />
-        </button>
-        <div className="min-w-0 flex-1 px-0.5 text-center">
-          <p className="text-base font-semibold leading-none tabular-nums text-[#291845] sm:text-lg">
-            {!set ? "-" : value === 6 ? "6+" : value}
-          </p>
-          <p className="mt-0.5 truncate text-[11px] font-medium text-[#6f6a82] sm:text-xs">
-            {!set ? unitPlural : value === 1 ? unitSingular : unitPlural}
-          </p>
-        </div>
-        <button
-          aria-label={`Increase ${label.toLowerCase()}`}
-          className="inline-flex h-11 w-10 shrink-0 items-center justify-center rounded-xl border-2 border-[#1c133b] bg-[#f9f6ef] text-[#1c133b] transition touch-manipulation hover:bg-[#1c133b] hover:text-white disabled:cursor-not-allowed disabled:opacity-40 sm:w-11"
-          disabled={set && value >= max}
-          onClick={() => {
-            if (!set) onChange(Math.min(max, 1));
-            else onChange(Math.min(max, value + 1));
-          }}
-          type="button"
-        >
-          <Plus className="h-4 w-4" strokeWidth={2.5} />
-        </button>
-      </div>
-    </div>
   );
 }
 
@@ -5197,7 +5143,7 @@ function CheckoutStep({
         )}
       </Button>
 
-      <div className="fixed inset-x-0 bottom-0 z-[70] border-t border-[#e8e0d0]/80 bg-[#f9f6ef]/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur-sm lg:hidden">
+      <div data-booking-footer className="fixed inset-x-0 bottom-0 z-[70] border-t border-[#e8e0d0]/80 bg-[#f9f6ef]/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur-sm lg:hidden">
         <Button
           className="min-h-12 w-full rounded-full bg-[#6a45b8] text-base touch-manipulation hover:bg-[#5a38a3]"
           disabled={!stripe || processing || cardsLoading}

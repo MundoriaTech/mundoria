@@ -1,3 +1,4 @@
+import { paymentRequestKey } from "@/lib/payments/request-key";
 import {
   ADDRESS_NEEDS_STREET_MESSAGE,
   addressHasStreet,
@@ -238,12 +239,13 @@ export async function POST(request: Request) {
   let stripeCustomerId = profile.stripe_customer_id as string | null;
 
   if (!stripeCustomerId) {
-    const customer = await stripe.customers.create({
+    const customerParams = {
       email: profile.email,
       metadata: { supabase_user_id: user.id },
       name: profile.full_name,
       phone: profile.phone ?? undefined,
-    });
+    };
+    const customer = await stripe.customers.create(customerParams, { idempotencyKey: paymentRequestKey("customer", { userId: user.id, ...customerParams }) });
     stripeCustomerId = customer.id;
     await admin
       .from("profiles")
@@ -262,27 +264,22 @@ export async function POST(request: Request) {
     promo_code_id: promo?.id ?? "",
     scheduled_date: parsed.data.scheduledDate,
     scheduled_time: parsed.data.scheduledTime,
-    selected_add_ons: parsed.data.selectedAddOns.join(","),
+    selected_add_ons: parsed.data.selectedAddOns.slice().sort().join(","),
     service_type: parsed.data.serviceType,
     work_hours: String(breakdown.visitHours),
   };
 
-  const baseIdempotency = [
-    user.id,
-    parsed.data.addressId,
-    parsed.data.serviceType,
-    parsed.data.scheduledDate,
-    parsed.data.scheduledTime,
-    String(amount),
-    parsed.data.selectedAddOns.slice().sort().join("-") || "none",
-  ].join("_");
+  const baseIdempotency = paymentRequestKey("booking_setup", {
+    userId: user.id, stripeCustomerId, amount, metadata,
+    paymentMethodId: parsed.data.paymentMethodId ?? null,
+  });
 
   if (parsed.data.paymentMethodId) {
     try {
       const setupIntent = await confirmBookingSetupIntentWithSavedCard({
         amount,
         customerId: user.id,
-        idempotencyKey: `reuse_${parsed.data.paymentMethodId}_${baseIdempotency}`,
+        idempotencyKey: `reuse_${baseIdempotency}`,
         metadata,
         paymentMethodId: parsed.data.paymentMethodId,
         stripeCustomerId,

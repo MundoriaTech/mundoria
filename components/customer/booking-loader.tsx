@@ -62,11 +62,15 @@ export function BookingLoadingOverlay({
     <div
       aria-busy="true"
       aria-live="polite"
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-white/85 px-6 backdrop-blur-[2px]"
+      className="visible-viewport fixed z-[100] flex items-center justify-center bg-white/85 px-6 backdrop-blur-[2px]"
       role="status"
     >
       <div className="flex max-w-sm flex-col items-center text-center">
-        <BookingSpinner size="lg" />
+        <div aria-hidden className="w-64 max-w-full space-y-3 motion-safe:animate-pulse">
+          <div className="h-5 w-2/3 rounded-md bg-[#e7dff3]" />
+          <div className="h-16 w-full rounded-xl bg-[#efeaf5]" />
+          <div className="h-5 w-4/5 rounded-md bg-[#e7dff3]" />
+        </div>
         <p className="mt-5 text-lg font-bold tracking-[-0.02em] text-[#1c133b]">
           {label}
         </p>

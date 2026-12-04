@@ -33,8 +33,10 @@ import {
 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
+import { useDialogFocus } from "@/hooks/use-dialog-focus";
+import { CommandScope, CommandMenuTrigger } from "@/components/shared/command-menu";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import {
   AdminBackLink,
@@ -446,6 +448,8 @@ export function AdminShell({
   const pathname = usePathname();
   const router = useRouter();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const drawerRef = useRef<HTMLElement>(null);
+  useDialogFocus(drawerRef, drawerOpen, () => setDrawerOpen(false));
   const [collapsed, setCollapsed] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
 
@@ -489,19 +493,7 @@ export function AdminShell({
     setDrawerOpen(false);
   }, [pathname]);
 
-  useEffect(() => {
-    if (!drawerOpen) return;
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setDrawerOpen(false);
-    }
-    window.addEventListener("keydown", onKey);
-    return () => {
-      document.body.style.overflow = previous;
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [drawerOpen]);
+
 
   const firstName = admin.full_name.trim().split(/\s+/)[0] || "Admin";
   const sidebarWidth = collapsed ? 88 : 280;
@@ -594,15 +586,17 @@ export function AdminShell({
 
   return (
     <div
-      className="min-h-screen bg-white text-[#000]"
+      className="min-h-dvh bg-white text-[#000]"
       style={{ fontFamily: "'Instrument Sans', system-ui, sans-serif" }}
     >
+      <CommandScope items={ALL_ITEMS.filter((item) => (!item.area || access[item.area]) && (!item.roles || item.roles.some((role) => adminRolesOf(admin).includes(role))))} />
       <SessionTimeoutGuard audience="admin" />
       <LiveDashboardRefresh
         intervalMs={OPS_REFRESH_MS}
         scope={`admin-shell-${admin.id}`}
         watches={adminOpsWatches()}
       />
+
 
       {/* Mobile drawer backdrop */}
       {drawerOpen ? (
@@ -616,9 +610,14 @@ export function AdminShell({
 
       {/* Mobile drawer */}
       <aside
+        ref={drawerRef}
+        role="dialog"
+        aria-modal={drawerOpen || undefined}
+        aria-label="Navigation menu"
+        tabIndex={-1}
         className={cn(
-          "fixed inset-y-0 left-0 z-50 flex w-[min(19rem,88vw)] flex-col bg-[#F3F4F6] shadow-2xl transition-transform duration-200 ease-out lg:hidden",
-          drawerOpen ? "translate-x-0" : "-translate-x-full",
+          "fixed inset-y-0 left-0 z-50 flex w-[min(19rem,88vw)] flex-col overflow-y-auto overscroll-contain pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] bg-[#F3F4F6] shadow-2xl transition-transform duration-200 ease-out lg:hidden",
+          drawerOpen ? "translate-x-0 visible" : "-translate-x-full invisible pointer-events-none",
         )}
       >
         {sidebarContent(true)}
@@ -646,6 +645,7 @@ export function AdminShell({
             <p className="truncate text-sm font-semibold text-[#000]">{title}</p>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
+            <CommandMenuTrigger />
             <AdminAlerts initialNotifications={notifications} userId={admin.id} />
             <Link
               className="inline-flex items-center gap-2 rounded-full py-1 pl-1 pr-1.5 transition hover:bg-[#F3F4F6]"
@@ -668,7 +668,7 @@ export function AdminShell({
 
       {/* Desktop layout */}
       <div
-        className="hidden min-h-screen gap-5 lg:flex"
+        className="hidden min-h-dvh gap-5 lg:flex"
         style={{ padding: "20px", boxSizing: "border-box", maxWidth: "1600px", margin: "0 auto" }}
       >
         {/* Desktop sidebar */}
@@ -676,8 +676,8 @@ export function AdminShell({
           className="sticky top-5 flex shrink-0 flex-col overflow-hidden rounded-[22px] bg-[#F3F4F6] transition-all duration-200"
           style={{
             width: `${sidebarWidth}px`,
-            height: "calc(100vh - 40px)",
-            minHeight: "640px",
+            height: "calc(100dvh - 40px)",
+            minHeight: "0",
           }}
         >
           {sidebarContent(false)}
@@ -716,10 +716,11 @@ export function AdminShell({
               </div>
               {/* Right: notifications + avatar */}
               <div
-                className="flex h-[98px] shrink-0 items-center gap-[19px] rounded-[22px] bg-[#F3F4F6]"
+                className="flex h-[98px] shrink-0 items-center gap-3 rounded-[22px] bg-[#F3F4F6]"
                 style={{ padding: "0 24px 0 21px" }}
               >
-                <AdminAlerts initialNotifications={notifications} userId={admin.id} />
+                <CommandMenuTrigger />
+            <AdminAlerts initialNotifications={notifications} userId={admin.id} />
                 <UserAvatar
                   className="shrink-0"
                   name={admin.full_name}
@@ -727,7 +728,7 @@ export function AdminShell({
                   size="md"
                   url={admin.avatar_url}
                 />
-                <span className="text-[17.4px] font-semibold text-[#000] whitespace-nowrap">
+                <span className="hidden max-w-[10rem] truncate text-[17.4px] font-semibold text-[#000] xl:inline">
                   {firstName}
                 </span>
               </div>

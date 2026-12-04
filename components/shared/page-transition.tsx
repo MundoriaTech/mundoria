@@ -1,19 +1,23 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 
-/**
- * Softens App Router page swaps with a short enter fade.
- * Exit of the previous page is still instant (Next replaces the tree);
- * the new page eases in so the cut feels less harsh.
- */
+/** Interruptible route fade. No route key: persistent layouts retain their state. */
 export function PageTransition({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-
-  return (
-    <div className="page-enter" key={pathname}>
-      {children}
-    </div>
-  );
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!root.current || !root.current.animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const animation = root.current.animate([{ opacity: 0.7 }, { opacity: 1 }], { duration: 160, easing: "ease-out" });
+    const interrupt = () => animation.cancel();
+    window.addEventListener("pointerdown", interrupt, { once: true });
+    window.addEventListener("keydown", interrupt, { once: true });
+    return () => {
+      animation.cancel();
+      window.removeEventListener("pointerdown", interrupt);
+      window.removeEventListener("keydown", interrupt);
+    };
+  }, [pathname]);
+  return <div ref={root}>{children}</div>;
 }

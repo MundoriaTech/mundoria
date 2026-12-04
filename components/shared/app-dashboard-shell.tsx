@@ -80,7 +80,7 @@ export function AppDashboardShell({
   };
 
   return (
-    <div className="min-h-screen bg-[#f3f4f6] text-[#1c133b]">
+    <div className="min-h-dvh bg-[#f3f4f6] text-[#1c133b]">
       {desktop ? (
         <LandingNavbar
           accountMenuItems={accountMenuItems}
@@ -183,7 +183,7 @@ export function AppDashboardShell({
       </div>
 
       {!desktop ? (
-        <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-[#e5e7eb] bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl">
+        <nav data-bottom-navigation className="fixed inset-x-0 bottom-0 z-40 border-t border-[#e5e7eb] bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl">
           <div
             className="mx-auto grid h-20 max-w-lg px-2 pt-1 pb-2.5"
             style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}

@@ -1,3 +1,5 @@
+import { notificationCache } from "@/lib/ui/notification-cache";
+
 /**
  * Browser-stored data that belongs to the signed-in person. Cleared on sign
  * out so the next person on the same device doesn't see it (the booking
@@ -13,6 +15,8 @@ const PERSONAL_KEYS = [
 
 export function clearPersonalBrowserData() {
   if (typeof window === "undefined") return;
+  notificationCache.clear();
+  window.dispatchEvent(new Event("mundoria:personal-data-cleared"));
   for (const key of PERSONAL_KEYS) {
     try {
       window.localStorage.removeItem(key);

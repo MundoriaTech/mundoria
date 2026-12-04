@@ -1,6 +1,6 @@
 "use client";
 
-import Image from "next/image";
+import { LazyImage as Image } from "@/components/shared/lazy-image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Check } from "lucide-react";
