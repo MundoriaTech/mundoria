@@ -487,11 +487,32 @@ export async function refundBookingPayment(
       to: customer.email,
     }).catch(() => undefined);
   }
+
+  // ADM-12.01: claw back proportional cleaner pay already scheduled or paid.
+  if (refundedPence > 0) {
+    try {
+      const { clawbackCleanerPayForRefund } = await import("@/lib/payments/ledger");
+      await clawbackCleanerPayForRefund({
+        bookingId,
+        refundedPence,
+        totalChargedPence: intent.amount_received ?? intent.amount ?? null,
+      });
+    } catch (error) {
+      console.error("[refund] cleaner clawback", error);
+    }
+  }
   return intent.id;
 }
 
 export async function processCleanerPayout(payoutId: string) {
   const admin = createAdminClient();
+  const {
+    applyPendingDebitsToPayout,
+    heldBookingIdsForPayout,
+  } = await import("@/lib/payments/ledger");
+  // Fold any still-pending ledger debits into this payout before transfer.
+  await applyPendingDebitsToPayout(payoutId);
+
   const { data: payout } = await admin
     .from("payouts")
     .select("*,profile:profiles!payouts_cleaner_id_fkey(stripe_account_id,email,full_name)")
@@ -502,20 +523,25 @@ export async function processCleanerPayout(payoutId: string) {
   }
   const stripe = getStripe();
   const destination = payout.profile.stripe_account_id as string;
+  const heldBookings = await heldBookingIdsForPayout(payoutId);
   const { data: items } = await admin
     .from("payout_items")
-    .select("id,amount,stripe_charge_id,stripe_transfer_id")
+    .select("id,amount,booking_id,stripe_charge_id,stripe_transfer_id")
     .eq("payout_id", payout.id)
     .order("created_at");
 
   // Pay each booking's share from its own charge (source_transaction), so
   // the transfer waits for that charge's funds instead of failing on the
   // available balance. Deductions (net below gross) shrink what is sent.
+  // Items on a held booking (open chargeback) stay on the payout until released.
   let remaining = Number(payout.net_amount);
   for (const item of items ?? []) {
     if (item.stripe_transfer_id) {
       remaining -= Number(item.amount);
       continue;
+    }
+    if (item.booking_id && heldBookings.has(item.booking_id as string)) {
+      remaining -= Number(item.amount);
     }
   }
   const transferIds: string[] = (items ?? [])
@@ -523,6 +549,7 @@ export async function processCleanerPayout(payoutId: string) {
     .filter((id): id is string => Boolean(id));
   for (const item of items ?? []) {
     if (item.stripe_transfer_id || remaining <= 0) continue;
+    if (item.booking_id && heldBookings.has(item.booking_id as string)) continue;
     const amount = Math.min(Number(item.amount), remaining);
     if (amount <= 0) continue;
     const transfer = await stripe.transfers.create(
@@ -558,19 +585,26 @@ export async function processCleanerPayout(payoutId: string) {
     );
     transferIds.push(transfer.id);
   }
+  const hasHeldUnpaid = (items ?? []).some(
+    (item) =>
+      !item.stripe_transfer_id &&
+      item.booking_id &&
+      heldBookings.has(item.booking_id as string),
+  );
   await admin
     .from("payouts")
     .update({
       failed_at: null,
       failure_reason: null,
-      processed_at: new Date().toISOString(),
-      status: "paid",
+      processed_at: hasHeldUnpaid ? null : new Date().toISOString(),
+      // Keep pending while chargeback holds still block visit items (ADM-12.01).
+      status: hasHeldUnpaid ? "pending" : "paid",
       stripe_transfer_id: transferIds[0] ?? null,
     })
     .eq("id", payout.id);
 
   const email = payout.profile.email as string | null;
-  if (email) {
+  if (email && !hasHeldUnpaid) {
     await sendBrandedEmail({
       data: {
         amount: `£${(Number(payout.net_amount) / 100).toFixed(2)}`,

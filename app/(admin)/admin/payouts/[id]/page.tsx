@@ -6,15 +6,27 @@ import { StatusBadge } from "@/components/admin/payouts-table";
 import { RetryPayoutButton } from "@/components/admin/retry-payout-button";
 import { requireAdminArea } from "@/lib/admin/page-access";
 import { formatMoney } from "@/lib/customer/services";
+import { listLedgerEntriesForPayout } from "@/lib/payments/ledger";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
 
 const KIND_LABELS: Record<string, string> = {
+  cancellation_compensation: "Cancellation compensation",
   extra_time: "Extra time",
   tip: "Tip",
   visit: "Visit",
   waiting_charge: "Waiting charge",
+};
+
+const LEDGER_LABELS: Record<string, string> = {
+  chargeback_clawback: "Chargeback clawback",
+  dispute_deduct: "Dispute deduction",
+  hold: "Hold",
+  hold_release: "Hold released",
+  manual_credit: "Manual credit",
+  manual_debit: "Manual debit",
+  refund_clawback: "Refund clawback",
 };
 
 const dateTime = (iso: string | null | undefined) =>
@@ -46,13 +58,14 @@ export default async function AdminPayoutPage({ params }: { params: { id: string
     .eq("id", params.id)
     .maybeSingle();
   if (!payout) notFound();
-  const [{ data: items }, { data: cleanerProfile }] = await Promise.all([
+  const [{ data: items }, { data: cleanerProfile }, ledger] = await Promise.all([
     admin
       .from("payout_items")
       .select("id,kind,amount,stripe_charge_id,stripe_transfer_id,transferred_at,booking:bookings(id,scheduled_date,service_type)")
       .eq("payout_id", payout.id)
       .order("created_at"),
     admin.from("cleaner_profiles").select("stripe_onboarding_complete").eq("id", payout.cleaner_id).maybeSingle(),
+    listLedgerEntriesForPayout(payout.id),
   ]);
   const cleaner = (Array.isArray(payout.cleaner) ? payout.cleaner[0] : payout.cleaner) as
     | { full_name: string | null; id: string }
@@ -188,6 +201,49 @@ export default async function AdminPayoutPage({ params }: { params: { id: string
           </p>
         )}
       </section>
+
+      {ledger.length ? (
+        <section className={card}>
+          <h2 className="font-semibold text-[#1E1848]">Ledger adjustments</h2>
+          <p className="mt-1 text-sm text-[#5a5470]">
+            Clawbacks and dispute deductions applied against this payout (ADM-12.01).
+          </p>
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full min-w-[560px] text-sm">
+              <thead>
+                <tr className="text-left text-xs uppercase tracking-[0.1em] text-[#6f6a82]">
+                  <th className="pb-2 font-medium">When</th>
+                  <th className="pb-2 font-medium">Type</th>
+                  <th className="pb-2 font-medium">Reason</th>
+                  <th className="pb-2 text-right font-medium">Amount</th>
+                  <th className="pb-2 pl-4 font-medium">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {ledger.map((entry) => (
+                  <tr className="border-t" key={entry.id}>
+                    <td className="py-2">{dateTime(entry.created_at)}</td>
+                    <td className="py-2">
+                      {LEDGER_LABELS[entry.entry_type] ?? entry.entry_type}
+                    </td>
+                    <td className="py-2 text-[#5a5470]">{entry.reason}</td>
+                    <td className="py-2 text-right tabular-nums">
+                      {entry.amount_pence === 0
+                        ? "—"
+                        : entry.amount_pence < 0
+                          ? `-${formatMoney(Math.abs(entry.amount_pence))}`
+                          : formatMoney(entry.amount_pence)}
+                    </td>
+                    <td className="py-2 pl-4 capitalize text-[#5a5470]">
+                      {entry.status.replaceAll("_", " ")}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : null}
     </div>
   );
 }

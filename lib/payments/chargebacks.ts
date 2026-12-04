@@ -146,6 +146,14 @@ export async function syncStripeDispute(dispute: Stripe.Dispute) {
         })
         .eq("id", bookingId)
         .neq("status", "cancelled");
+      // ADM-12.01: hold cleaner pay for this booking until the dispute closes.
+      const {
+        holdCleanerPayForChargeback,
+      } = await import("@/lib/payments/ledger");
+      await holdCleanerPayForChargeback({
+        bookingId,
+        disputeId: dispute.id,
+      }).catch((error) => console.error("[chargeback] hold", error));
     } else {
       // Capture can resume once the chargeback is closed; leave visit status
       // as disputed/completed for history — finance uses the chargeback row.
@@ -153,6 +161,22 @@ export async function syncStripeDispute(dispute: Stripe.Dispute) {
         .from("bookings")
         .update({ payment_capture_paused_at: null })
         .eq("id", bookingId);
+      const {
+        clawbackCleanerPayForChargeback,
+        releaseCleanerPayHoldsForChargeback,
+      } = await import("@/lib/payments/ledger");
+      if (status === "lost" || status === "charge_refunded") {
+        await clawbackCleanerPayForChargeback({
+          amountPence: dispute.amount,
+          bookingId,
+          disputeId: dispute.id,
+        }).catch((error) => console.error("[chargeback] clawback", error));
+      } else {
+        await releaseCleanerPayHoldsForChargeback({
+          bookingId,
+          disputeId: dispute.id,
+        }).catch((error) => console.error("[chargeback] release", error));
+      }
     }
   }
 

@@ -18,6 +18,7 @@ import { evaluateBookingTransition } from "@/lib/bookings/transitions";
 import { sendBrandedEmail } from "@/lib/email/send-email";
 import { alertAdmins } from "@/lib/notifications/admin";
 import { writeOffBookingPayment } from "@/lib/payments/capture-recovery";
+import { recordCleanerLedgerEntry } from "@/lib/payments/ledger";
 import { refundBookingPayment } from "@/lib/payments/service";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { closeAccountInZoho } from "@/lib/zoho/sync-jobs";
@@ -41,6 +42,7 @@ export const APPROVAL_ACTION_TYPES = [
   "admin_invite",
   "audit_export",
   "write_off",
+  "clawback",
 ] as const;
 export type ApprovalActionType = (typeof APPROVAL_ACTION_TYPES)[number];
 
@@ -49,6 +51,7 @@ export const APPROVAL_PERMISSIONS: Record<ApprovalActionType, AdminPermission> =
   account_deletion: "team:manage",
   admin_invite: "team:manage",
   audit_export: "finance:view",
+  clawback: "refunds:execute",
   manual_completion: "settings:write",
   price_override: "refunds:execute",
   refund: "refunds:execute",
@@ -545,6 +548,56 @@ async function executeApproval(request: ApprovalRequest, approverId: string) {
       });
       return;
     }
+    case "clawback": {
+      if (!request.entity_id) throw new Error("Clawback request has no booking.");
+      const cleanerId =
+        typeof request.payload?.cleanerId === "string"
+          ? request.payload.cleanerId
+          : null;
+      const amountPence =
+        typeof request.amount_pence === "number"
+          ? request.amount_pence
+          : typeof request.payload?.amountPence === "number"
+            ? request.payload.amountPence
+            : null;
+      if (!cleanerId || !amountPence || amountPence <= 0) {
+        throw new Error("Clawback request is missing cleaner or amount.");
+      }
+      const entryType =
+        request.payload?.entryType === "manual_debit"
+          ? "manual_debit"
+          : "dispute_deduct";
+      const disputeId =
+        typeof request.payload?.disputeId === "string"
+          ? request.payload.disputeId
+          : "manual";
+      await recordCleanerLedgerEntry({
+        amountPence: -amountPence,
+        bookingId: request.entity_id,
+        cleanerId,
+        createdBy: approverId,
+        entryType,
+        idempotencyKey: `clawback_approval:${request.id}`,
+        reason: request.reason,
+        metadata: { approvalRequestId: request.id, disputeId },
+      });
+      await logAdminAction({
+        action: "clawback",
+        adminId: approverId,
+        approvalRequestId: request.id,
+        entityId: request.entity_id,
+        entityType: "booking",
+        metadata: {
+          amountPence,
+          approvalRequestId: request.id,
+          cleanerId,
+          disputeId,
+          requestedBy: request.requested_by,
+        },
+        reason: `Approved clawback: ${request.reason}`,
+      });
+      return;
+    }
     default:
       throw new Error(`No executor for action "${request.action_type}".`);
   }
@@ -574,6 +627,8 @@ export function describeRequest(request: ApprovalRequest): string {
     }
     case "write_off":
       return `Write off ${amount ?? "an outstanding charge"} on a booking.`;
+    case "clawback":
+      return `Claw back ${amount ?? "an amount"} from a cleaner's payout.`;
     default:
       return amount ? `${request.action_type} of ${amount}.` : `${request.action_type}.`;
   }

@@ -121,27 +121,50 @@ export async function POST(
         { status: 400 },
       );
     }
-    const { data: pending } = await auth.admin
-      .from("payouts")
-      .select("id,net_amount")
-      .eq("cleaner_id", dispute.booking.cleaner_id)
-      .in("status", ["pending", "processing"])
-      .order("created_at")
-      .limit(1)
-      .maybeSingle();
-    if (!pending) {
-      return NextResponse.json(
-        {
-          error:
-            "No pending payout found for this cleaner. Create or wait for a payout period before deducting.",
+    const {
+      createApprovalRequest,
+      getApprovalThresholds,
+    } = await import("@/lib/admin/approvals");
+    const thresholds = await getApprovalThresholds();
+    if (deduction > thresholds.refund_pence) {
+      const request = await createApprovalRequest({
+        actionType: "clawback",
+        amountPence: deduction,
+        entityId: dispute.booking_id as string,
+        entityType: "booking",
+        payload: {
+          cleanerId: dispute.booking.cleaner_id,
+          disputeId: dispute.id,
+          entryType: "dispute_deduct",
+          reason: notes,
         },
-        { status: 400 },
-      );
+        reason: notes,
+        requestedBy: auth.user.id,
+      });
+      await logAdminAction({
+        action: "request_clawback_approval",
+        adminId: auth.user.id,
+        entityId: dispute.booking_id as string,
+        entityType: "booking",
+        metadata: { amountPence: deduction, approvalRequestId: request.id },
+        reason: notes,
+      });
+      return NextResponse.json({
+        approvalRequired: true,
+        approvalRequestId: request.id,
+        message: `Deduction of £${(deduction / 100).toFixed(2)} needs a second approval.`,
+      });
     }
-    await auth.admin
-      .from("payouts")
-      .update({ net_amount: Math.max(0, pending.net_amount - deduction) })
-      .eq("id", pending.id);
+    const { recordCleanerLedgerEntry } = await import("@/lib/payments/ledger");
+    await recordCleanerLedgerEntry({
+      amountPence: -deduction,
+      bookingId: dispute.booking_id as string,
+      cleanerId: dispute.booking.cleaner_id as string,
+      createdBy: auth.user.id,
+      entryType: "dispute_deduct",
+      idempotencyKey: `dispute_deduct:${dispute.id}:${deduction}`,
+      reason: notes,
+    });
   }
 
   if (action === "uphold_rating" || action === "reject_rating") {

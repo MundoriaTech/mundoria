@@ -4,6 +4,8 @@ import { notFound, redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/admin/auth";
 import { humanize, ukDateTime } from "@/lib/admin/format";
 import { requirePermission } from "@/lib/admin/permissions";
+import { formatMoney } from "@/lib/customer/services";
+import { listLedgerEntriesForBooking } from "@/lib/payments/ledger";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
@@ -28,6 +30,9 @@ export default async function ChargebackDetailPage({
   if (!row) notFound();
 
   const pack = (row.evidence_pack ?? {}) as Record<string, unknown>;
+  const ledger = row.booking_id
+    ? await listLedgerEntriesForBooking(row.booking_id as string)
+    : [];
 
   return (
     <div className="space-y-4">
@@ -103,8 +108,8 @@ export default async function ChargebackDetailPage({
         <h2 className="font-semibold">Evidence pack</h2>
         <p className="mt-1 text-sm text-muted-foreground">
           Assembled from the booking when the chargeback was synced. Submit
-          evidence in the Stripe Dashboard for now — clawback lands with the
-          payout ledger.
+          evidence in the Stripe Dashboard for now. Cleaner pay is held while
+          open and clawed back automatically if the dispute is lost.
         </p>
         <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
           {(
@@ -142,6 +147,35 @@ export default async function ChargebackDetailPage({
           })}
         </dl>
       </section>
+
+      {ledger.length ? (
+        <section className="rounded-xl border bg-card p-4 sm:p-5">
+          <h2 className="font-semibold">Cleaner ledger</h2>
+          <ul className="mt-3 space-y-2 text-sm">
+            {ledger.map((entry) => (
+              <li
+                className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border/60 py-2 last:border-0"
+                key={entry.id}
+              >
+                <div>
+                  <p className="font-medium capitalize">
+                    {entry.entry_type.replaceAll("_", " ")} ·{" "}
+                    {entry.status.replaceAll("_", " ")}
+                  </p>
+                  <p className="text-muted-foreground">{entry.reason}</p>
+                </div>
+                <p className="tabular-nums">
+                  {entry.amount_pence === 0
+                    ? "—"
+                    : entry.amount_pence < 0
+                      ? `-${formatMoney(Math.abs(entry.amount_pence))}`
+                      : formatMoney(entry.amount_pence)}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
     </div>
   );
 }
