@@ -76,7 +76,16 @@ export function PayoutsTable({
                 status === key ? "border-[#1E1848] bg-[#1E1848] text-white" : "bg-white text-[#1E1848]"
               }`}
               key={key}
-              onClick={() => setStatus(key)}
+              onClick={() => {
+                setStatus(key);
+                const params = new URLSearchParams(
+                  typeof window !== "undefined" ? window.location.search : "",
+                );
+                if (key === "all") params.delete("status");
+                else params.set("status", key);
+                const query = params.toString();
+                router.replace(query ? `/admin/payouts?${query}` : "/admin/payouts");
+              }}
               type="button"
             >
               {key} <span className="opacity-70">{key === "all" ? payouts.length : counts.get(key)}</span>

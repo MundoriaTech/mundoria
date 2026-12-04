@@ -76,7 +76,7 @@ export async function POST(request: Request) {
   const admin = createAdminClient();
   const { data: roleProfile } = await admin
     .from("profiles")
-    .select("role")
+    .select("role,restricted_at,closed_at")
     .eq("id", user.id)
     .single();
 
@@ -85,6 +85,21 @@ export async function POST(request: Request) {
       {
         error:
           "Only customer accounts can create bookings. Sign in with a customer account, or create one separately from your cleaner account.",
+      },
+      { status: 403 },
+    );
+  }
+  if (roleProfile.closed_at) {
+    return NextResponse.json(
+      { error: "This account has been closed and cannot book." },
+      { status: 403 },
+    );
+  }
+  if (roleProfile.restricted_at) {
+    return NextResponse.json(
+      {
+        error:
+          "This account is restricted and cannot place new bookings. Contact support if you think this is a mistake.",
       },
       { status: 403 },
     );

@@ -366,10 +366,12 @@ function QueueRow({
 export function MatchingQueue({
   bookings,
   cleaners,
+  initialQueue = null,
   today,
 }: {
   bookings: AdminBooking[];
   cleaners: { id: string; full_name: string }[];
+  initialQueue?: MatchingQueueId | null;
   today: string;
 }) {
   const groups = useMemo(
@@ -377,7 +379,11 @@ export function MatchingQueue({
     [bookings, today],
   );
   const defaultTab =
-    MATCHING_QUEUES.find((id) => groups[id].length > 0) ?? "needs_cleaner";
+    (initialQueue && MATCHING_QUEUES.includes(initialQueue)
+      ? initialQueue
+      : null) ??
+    MATCHING_QUEUES.find((id) => groups[id].length > 0) ??
+    "needs_cleaner";
   const [tab, setTab] = useState<MatchingQueueId>(defaultTab);
   const rows = groups[tab];
   const { page, pageItems: pagedRows, setPage, totalItems } = usePagedItems(

@@ -78,6 +78,8 @@ export function BookingActions({
   const [message, setMessage] = useState("");
   const [waiveFee, setWaiveFee] = useState(false);
   const [cancelPreview, setCancelPreview] = useState<CancelPreview | null>(null);
+  const [statusPreview, setStatusPreview] = useState<string[]>([]);
+  const [reassignPreview, setReassignPreview] = useState<string[]>([]);
   const needsTeam = allocatedCleaners > 1;
 
   async function loadCancelPreview(nextWaive: boolean) {
@@ -104,13 +106,68 @@ export function BookingActions({
     setCancelPreview(result);
   }
 
+  async function loadStatusPreview(nextStatus: string) {
+    const response = await fetch(`/api/admin/bookings/${bookingId}`, {
+      body: JSON.stringify({
+        action: "status",
+        note: note.trim() || "Status preview",
+        preview: true,
+        status: nextStatus,
+      }),
+      headers: { "Content-Type": "application/json" },
+      method: "POST",
+    });
+    const result = (await response.json().catch(() => ({}))) as {
+      error?: string;
+      sideEffects?: string[];
+    };
+    if (!response.ok) {
+      setStatusPreview([]);
+      setMessage(result.error ?? "Couldn't load the status preview.");
+      return;
+    }
+    setMessage("");
+    setStatusPreview(result.sideEffects ?? []);
+  }
+
+  async function loadReassignPreview(nextCleanerId: string) {
+    if (!nextCleanerId) {
+      setReassignPreview([]);
+      return;
+    }
+    const response = await fetch(`/api/admin/bookings/${bookingId}`, {
+      body: JSON.stringify({
+        action: "reassign",
+        cleanerId: nextCleanerId,
+        note: note.trim() || "Reassign preview",
+        preview: true,
+      }),
+      headers: { "Content-Type": "application/json" },
+      method: "POST",
+    });
+    const result = (await response.json().catch(() => ({}))) as {
+      error?: string;
+      sideEffects?: string[];
+    };
+    if (!response.ok) {
+      setReassignPreview([]);
+      setMessage(result.error ?? "Couldn't preview this assignment.");
+      return;
+    }
+    setMessage("");
+    setReassignPreview(result.sideEffects ?? []);
+  }
+
   async function onStatusChange(next: string) {
     setStatus(next);
     setWaiveFee(false);
     setCancelPreview(null);
+    setStatusPreview([]);
     if (next === "cancelled") {
       await loadCancelPreview(false);
+      return;
     }
+    if (next) await loadStatusPreview(next);
   }
 
   async function act(action: BookingAction) {
@@ -259,7 +316,10 @@ export function BookingActions({
         <SimpleSelect
           aria-label="Cleaner"
           className="h-11 min-w-0 w-full flex-1 rounded-md border-[#e8e8eb] text-[#1c133b]"
-          onChange={setCleanerId}
+          onChange={(value) => {
+            setCleanerId(value);
+            void loadReassignPreview(value);
+          }}
           options={cleaners.map((cleaner) => ({ label: cleaner.full_name, value: cleaner.id }))}
           placeholder="Select cleaner"
           value={cleanerId}
@@ -275,6 +335,13 @@ export function BookingActions({
             : "Reassign"}
         </Button>
       </div>
+      {reassignPreview.length ? (
+        <div className="mt-2 space-y-1 rounded-lg border border-dashed p-3 text-sm">
+          {reassignPreview.map((line) => (
+            <p key={line}>{line}</p>
+          ))}
+        </div>
+      ) : null}
 
       {needsTeam ? (
         <div className="mt-4 rounded-lg border border-dashed border-border p-3">
@@ -364,6 +431,13 @@ export function BookingActions({
                   Waive late-cancellation fee
                 </label>
               ) : null}
+            </div>
+          ) : null}
+          {status && status !== "cancelled" && statusPreview.length ? (
+            <div className="mt-2 space-y-1 rounded-lg border border-dashed p-3 text-sm">
+              {statusPreview.map((line) => (
+                <p key={line}>{line}</p>
+              ))}
             </div>
           ) : null}
           {selectedStatusOption && selectedStatusOption.failures.length > 0 ? (

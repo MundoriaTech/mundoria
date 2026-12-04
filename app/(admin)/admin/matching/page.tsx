@@ -1,12 +1,26 @@
-import { isSeedEmail } from "@/lib/matching/seed-accounts";
 import { MatchingQueue } from "@/components/admin/matching-queue";
+import {
+  MATCHING_QUEUES,
+  type MatchingQueueId,
+} from "@/lib/admin/matching-queue";
+import { isSeedEmail } from "@/lib/matching/seed-accounts";
+import { londonDate } from "@/lib/finance-docs/settings";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { AdminBooking } from "@/types/admin";
 
 export const metadata = { title: "Matching" };
 
-export default async function AdminMatchingPage() {
-  const today = new Date().toISOString().slice(0, 10);
+export default async function AdminMatchingPage({
+  searchParams,
+}: {
+  searchParams: { queue?: string };
+}) {
+  const today = londonDate();
+  const initialQueue = MATCHING_QUEUES.includes(
+    searchParams.queue as MatchingQueueId,
+  )
+    ? (searchParams.queue as MatchingQueueId)
+    : null;
   const admin = createAdminClient();
   const [{ data }, { data: cleanerRows }] = await Promise.all([
     admin
@@ -64,7 +78,12 @@ export default async function AdminMatchingPage() {
 
   return (
     <div className="min-w-0">
-      <MatchingQueue bookings={bookings} cleaners={cleaners} today={today} />
+      <MatchingQueue
+        bookings={bookings}
+        cleaners={cleaners}
+        initialQueue={initialQueue}
+        today={today}
+      />
     </div>
   );
 }

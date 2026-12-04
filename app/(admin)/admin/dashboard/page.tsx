@@ -2,36 +2,73 @@ import {
   AlertTriangle,
   CalendarCheck,
   CircleDollarSign,
+  ClipboardList,
+  FileWarning,
   Star,
   UserCheck,
   UsersRound,
+  Wallet,
   Zap,
 } from "lucide-react";
 import Link from "next/link";
 
+import { DashboardFilters } from "@/components/admin/dashboard-filters";
 import { OperationsMap } from "@/components/admin/operations-map";
 import { RematchButton } from "@/components/admin/rematch-button";
 import { RevenueChart } from "@/components/admin/revenue-chart";
+import {
+  loadDashboardMetrics,
+  shiftLondonDate,
+} from "@/lib/admin/dashboard-metrics";
+import { ukDateTime } from "@/lib/admin/format";
+import { currentAdminAccess } from "@/lib/admin/page-access";
 import { loadAdminUserCounts } from "@/lib/admin/user-counts";
 import { META_OFFER_SOURCE } from "@/lib/bookings/percent-offer";
 import { formatMoney } from "@/lib/customer/services";
+import { londonDate } from "@/lib/finance-docs/settings";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { AdminBooking, RevenuePoint } from "@/types/admin";
-import { ukDateTime } from "@/lib/admin/format";
-import { currentAdminAccess } from "@/lib/admin/page-access";
 
-export default async function AdminDashboardPage() {
+function bookingsQuery(params: {
+  from?: string;
+  service?: string;
+  status?: string;
+  to?: string;
+  zone?: string;
+}) {
+  const query = new URLSearchParams();
+  if (params.from) query.set("from", params.from);
+  if (params.to) query.set("to", params.to);
+  if (params.service) query.set("service", params.service);
+  if (params.status) query.set("status", params.status);
+  if (params.zone) query.set("zone", params.zone);
+  const text = query.toString();
+  return text ? `/admin/bookings?${text}` : "/admin/bookings";
+}
+
+export default async function AdminDashboardPage({
+  searchParams,
+}: {
+  searchParams: {
+    from?: string;
+    service?: string;
+    status?: string;
+    to?: string;
+    zone?: string;
+  };
+}) {
   const admin = createAdminClient();
-  // UK calendar day, not UTC (they differ for an hour after midnight in summer).
-  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(new Date());
+  const today = londonDate();
+  const tomorrow = shiftLondonDate(today, 1);
+  const upcomingEnd = shiftLondonDate(today, 7);
   const chartFrom = new Date();
   chartFrom.setDate(chartFrom.getDate() - 90);
   const chartFromIso = chartFrom.toISOString().slice(0, 10);
   const alertSince = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
 
   const [
-    { data: todayBookingsData },
-    { count: activeCount },
+    metrics,
+    access,
     { data: liveMapBookings },
     { data: releasedForChart },
     { data: rematchAlerts },
@@ -41,7 +78,6 @@ export default async function AdminDashboardPage() {
     { count: noShowCount },
     { count: cancelledCount },
     { count: totalBookingsCount },
-    { count: pendingReviewCount },
     { data: ratings },
     people,
     { count: callbacksToCall },
@@ -50,16 +86,14 @@ export default async function AdminDashboardPage() {
     { count: openSupport },
     { count: openSafety },
   ] = await Promise.all([
-    admin
-      .from("bookings")
-      .select(
-        "id,scheduled_date,scheduled_start_time,status,payment_status,amount_platform,updated_at,created_at",
-      )
-      .eq("scheduled_date", today),
-    admin
-      .from("bookings")
-      .select("id", { count: "exact", head: true })
-      .in("status", ["cleaner_en_route", "in_progress"]),
+    loadDashboardMetrics({
+      from: searchParams.from,
+      service: searchParams.service,
+      status: searchParams.status,
+      to: searchParams.to,
+      zone: searchParams.zone,
+    }),
+    currentAdminAccess(),
     admin
       .from("bookings")
       .select(
@@ -109,11 +143,6 @@ export default async function AdminDashboardPage() {
       .eq("status", "cancelled"),
     admin.from("bookings").select("id", { count: "exact", head: true }),
     admin
-      .from("cleaner_profiles")
-      .select("id", { count: "exact", head: true })
-      .in("status", ["pending", "in_training"])
-      .eq("onboarding_complete", true),
-    admin
       .from("ratings")
       .select("overall_score")
       .eq("application_status", "applied")
@@ -137,13 +166,8 @@ export default async function AdminDashboardPage() {
     admin.from("booking_safety_alerts").select("id", { count: "exact", head: true }).eq("status", "open"),
   ]);
 
-  // Revenue is internal finance: only admins with the finance area see it.
-  const showFinance = (await currentAdminAccess()).finance;
-  const todayBookings = todayBookingsData ?? [];
-  const revenueToday = todayBookings
-    .filter((booking) => booking.payment_status === "released")
-    .reduce((sum, booking) => sum + (booking.amount_platform ?? 0), 0);
-  const pending = pendingReviewCount ?? 0;
+  const showFinance = access.finance;
+  const pending = metrics.cleanersToReview;
   const avgRating = ratings?.length
     ? ratings.reduce((sum, rating) => sum + Number(rating.overall_score), 0) /
       ratings.length
@@ -167,9 +191,103 @@ export default async function AdminDashboardPage() {
     month: "long",
   });
 
+  const shared = {
+    service: metrics.filters.service,
+    status: metrics.filters.status,
+    zone: metrics.filters.zone,
+  };
+
+  const opsTiles = [
+    {
+      href: bookingsQuery({ ...shared, from: today, to: today }),
+      label: "Bookings today",
+      value: String(metrics.todayCount),
+      Icon: CalendarCheck,
+    },
+    {
+      href: bookingsQuery({ ...shared, from: tomorrow, to: tomorrow }),
+      label: "Tomorrow",
+      value: String(metrics.tomorrowCount),
+      Icon: CalendarCheck,
+    },
+    {
+      href: bookingsQuery({ ...shared, from: tomorrow, to: upcomingEnd }),
+      label: "Upcoming (7 days)",
+      value: String(metrics.upcomingCount),
+      Icon: CalendarCheck,
+    },
+    {
+      href: "/admin/matching?queue=needs_cleaner",
+      label: "Unassigned",
+      value: String(metrics.unassigned),
+      Icon: UsersRound,
+    },
+    {
+      href: bookingsQuery({
+        ...shared,
+        from: today,
+        status: shared.status || "in_progress",
+        to: today,
+      }),
+      label: "Jobs in progress",
+      value: String(metrics.activeJobs),
+      Icon: Zap,
+    },
+    {
+      href: "/admin/action-centre?status=active&type=preauth_failed,capture_failed",
+      label: "Payment failures",
+      value: String(metrics.paymentFailures),
+      Icon: CircleDollarSign,
+    },
+    ...(showFinance
+      ? [
+          {
+            href: "/admin/payouts?status=failed",
+            label: "Payout failures",
+            value: String(metrics.payoutFailures),
+            Icon: Wallet,
+          },
+        ]
+      : []),
+    {
+      href: "/admin/action-centre?status=active",
+      label: "Open action items",
+      value: String(metrics.openActionItems),
+      Icon: ClipboardList,
+    },
+    {
+      href: "/admin/verification",
+      label: "Expiring compliance",
+      value: String(metrics.expiringCompliance),
+      Icon: FileWarning,
+    },
+    {
+      href: "/admin/cleaners",
+      label: "Cleaners to review",
+      value: String(pending),
+      Icon: UserCheck,
+    },
+  ];
+
+  const financeTiles = showFinance
+    ? [
+        {
+          href: "/admin/finance",
+          hint: `Customer totals ${metrics.filters.from} → ${metrics.filters.to}`,
+          label: "Gross booking value",
+          value: formatMoney(metrics.bookingValuePence),
+        },
+        {
+          href: "/admin/finance",
+          hint: `Released platform share ${metrics.filters.from} → ${metrics.filters.to}`,
+          label: "Platform revenue",
+          value: formatMoney(metrics.platformRevenuePence),
+        },
+      ]
+    : [];
+
   return (
     <div className="space-y-5">
-      {/* Today banner + action */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div
           className="relative flex h-[70px] flex-1 items-center overflow-hidden rounded-[14px] px-6"
@@ -179,9 +297,14 @@ export default async function AdminDashboardPage() {
             className="pointer-events-none absolute inset-0"
             style={{ background: "repeating-linear-gradient(115deg,rgba(255,255,255,0.07) 0 70px,rgba(255,255,255,0) 70px 140px)" }}
           />
-          <h2 className="relative text-[22.8px] font-semibold leading-none tracking-[-0.01em] text-white">
-            {weekday}
-          </h2>
+          <div className="relative">
+            <h2 className="text-[22.8px] font-semibold leading-none tracking-[-0.01em] text-white">
+              {weekday}
+            </h2>
+            <p className="mt-1 text-[13px] text-white/80">
+              Updated {ukDateTime(metrics.updatedAt)}
+            </p>
+          </div>
         </div>
         {pending > 0 ? (
           <Link
@@ -201,17 +324,19 @@ export default async function AdminDashboardPage() {
         )}
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {[
-          { Icon: CalendarCheck, label: "Bookings today", value: String(todayBookings.length) },
-          { Icon: Zap, label: "Jobs in progress", value: String(activeCount ?? 0) },
-          ...(showFinance
-            ? [{ Icon: CircleDollarSign, label: "Revenue today", value: formatMoney(revenueToday) }]
-            : []),
-          { Icon: UserCheck, label: "Cleaners to review", value: String(pending) },
-        ].map(({ Icon, label, value }) => (
-          <div
-            className="flex items-start gap-4 rounded-[1.25rem] border border-[#EDEAF5] bg-white p-5 shadow-[0_4px_12px_rgba(82,64,150,0.05)]"
+      <DashboardFilters
+        from={metrics.filters.from}
+        service={metrics.filters.service ?? ""}
+        status={metrics.filters.status ?? ""}
+        to={metrics.filters.to}
+        zone={metrics.filters.zone ?? ""}
+      />
+
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+        {opsTiles.map(({ Icon, href, label, value }) => (
+          <Link
+            className="flex items-start gap-4 rounded-[1.25rem] border border-[#EDEAF5] bg-white p-5 shadow-[0_4px_12px_rgba(82,64,150,0.05)] transition hover:border-[#524096]"
+            href={href}
             key={label}
           >
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EAE7F5]">
@@ -221,9 +346,29 @@ export default async function AdminDashboardPage() {
               <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-[#6f6a82]">{label}</p>
               <p className="mt-1 text-2xl font-semibold tracking-[-0.03em] text-[#1E1848]">{value}</p>
             </div>
-          </div>
+          </Link>
         ))}
       </div>
+
+      {financeTiles.length ? (
+        <div className="grid gap-3 sm:grid-cols-2">
+          {financeTiles.map((tile) => (
+            <Link
+              className="rounded-[1.25rem] border border-[#EDEAF5] bg-white p-5 shadow-[0_4px_12px_rgba(82,64,150,0.05)] transition hover:border-[#524096]"
+              href={tile.href}
+              key={tile.label}
+            >
+              <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-[#6f6a82]">
+                {tile.label}
+              </p>
+              <p className="mt-1 text-2xl font-semibold tracking-[-0.03em] text-[#1E1848]">
+                {tile.value}
+              </p>
+              <p className="mt-1 text-xs text-[#6f6a82]">{tile.hint}</p>
+            </Link>
+          ))}
+        </div>
+      ) : null}
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         {[

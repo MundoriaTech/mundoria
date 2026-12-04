@@ -7,6 +7,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { BookingActions } from "@/components/admin/booking-actions";
+import { BookingEvidenceSection } from "@/components/admin/booking-evidence-section";
+import { BookingLinkedCases } from "@/components/admin/booking-linked-cases";
+import { DuplicateBooking } from "@/components/admin/duplicate-booking";
 import { MatchingControls } from "@/components/admin/matching-controls";
 import { ReplaceCleanerPanel } from "@/components/admin/replace-cleaner-panel";
 import { ReinstateBooking } from "@/components/admin/reinstate-booking";
@@ -19,7 +22,7 @@ import {
   FULLY_EDITABLE_STATUSES,
   NOTES_ONLY_STATUSES,
 } from "@/lib/admin/booking-edit";
-import { DetailSection } from "@/components/admin/detail-section";
+import { Chips, DetailSection } from "@/components/admin/detail-section";
 import { humanize, poundsFromPence, ukDateTime } from "@/lib/admin/format";
 import { MatchingDecisionLog } from "@/components/admin/matching-decision-log";
 import { BookingSummaryCard } from "@/components/customer/booking-basket";
@@ -39,6 +42,7 @@ import {
   formatHourlyRate,
   formatMoney,
   formatServiceName,
+  SERVICE_ADD_ONS,
   standardLabel,
 } from "@/lib/customer/services";
 import { PaymentConsole } from "@/components/admin/payment-console";
@@ -462,6 +466,7 @@ export default async function AdminBookingPage({ params }: { params: { id: strin
               </p>
             </div>
           </section>
+          <BookingLinkedCases bookingId={params.id} />
           {booking.status === "cancelled" ? (
             <DetailSection
               description="Why this visit was cancelled, and when. Reinstating clears this from the booking; the reason stays in the audit trail."
@@ -600,6 +605,64 @@ export default async function AdminBookingPage({ params }: { params: { id: strin
             </section>
           ) : null}
           <DetailSection
+            description="Parking, access, pets and products captured in the wizard."
+            rows={[
+              {
+                label: "Parking / access (address)",
+                value: address?.special_requirements ?? null,
+                wide: true,
+              },
+              {
+                label: "Access instructions",
+                value: booking.access_instructions ?? null,
+                wide: true,
+              },
+              {
+                label: "Pets",
+                value:
+                  petsFromNotes(booking.special_instructions) === true
+                    ? "Yes"
+                    : petsFromNotes(booking.special_instructions) === false
+                      ? "No"
+                      : null,
+              },
+              {
+                label: "Priority areas",
+                value: (
+                  <Chips items={booking.special_attention_areas ?? []} />
+                ),
+              },
+              {
+                label: "Products & equipment",
+                value: (
+                  <Chips
+                    items={addOnRows
+                      .map((row) => {
+                        const id = row.add_on_id as string | null;
+                        if (!id) return row.label as string;
+                        const known = SERVICE_ADD_ONS.find((item) => item.id === id);
+                        return known?.label ?? (row.label as string);
+                      })
+                      .filter(Boolean)}
+                  />
+                ),
+              },
+            ]}
+            title="Access & preferences"
+          />
+          <BookingEvidenceSection
+            bookingId={params.id}
+            checkin={{
+              arrivedAt: booking.arrived_at ?? null,
+              overrideRequested: Boolean(booking.checkin_override_requested),
+              verified: booking.checkin_verified ?? null,
+            }}
+            checkout={{
+              actualEnd: booking.actual_end_time ?? null,
+              overrideRequested: Boolean(booking.checkout_override_requested),
+            }}
+          />
+          <DetailSection
             description="Everything else the customer gave us, plus how the booking was made."
             rows={[
               { label: "Booked", value: ukDateTime(booking.created_at) },
@@ -635,7 +698,6 @@ export default async function AdminBookingPage({ params }: { params: { id: strin
                     </a>
                   ) : null,
               },
-              { label: "Access notes (address)", value: address?.special_requirements ?? null, wide: true },
               {
                 label: "Office spaces",
                 value: Array.isArray(booking.commercial_spaces) && booking.commercial_spaces.length
@@ -704,6 +766,10 @@ export default async function AdminBookingPage({ params }: { params: { id: strin
           undoableId={undoableId}
         />
         <BookingEmailLog entries={emailEntries} />
+        <DuplicateBooking
+          bookingId={params.id}
+          customerName={booking.customer?.full_name ?? "the customer"}
+        />
         {booking.status === "cancelled" ? (
           <ReinstateBooking
             bookingId={params.id}

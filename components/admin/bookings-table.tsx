@@ -60,13 +60,27 @@ function StatusPill({ status }: { status: BookingStatus }) {
   );
 }
 
-export function BookingsTable({ bookings }: { bookings: AdminBooking[] }) {
+export function BookingsTable({
+  bookings,
+  initialFrom = "",
+  initialService = "",
+  initialStatus = "",
+  initialTo = "",
+  initialZone = "",
+}: {
+  bookings: AdminBooking[];
+  initialFrom?: string;
+  initialService?: string;
+  initialStatus?: string;
+  initialTo?: string;
+  initialZone?: string;
+}) {
   const [search, setSearch] = useState("");
-  const [status, setStatus] = useState("");
-  const [service, setService] = useState("");
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
-  const [zone, setZone] = useState("");
+  const [status, setStatus] = useState(initialStatus);
+  const [service, setService] = useState(initialService);
+  const [from, setFrom] = useState(initialFrom);
+  const [to, setTo] = useState(initialTo);
+  const [zone, setZone] = useState(initialZone);
 
   const filtered = useMemo(
     () =>

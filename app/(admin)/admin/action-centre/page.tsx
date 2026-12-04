@@ -97,10 +97,11 @@ export default async function ActionCentrePage({
     searchParams.status === "resolved" || searchParams.status === "all"
       ? searchParams.status
       : "active";
-  const typeFilter =
-    searchParams.type && TYPE_KEYS.includes(searchParams.type)
-      ? searchParams.type
-      : null;
+  const typeFilters = (searchParams.type ?? "")
+    .split(",")
+    .map((value) => value.trim())
+    .filter((value) => TYPE_KEYS.includes(value));
+  const typeFilter = typeFilters.length === 1 ? typeFilters[0]! : null;
 
   const admin = createAdminClient();
   let query = admin
@@ -111,7 +112,8 @@ export default async function ActionCentrePage({
   if (statusFilter === "active") query = query.in("status", ACTIVE_STATUSES);
   if (statusFilter === "resolved")
     query = query.in("status", ["resolved", "dismissed"]);
-  if (typeFilter) query = query.eq("type", typeFilter);
+  if (typeFilters.length === 1) query = query.eq("type", typeFilters[0]!);
+  else if (typeFilters.length > 1) query = query.in("type", typeFilters);
 
   const nowIso = new Date().toISOString();
   const [

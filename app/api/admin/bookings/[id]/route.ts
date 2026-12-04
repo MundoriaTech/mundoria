@@ -291,6 +291,26 @@ export async function POST(
         { status: 400 },
       );
     }
+    if (preview && action === "reassign") {
+      const cleanerName =
+        (
+          await auth.admin
+            .from("profiles")
+            .select("full_name")
+            .eq("id", cleanerId!)
+            .maybeSingle()
+        ).data?.full_name ?? "the selected cleaner";
+      return NextResponse.json({
+        preview: true,
+        sideEffects: [
+          `${cleanerName} will be assigned and must accept the offer.`,
+          "Any previous confirmation gate on this booking is cleared.",
+          booking.cleaner_id
+            ? "The current cleaner is replaced on this visit."
+            : "This booking moves to matched.",
+        ],
+      });
+    }
   }
 
   if (action === "assignTeam") {
@@ -380,6 +400,35 @@ export async function POST(
     const evaluation = evaluateBookingTransition(booking, status);
     if (evaluation.kind === "illegal") {
       return NextResponse.json({ error: evaluation.message }, { status: 400 });
+    }
+    if (preview && status !== "cancelled") {
+      const sideEffects: string[] = [
+        `Status will move from ${booking.status.replaceAll("_", " ")} to ${status.replaceAll("_", " ")}.`,
+      ];
+      if (evaluation.kind === "guarded") {
+        sideEffects.push(
+          `Override required: ${evaluation.failures.join(" ")}`,
+        );
+      }
+      if (status === "completed") {
+        sideEffects.push(
+          "Completion may schedule card capture and can need a second approval when evidence is missing or the booking is high value.",
+        );
+      }
+      if (status === "in_progress") {
+        sideEffects.push("Arrival time is recorded if it is not already set.");
+      }
+      if (
+        status === "awaiting_customer_confirmation" ||
+        status === "completed"
+      ) {
+        sideEffects.push("Finish time is recorded if it is not already set.");
+      }
+      return NextResponse.json({
+        failures: evaluation.kind === "guarded" ? evaluation.failures : [],
+        preview: true,
+        sideEffects,
+      });
     }
     // Manual completion (ADM-24.02): finishing a visit without recorded
     // start evidence, or completing a high-value booking (completion
