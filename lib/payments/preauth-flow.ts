@@ -713,7 +713,7 @@ export async function cancelUnpaidAwaitingPayment(
   const { data: booking } = await admin
     .from("bookings")
     .select(
-      "id,status,cleaner_id,customer_id,payment_status,scheduled_date,scheduled_start_time,stripe_payment_intent_id,cancelled_at,auto_cancel_exempt,customer:profiles!bookings_customer_id_fkey(email,full_name)",
+      "id,status,cleaner_id,customer_id,payment_status,amount_total,scheduled_date,scheduled_start_time,stripe_payment_intent_id,cancelled_at,auto_cancel_exempt,customer:profiles!bookings_customer_id_fkey(email,full_name)",
     )
     .eq("id", bookingId)
     .maybeSingle();
@@ -746,18 +746,24 @@ export async function cancelUnpaidAwaitingPayment(
   }
 
   const cleanerId = booking.cleaner_id as string | null;
+  const { cancellationWriteFields, freeCancellationSnapshot } = await import(
+    "@/lib/bookings/cancel-booking"
+  );
   await admin
     .from("bookings")
     .update({
-      cancellation_reason: reason,
-      cancelled_at: failedAt,
-      cancelled_by: null,
+      ...cancellationWriteFields({
+        cancelledBy: null,
+        initiator: "system",
+        reasonNote: reason,
+        snapshot: freeCancellationSnapshot(Number(booking.amount_total ?? 0)),
+        type: "payment_failure",
+      }),
       cleaner_id: null,
       payment_auth_next_attempt_at: null,
       payment_auth_stop_retries: true,
       payment_preauth_failed_at: failedAt,
       payment_preauth_failure_reason: reason,
-      status: "cancelled",
     })
     .eq("id", bookingId)
     .neq("status", "cancelled");

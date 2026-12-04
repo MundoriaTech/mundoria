@@ -87,7 +87,7 @@ export async function cancelExpiredReplacement(bookingId: string) {
   const admin = createAdminClient();
   const { data: booking } = await admin
     .from("bookings")
-    .select("customer_id,status,payment_status,stripe_payment_intent_id,auto_cancel_exempt,customer:profiles!bookings_customer_id_fkey(email)")
+    .select("customer_id,status,payment_status,amount_total,stripe_payment_intent_id,auto_cancel_exempt,customer:profiles!bookings_customer_id_fkey(email)")
     .eq("id", bookingId)
     .single();
   if (!booking || !["no_show", "pending_match"].includes(booking.status)) {
@@ -106,13 +106,22 @@ export async function cancelExpiredReplacement(bookingId: string) {
   ) {
     await refundBookingPayment(bookingId);
   }
+  const { cancellationWriteFields, freeCancellationSnapshot } = await import(
+    "@/lib/bookings/cancel-booking"
+  );
   const { data: cancelledRow } = await admin
     .from("bookings")
-    .update({
-      cancelled_at: new Date().toISOString(),
-      cancellation_reason: "No replacement cleaner found within one hour.",
-      status: "cancelled",
-    })
+    .update(
+      cancellationWriteFields({
+        cancelledBy: null,
+        initiator: "system",
+        reasonNote: "No replacement cleaner found within one hour.",
+        snapshot: freeCancellationSnapshot(
+          Number(booking.amount_total ?? 0),
+        ),
+        type: "no_replacement",
+      }),
+    )
     .eq("id", bookingId)
     .in("status", ["no_show", "pending_match"])
     .select("id")

@@ -24,6 +24,7 @@ export async function settleOutstandingOffers(scope?: {
 
   const today = nowIso.slice(0, 10);
   const past: Array<{
+    amount_total: number | null;
     id: string;
     payment_status: string;
     scheduled_date: string;
@@ -35,7 +36,7 @@ export async function settleOutstandingOffers(scope?: {
     let query = admin
       .from("bookings")
       .select(
-        "id,customer_id,status,scheduled_date,scheduled_start_time,payment_status,stripe_payment_intent_id",
+        "id,customer_id,status,scheduled_date,scheduled_start_time,payment_status,amount_total,stripe_payment_intent_id",
       )
       .in("status", ["pending_match", "matched"])
       .lte("scheduled_date", today)
@@ -67,14 +68,23 @@ export async function settleOutstandingOffers(scope?: {
       }
     }
 
+    const { cancellationWriteFields, freeCancellationSnapshot } = await import(
+      "@/lib/bookings/cancel-booking"
+    );
     const { error } = await admin
       .from("bookings")
       .update({
-        cancellation_reason: "No cleaner confirmed before the visit.",
-        cancelled_at: nowIso,
+        ...cancellationWriteFields({
+          cancelledBy: null,
+          initiator: "system",
+          reasonNote: "No cleaner confirmed before the visit.",
+          snapshot: freeCancellationSnapshot(
+            Number(booking.amount_total ?? 0),
+          ),
+          type: "no_cleaner",
+        }),
         payment_status:
           booking.payment_status === "held" ? "refunded" : booking.payment_status,
-        status: "cancelled",
       })
       .eq("id", booking.id)
       .in("status", ["pending_match", "matched"]);

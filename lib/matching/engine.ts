@@ -34,7 +34,78 @@ const TRANSPORT_RANK_PENALTY = 5; // reliability points, soft only
 const EQUIPMENT_RANK_PENALTY = 5; // reliability points, soft only
 
 interface MatchingOptions {
+  /** Evaluate and return candidates without writing offers or decisions. */
+  dryRun?: boolean;
   excludeCleanerIds?: string[];
+}
+
+/** Live candidate list for the replace-cleaner panel (ADM-06.01). */
+export async function listReplacementCandidates(
+  bookingId: string,
+  options: Omit<MatchingOptions, "dryRun"> = {},
+) {
+  const result = await runMatchingEngine(bookingId, { ...options, dryRun: true });
+  const considered = result.considered ?? [];
+  const eligible = considered
+    .filter((row) => row.eligible)
+    .sort(
+      (left, right) =>
+        Number(right.preferred) - Number(left.preferred) ||
+        right.reliability -
+          right.rankPenalty -
+          (left.reliability - left.rankPenalty) ||
+        tierRank[right.tier] - tierRank[left.tier] ||
+        left.distance - right.distance,
+    )
+    .map((row) => ({
+      cleanerId: row.cleanerId,
+      cleanerName: row.cleanerName,
+      distanceMetres: Number.isFinite(row.distance)
+        ? Math.round(row.distance)
+        : null,
+      preferred: row.preferred,
+      reliability: row.reliability,
+      score:
+        (row.preferred ? 10_000 : 0) +
+        tierRank[row.tier] * 1_000 -
+        row.rankPenalty * 10 -
+        (Number.isFinite(row.distance) ? row.distance / 100 : 10_000),
+      tier: row.tier,
+    }));
+  const ineligible = considered
+    .filter((row) => !row.eligible)
+    .map((row) => ({
+      cleanerId: row.cleanerId,
+      cleanerName: row.cleanerName,
+      distanceMetres: Number.isFinite(row.distance)
+        ? Math.round(row.distance)
+        : null,
+      reasonLabels: skipReasonLabels(row.reasons),
+      reasons: row.reasons,
+      reliability: row.reliability,
+      tier: row.tier,
+    }));
+  return { eligible, ineligible };
+}
+
+function skipReasonLabels(reasons: Record<string, unknown>): string[] {
+  const labels: string[] = [];
+  if (reasons.excluded) labels.push("Excluded from this rematch");
+  if (reasons.blocked) labels.push("Blocked for this customer");
+  if (reasons.absent) labels.push("On absence");
+  if (reasons.conflict) labels.push("Already booked at this time");
+  if (reasons.slot_available === false) labels.push("Outside availability");
+  if (reasons.tier_ok === false) labels.push("Tier too low for this service");
+  if (reasons.reliability_ok === false) labels.push("Reliability too low");
+  if (reasons.insurance_expired) labels.push("Insurance expired");
+  if (reasons.right_to_work_ended) labels.push("Right to work ended");
+  if (reasons.specialist_blocked) labels.push("Specialist skills not approved");
+  if (reasons.in_radius === false && reasons.postcode_match === false) {
+    labels.push("Outside working area");
+  }
+  if (reasons.equipment_gap) labels.push("May need Mundoria supplies");
+  if (reasons.transport_penalty) labels.push("Long trip on walk/bike only");
+  return labels.length ? labels : ["Not eligible"];
 }
 
 export async function runMatchingEngine(
@@ -51,12 +122,20 @@ export async function runMatchingEngine(
     .single();
   if (!booking?.address) throw new Error("Booking or address not found.");
 
+  // Paused searches receive no automatic offers (ADM-06.02). Dry-run
+  // candidate lists still evaluate so ops can pick by hand.
+  if (booking.matching_paused_at && !options.dryRun) {
+    return { considered: [], matched: false as const, paused: true as const };
+  }
+
   const day = new Date(`${booking.scheduled_date}T12:00:00`).getDay();
   const [
     { data: candidates },
     { data: existingBookings },
     { data: absences },
     { data: supplyAddOns },
+    { data: favouriteRows },
+    { data: blockedRows },
   ] =
     await Promise.all([
     admin
@@ -89,9 +168,30 @@ export async function runMatchingEngine(
       .select("add_on_id")
       .eq("booking_id", bookingId)
       .in("add_on_id", SUPPLY_ADD_ON_IDS),
+    admin
+      .from("favourite_cleaners")
+      .select("cleaner_id")
+      .eq("customer_id", booking.customer_id),
+    admin
+      .from("blocked_pairs")
+      .select("cleaner_id")
+      .eq("customer_id", booking.customer_id),
   ]);
   const needsSupply = (supplyAddOns ?? []).length > 0;
   const specialistService = SPECIALIST_SERVICE_TYPES.has(booking.service_type);
+  const favouriteIds = new Set(
+    (favouriteRows ?? []).map((row) => row.cleaner_id as string),
+  );
+  const blockedIds = new Set(
+    (blockedRows ?? []).map((row) => row.cleaner_id as string),
+  );
+  // Documented radius rule (ADM-06.02): platform soft cap 25 mi; cleaner
+  // working radius; optional per-booking override (management for >25 mi).
+  const PLATFORM_CAP_METRES = 25 * 1609.344;
+  const overrideKm =
+    booking.matching_radius_override_km != null
+      ? Number(booking.matching_radius_override_km)
+      : null;
   const absentCleaners = new Set(
     (absences ?? []).map((absence) => absence.cleaner_id as string),
   );
@@ -169,12 +269,12 @@ export async function runMatchingEngine(
         ),
       );
     const distance = distances.length ? Math.min(...distances) : Infinity;
-    // Platform cap is 25 miles. A cleaner can work a smaller radius. A postcode
-    // prefix only qualifies when we have no coordinates to measure.
-    const MAX_RADIUS_METRES = 25 * 1609.344;
     const cleanerRadiusMetres =
       Number(cleanerProfile.working_radius_km ?? 24.14) * 1000;
-    const radiusLimit = Math.min(cleanerRadiusMetres, MAX_RADIUS_METRES);
+    const radiusLimit =
+      overrideKm != null && Number.isFinite(overrideKm)
+        ? overrideKm * 1000
+        : Math.min(cleanerRadiusMetres, PLATFORM_CAP_METRES);
     const inRadius = Number.isFinite(distance) && distance <= radiusLimit;
     const tierOk =
       tierRank[cleanerProfile.tier as keyof typeof tierRank] >=
@@ -219,8 +319,11 @@ export async function runMatchingEngine(
       0,
       100 - Number(cleanerProfile.cancellation_count ?? 0) * 10,
     );
-    const reliabilityOk =
-      reliability >= 40 || booking.preferred_cleaner_id === candidate.id;
+    const isPreferred =
+      booking.preferred_cleaner_id === candidate.id ||
+      favouriteIds.has(candidate.id);
+    const reliabilityOk = reliability >= 40 || isPreferred;
+    const blocked = blockedIds.has(candidate.id);
     const specialistBlocked =
       specialistService &&
       cleanerProfile.specialist_review_required === true &&
@@ -247,6 +350,7 @@ export async function runMatchingEngine(
       (slowTransportLongTrip ? TRANSPORT_RANK_PENALTY : 0) +
       (equipmentGap ? EQUIPMENT_RANK_PENALTY : 0);
     const eligible =
+      !blocked &&
       !specialistBlocked &&
       !excluded.has(candidate.id) &&
       !absentCleaners.has(candidate.id) &&
@@ -268,14 +372,16 @@ export async function runMatchingEngine(
         )?.email,
         eligible,
         playerId: candidate.onesignal_player_id as string | null,
-        preferred: booking.preferred_cleaner_id === candidate.id,
+        preferred: isPreferred,
         rankPenalty,
         reliability,
         reasons: {
           absent: absentCleaners.has(candidate.id),
+          blocked,
           conflict,
           distance_metres: Number.isFinite(distance) ? Math.round(distance) : null,
           excluded: excluded.has(candidate.id),
+          favourite: favouriteIds.has(candidate.id),
           in_radius: inRadius,
           equipment_gap: equipmentGap,
           insurance_expired: insuranceExpired,
@@ -306,6 +412,13 @@ export async function runMatchingEngine(
         left.distance - right.distance,
     );
   const winner = ranked[0];
+
+  if (options.dryRun) {
+    return {
+      considered: consideredOnce,
+      matched: false as const,
+    };
+  }
 
   await admin.from("matching_decisions").insert(
     consideredOnce.map((candidate) => ({

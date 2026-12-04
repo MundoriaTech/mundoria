@@ -7,6 +7,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { BookingActions } from "@/components/admin/booking-actions";
+import { MatchingControls } from "@/components/admin/matching-controls";
+import { ReplaceCleanerPanel } from "@/components/admin/replace-cleaner-panel";
 import { ReinstateBooking } from "@/components/admin/reinstate-booking";
 import { BookingEditPanel } from "@/components/admin/booking-edit-panel";
 import { bookingEditPanelProps, type EditablePanelBooking } from "@/lib/admin/booking-edit-props";
@@ -717,6 +719,7 @@ export default async function AdminBookingPage({ params }: { params: { id: strin
           allocatedCleaners={booking.allocated_cleaners ?? 1}
           bookingId={params.id}
           canOverrideStatus={canOverrideStatus}
+          canWaiveFee={canRefundMoney}
           checkinOverrideRequested={Boolean(booking.checkin_override_requested)}
           checkoutOverrideRequested={Boolean(booking.checkout_override_requested)}
           cleaners={cleanerOptions}
@@ -724,6 +727,26 @@ export default async function AdminBookingPage({ params }: { params: { id: strin
           statusOptions={statusOptions}
           teamMemberIds={(team ?? []).map((row) => row.cleaner_id)}
         />
+        {[
+          "pending_match",
+          "matched",
+          "confirmed",
+          "cleaner_en_route",
+          "no_show",
+        ].includes(booking.status) ? (
+          <>
+            <MatchingControls
+              bookingId={params.id}
+              pausedAt={booking.matching_paused_at ?? null}
+              radiusOverrideKm={
+                booking.matching_radius_override_km != null
+                  ? Number(booking.matching_radius_override_km)
+                  : null
+              }
+            />
+            <ReplaceCleanerPanel bookingId={params.id} />
+          </>
+        ) : null}
       </div>
       <PaymentConsole bookingId={params.id} canRefundMoney={canRefundMoney} />
       <section className="rounded-xl border bg-card p-4 sm:p-5">

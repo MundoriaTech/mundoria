@@ -17,6 +17,7 @@ import { ensureCaptureScheduled } from "@/lib/bookings/geofence";
 import { evaluateBookingTransition } from "@/lib/bookings/transitions";
 import { sendBrandedEmail } from "@/lib/email/send-email";
 import { alertAdmins } from "@/lib/notifications/admin";
+import { writeOffBookingPayment } from "@/lib/payments/capture-recovery";
 import { refundBookingPayment } from "@/lib/payments/service";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { closeAccountInZoho } from "@/lib/zoho/sync-jobs";
@@ -39,6 +40,7 @@ export const APPROVAL_ACTION_TYPES = [
   "account_deletion",
   "admin_invite",
   "audit_export",
+  "write_off",
 ] as const;
 export type ApprovalActionType = (typeof APPROVAL_ACTION_TYPES)[number];
 
@@ -50,6 +52,7 @@ export const APPROVAL_PERMISSIONS: Record<ApprovalActionType, AdminPermission> =
   manual_completion: "settings:write",
   price_override: "refunds:execute",
   refund: "refunds:execute",
+  write_off: "refunds:execute",
 };
 
 export type ApprovalRequest = {
@@ -520,6 +523,28 @@ async function executeApproval(request: ApprovalRequest, approverId: string) {
       });
       return;
     }
+    case "write_off": {
+      if (!request.entity_id) throw new Error("Write-off request has no booking.");
+      const result = await writeOffBookingPayment({
+        actorId: approverId,
+        bookingId: request.entity_id,
+        reason: request.reason,
+      });
+      await logAdminAction({
+        action: "write_off",
+        adminId: approverId,
+        approvalRequestId: request.id,
+        entityId: request.entity_id,
+        entityType: "booking",
+        metadata: {
+          amountPence: result.amountPence,
+          approvalRequestId: request.id,
+          requestedBy: request.requested_by,
+        },
+        reason: `Approved write-off: ${request.reason}`,
+      });
+      return;
+    }
     default:
       throw new Error(`No executor for action "${request.action_type}".`);
   }
@@ -547,6 +572,8 @@ export function describeRequest(request: ApprovalRequest): string {
         typeof request.payload?.rowCount === "number" ? request.payload.rowCount : null;
       return `Bulk audit export${rows != null ? ` of ${rows.toLocaleString("en-GB")} entries` : ""}.`;
     }
+    case "write_off":
+      return `Write off ${amount ?? "an outstanding charge"} on a booking.`;
     default:
       return amount ? `${request.action_type} of ${amount}.` : `${request.action_type}.`;
   }

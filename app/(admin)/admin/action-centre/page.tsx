@@ -26,6 +26,7 @@ export const dynamic = "force-dynamic";
 
 const TYPE_META: Record<string, { icon: LucideIcon; label: string }> = {
   capture_failed: { icon: Banknote, label: "Payment capture" },
+  chargeback_opened: { icon: Scale, label: "Chargeback" },
   cleaner_no_show: { icon: UserX, label: "Cleaner no-show" },
   dispute_opened: { icon: Scale, label: "Dispute" },
   document_expiring: { icon: FileWarning, label: "Document expiring" },

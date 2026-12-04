@@ -117,6 +117,27 @@ export async function checkManualAssignment(
   }
   const cleanerName = (profile.full_name as string | null) ?? null;
 
+  // Blocked pairs can never be assigned by hand either (ADM-06.02).
+  const { data: bookingRow } = await admin
+    .from("bookings")
+    .select("customer_id")
+    .eq("id", booking.id)
+    .maybeSingle();
+  if (bookingRow?.customer_id) {
+    const { data: blocked } = await admin
+      .from("blocked_pairs")
+      .select("customer_id")
+      .eq("customer_id", bookingRow.customer_id)
+      .eq("cleaner_id", cleanerId)
+      .maybeSingle();
+    if (blocked) {
+      blockers.push({
+        message: "is blocked for this customer",
+        scope: "always",
+      });
+    }
+  }
+
   const status = String(cleanerProfile.status ?? "");
   if (!ACTIVE_STATUSES.has(status)) {
     blockers.push({

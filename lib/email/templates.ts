@@ -59,6 +59,7 @@ export type EmailTemplateId =
   | "customer.message_received"
   | "customer.promo_referral"
   | "customer.rating_request"
+  | "customer.payment_capture_failed"
   | "customer.refund_issued"
   | "customer.welcome"
   | "outreach.message"
@@ -500,6 +501,32 @@ function resolveTemplate(
         subject: "How did your cleaning go?",
         title: "How did it go?",
         tone: "customer",
+      };
+    case "customer.payment_capture_failed":
+      return {
+        body: [
+          "Thanks for booking with Mundoria — your clean went ahead as planned.",
+          `We weren’t able to take the payment of ${string(data.amount) || "the visit charge"} from the card on file. Please use the secure link below to update your card or pay so we can close this visit out.`,
+          "We’ll also try the card on file again automatically over the next couple of days. Questions? Reach us at hello@mundoria.co.uk or call 0121 798 9039.",
+        ].join("\n\n"),
+        buttonHref: string(data.paymentUrl) || string(data.bookingUrl),
+        buttonLabel: string(data.paymentUrl)?.includes("checkout.stripe.com")
+          ? "Pay for this clean"
+          : "Update my card",
+        cards: bookingCards(data, [
+          { label: "Amount due", value: data.amount },
+        ]),
+        intro: hello,
+        preview: "We couldn’t take payment for your clean. Please update your card.",
+        relatedLinks: [
+          {
+            href: publicEmailAssetUrl(FAQ_LINKS.whenCharged),
+            label: "When will I be charged?",
+          },
+        ],
+        subject: "Action needed: pay for your Mundoria clean",
+        title: "Payment didn’t go through",
+        tone: "warning",
       };
     case "customer.booking_cancelled":
       return {

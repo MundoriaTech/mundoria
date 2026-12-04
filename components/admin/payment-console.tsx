@@ -62,6 +62,19 @@ export async function PaymentConsole({
     authBits.push(`next try ${ukDateTime(data.auth.nextAttemptAt)}`);
   }
   if (data.auth.stopRetries) authBits.push("retries stopped");
+  if (data.auth.captureAttemptsUsed) {
+    authBits.push(
+      `capture attempt ${data.auth.captureAttemptsUsed} of 3`,
+    );
+  }
+  if (data.auth.captureNextAttemptAt) {
+    authBits.push(
+      `next capture retry ${ukDateTime(data.auth.captureNextAttemptAt)}`,
+    );
+  }
+  if (data.auth.writeOffAt) {
+    authBits.push(`written off ${ukDateTime(data.auth.writeOffAt)}`);
+  }
 
   return (
     <section className="rounded-xl border bg-card p-4 sm:p-5">

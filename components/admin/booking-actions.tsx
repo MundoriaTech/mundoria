@@ -19,10 +19,25 @@ type BookingAction =
   | "approve_checkin"
   | "approve_checkout";
 
+type CancelPreview = {
+  cleanerAccepted: boolean;
+  cleanerCompensationPence: number;
+  feePence: number;
+  freeCancelHours: number;
+  platformSharePence: number;
+  refundPence: number;
+  waiveAvailable: boolean;
+};
+
+function money(pence: number) {
+  return `£${(pence / 100).toFixed(2)}`;
+}
+
 export function BookingActions({
   allocatedCleaners = 1,
   bookingId,
   canOverrideStatus = false,
+  canWaiveFee = false,
   checkinOverrideRequested = false,
   checkoutOverrideRequested = false,
   cleaners,
@@ -34,6 +49,8 @@ export function BookingActions({
   bookingId: string;
   /** Management admins may bypass transition evidence guards (audited). */
   canOverrideStatus?: boolean;
+  /** Finance may waive the late-cancellation fee (ADM-13.02). */
+  canWaiveFee?: boolean;
   checkinOverrideRequested?: boolean;
   checkoutOverrideRequested?: boolean;
   cleaners: { id: string; full_name: string }[];
@@ -59,7 +76,42 @@ export function BookingActions({
   );
   const [note, setNote] = useState("");
   const [message, setMessage] = useState("");
+  const [waiveFee, setWaiveFee] = useState(false);
+  const [cancelPreview, setCancelPreview] = useState<CancelPreview | null>(null);
   const needsTeam = allocatedCleaners > 1;
+
+  async function loadCancelPreview(nextWaive: boolean) {
+    const response = await fetch(`/api/admin/bookings/${bookingId}`, {
+      body: JSON.stringify({
+        action: "status",
+        note: note.trim() || "Cancel preview",
+        preview: true,
+        status: "cancelled",
+        waiveFee: nextWaive,
+      }),
+      headers: { "Content-Type": "application/json" },
+      method: "POST",
+    });
+    const result = (await response.json().catch(() => ({}))) as CancelPreview & {
+      error?: string;
+    };
+    if (!response.ok) {
+      setCancelPreview(null);
+      setMessage(result.error ?? "Couldn't load the cancellation preview.");
+      return;
+    }
+    setMessage("");
+    setCancelPreview(result);
+  }
+
+  async function onStatusChange(next: string) {
+    setStatus(next);
+    setWaiveFee(false);
+    setCancelPreview(null);
+    if (next === "cancelled") {
+      await loadCancelPreview(false);
+    }
+  }
 
   async function act(action: BookingAction) {
     if (action === "rematch") {
@@ -68,6 +120,28 @@ export function BookingActions({
         description:
           "This will kick off a rematch for the booking. Make sure the audit note explains why.",
         title: "Find a replacement cleaner?",
+        variant: "destructive",
+      });
+      if (!ok) return;
+    }
+    if (action === "status" && status === "cancelled") {
+      const feeLabel = cancelPreview
+        ? waiveFee
+          ? "Fee waived."
+          : `Fee ${money(cancelPreview.feePence)}.`
+        : "";
+      const ok = await confirm({
+        action: "Cancel booking",
+        description: [
+          feeLabel,
+          cancelPreview && cancelPreview.cleanerCompensationPence > 0
+            ? `Cleaner compensation ${money(cancelPreview.cleanerCompensationPence)}.`
+            : null,
+          "This cannot be undone from here — use Reinstate if you need the visit back.",
+        ]
+          .filter(Boolean)
+          .join(" "),
+        title: "Cancel this booking?",
         variant: "destructive",
       });
       if (!ok) return;
@@ -84,6 +158,7 @@ export function BookingActions({
           canOverrideStatus &&
           (selectedStatusOption?.failures.length ?? 0) > 0,
         status,
+        waiveFee: action === "status" && status === "cancelled" ? waiveFee : undefined,
       }),
       headers: { "Content-Type": "application/json" },
       method: "POST",
@@ -244,7 +319,7 @@ export function BookingActions({
             <SimpleSelect
               aria-label="Status"
               className="h-11 min-w-0 w-full flex-1 rounded-md border-[#e8e8eb] text-[#1c133b]"
-              onChange={setStatus}
+              onChange={(value) => void onStatusChange(value)}
               options={visibleStatusOptions.map((option) => ({
                 label:
                   option.failures.length > 0
@@ -260,9 +335,37 @@ export function BookingActions({
               onClick={() => void act("status")}
               variant="outline"
             >
-              Update status
+              {status === "cancelled" ? "Cancel booking" : "Update status"}
             </Button>
           </div>
+          {status === "cancelled" && cancelPreview ? (
+            <div className="mt-2 space-y-2 rounded-lg border border-dashed p-3 text-sm">
+              <p>
+                Fee {money(cancelPreview.feePence)}
+                {cancelPreview.feePence === 0
+                  ? ` (free — ${cancelPreview.freeCancelHours}h+ window)`
+                  : ""}
+                {" · "}
+                refund {money(cancelPreview.refundPence)}
+                {cancelPreview.cleanerAccepted
+                  ? ` · cleaner compensation ${money(cancelPreview.cleanerCompensationPence)}`
+                  : " · no cleaner compensation (not accepted)"}
+              </p>
+              {canWaiveFee && cancelPreview.waiveAvailable ? (
+                <label className="flex items-center gap-2">
+                  <RoundCheckbox
+                    checked={waiveFee}
+                    onChange={(event) => {
+                      const checked = event.target.checked;
+                      setWaiveFee(checked);
+                      void loadCancelPreview(checked);
+                    }}
+                  />
+                  Waive late-cancellation fee
+                </label>
+              ) : null}
+            </div>
+          ) : null}
           {selectedStatusOption && selectedStatusOption.failures.length > 0 ? (
             <p className="mt-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
               Saving this will override a status check and be recorded in

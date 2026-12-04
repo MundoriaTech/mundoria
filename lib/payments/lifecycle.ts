@@ -1,3 +1,7 @@
+import {
+  cancellationWriteFields,
+  freeCancellationSnapshot,
+} from "@/lib/bookings/cancel-booking";
 import { alertAdmins } from "@/lib/notifications/admin";
 import {
   createInAppNotification,
@@ -511,7 +515,9 @@ export async function processDueCaptures(limit = 50) {
   const nowIso = new Date().toISOString();
   const { data: bookings } = await admin
     .from("bookings")
-    .select("id")
+    .select(
+      "id,payment_capture_paused_at,payment_write_off_at,stripe_payment_intent_id",
+    )
     .eq("payment_status", "held")
     .not("payment_capture_scheduled_for", "is", null)
     .lte("payment_capture_scheduled_for", nowIso)
@@ -519,31 +525,27 @@ export async function processDueCaptures(limit = 50) {
     .limit(limit);
 
   let captured = 0;
+  let skipped = 0;
   const failures: string[] = [];
 
   for (const booking of bookings ?? []) {
+    // Open disputes pause capture without burning a retry (ADM-11.02).
+    if (booking.payment_capture_paused_at || booking.payment_write_off_at) {
+      skipped += 1;
+      continue;
+    }
     try {
       await captureBookingPayment(booking.id);
       captured += 1;
     } catch (error) {
       failures.push(booking.id);
       const reason = error instanceof Error ? error.message : "Capture failed";
-      // Record the failure once and stop retrying every 15 minutes; an admin
-      // follows up from the booking.
-      await admin
-        .from("bookings")
-        .update({
-          payment_capture_failed_at: new Date().toISOString(),
-          payment_capture_failure_reason: reason,
-          payment_capture_scheduled_for: null,
-        })
-        .eq("id", booking.id);
-      await alertAdmins(
-        "payment_failed",
-        "We could not take payment after a clean",
-        `The customer’s card could not be charged after the visit, and we won't retry automatically. ${reason}`,
-        { booking_id: booking.id },
+      const { recordCaptureFailure } = await import(
+        "@/lib/payments/capture-recovery"
       );
+      // Up to three daily retries; action centre only after exhaustion.
+      // Ops are not emailed per failure — the action item is the signal.
+      await recordCaptureFailure(booking.id, reason);
     }
   }
 
@@ -551,6 +553,7 @@ export async function processDueCaptures(limit = 50) {
     captured,
     failures: failures.length,
     scanned: bookings?.length ?? 0,
+    skipped,
   };
 }
 
@@ -572,7 +575,7 @@ export async function markPreauthFailure(
   const { data: booking } = await admin
     .from("bookings")
     .select(
-      "id,status,cleaner_id,customer_id,payment_status,scheduled_date,scheduled_start_time,stripe_payment_intent_id,cancelled_at,auto_cancel_exempt",
+      "id,status,cleaner_id,customer_id,payment_status,amount_total,scheduled_date,scheduled_start_time,stripe_payment_intent_id,cancelled_at,auto_cancel_exempt",
     )
     .eq("id", bookingId)
     .maybeSingle();
@@ -617,15 +620,18 @@ export async function markPreauthFailure(
   await admin
     .from("bookings")
     .update({
-      cancellation_reason: PREAUTH_CANCEL_REASON,
-      cancelled_at: failedAt,
-      cancelled_by: null,
+      ...cancellationWriteFields({
+        cancelledBy: null,
+        initiator: "system",
+        reasonNote: PREAUTH_CANCEL_REASON,
+        snapshot: freeCancellationSnapshot(Number(booking.amount_total ?? 0)),
+        type: "payment_failure",
+      }),
       cleaner_id: null,
       payment_preauth_failed_at: failedAt,
       payment_preauth_failure_reason: reason,
       payment_status:
         booking.payment_status === "held" ? "refunded" : booking.payment_status,
-      status: "cancelled",
       ...(options?.intentId
         ? { stripe_payment_intent_id: options.intentId }
         : {}),

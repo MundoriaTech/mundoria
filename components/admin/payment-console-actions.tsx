@@ -46,16 +46,31 @@ export function PaymentConsoleActions({
   }
 
   async function run(
-    action: "retry_authorisation" | "capture_now" | "release_hold",
+    action:
+      | "retry_authorisation"
+      | "capture_now"
+      | "release_hold"
+      | "send_payment_link"
+      | "write_off",
     doneTitle: string,
   ) {
     setBusy(true);
     setError("");
     try {
-      const { ok, result } = await post(
+      const { ok, result, status } = await post(
         `/api/admin/bookings/${bookingId}/payment`,
         { action, note: note.trim() },
       );
+      if (status === 202 || result.status === "pending_approval") {
+        success({
+          kind: "sent",
+          note: "A second admin needs to approve it in Approvals before the write-off is recorded.",
+          title: "Write-off sent for approval",
+        });
+        setNote("");
+        router.refresh();
+        return;
+      }
       if (!ok) throw new Error(result.error ?? "That didn't go through.");
       success({ kind: "updated", title: doneTitle });
       setNote("");
@@ -112,6 +127,12 @@ export function PaymentConsoleActions({
     !actions.releaseHold.ok
       ? `Release hold: ${actions.releaseHold.reason}`
       : null,
+    !actions.sendPaymentLink.ok
+      ? `Send payment link: ${actions.sendPaymentLink.reason}`
+      : null,
+    canRefundMoney && !actions.writeOff.ok
+      ? `Write off: ${actions.writeOff.reason}`
+      : null,
     canRefundMoney && !actions.refund.ok
       ? `Refund: ${actions.refund.reason}`
       : null,
@@ -151,30 +172,50 @@ export function PaymentConsoleActions({
         >
           Release hold
         </Button>
+        <Button
+          disabled={busy || !noteReady || !actions.sendPaymentLink.ok}
+          onClick={() => void run("send_payment_link", "Payment link emailed")}
+          size="sm"
+          type="button"
+          variant="outline"
+        >
+          Send payment link
+        </Button>
         {canRefundMoney ? (
-          <span className="flex items-center gap-2">
-            <span className="relative">
-              <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">
-                £
-              </span>
-              <Input
-                className="h-8 w-24 pl-5 text-sm"
-                inputMode="decimal"
-                onChange={(event) => setRefundPounds(event.target.value)}
-                placeholder="Full"
-                value={refundPounds}
-              />
-            </span>
+          <>
             <Button
-              disabled={busy || !noteReady || !actions.refund.ok}
-              onClick={() => void refund()}
+              disabled={busy || !noteReady || !actions.writeOff.ok}
+              onClick={() => void run("write_off", "Write-off requested")}
               size="sm"
               type="button"
-              variant="destructive"
+              variant="outline"
             >
-              Refund
+              Write off
             </Button>
-          </span>
+            <span className="flex items-center gap-2">
+              <span className="relative">
+                <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">
+                  £
+                </span>
+                <Input
+                  className="h-8 w-24 pl-5 text-sm"
+                  inputMode="decimal"
+                  onChange={(event) => setRefundPounds(event.target.value)}
+                  placeholder="Full"
+                  value={refundPounds}
+                />
+              </span>
+              <Button
+                disabled={busy || !noteReady || !actions.refund.ok}
+                onClick={() => void refund()}
+                size="sm"
+                type="button"
+                variant="destructive"
+              >
+                Refund
+              </Button>
+            </span>
+          </>
         ) : null}
       </div>
       {unavailableReasons.length ? (

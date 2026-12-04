@@ -8,6 +8,8 @@ import {
   hardDeleteBlockMessage,
 } from "@/lib/admin/delete-user";
 
+export const dynamic = "force-dynamic";
+
 const deleteSchema = z.object({
   reason: z.string().trim().min(3).max(500),
 });

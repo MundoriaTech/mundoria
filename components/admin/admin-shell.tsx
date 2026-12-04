@@ -17,6 +17,7 @@ import {
   Percent,
   Megaphone,
   PhoneCall,
+  Scale,
   ScrollText,
   Settings,
   ShieldAlert,
@@ -184,6 +185,14 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
         match: (p) => p === "/admin/finance" || p.startsWith("/admin/finance/"),
       },
       { area: "finance", href: "/admin/payouts", icon: Banknote, label: "Payouts" },
+      {
+        area: "finance",
+        href: "/admin/chargebacks",
+        icon: Scale,
+        label: "Chargebacks",
+        match: (p: string) =>
+          p === "/admin/chargebacks" || p.startsWith("/admin/chargebacks/"),
+      },
       {
         href: "/admin/approvals",
         icon: FileCheck2,

@@ -1,4 +1,8 @@
 import {
+  cancellationWriteFields,
+  freeCancellationSnapshot,
+} from "@/lib/bookings/cancel-booking";
+import {
   ensureFollowOnForParent,
   SKIPPED_VISIT_REASON,
 } from "@/lib/bookings/recurring";
@@ -76,12 +80,15 @@ export async function pauseRegularClean({
     await admin
       .from("bookings")
       .update({
-        cancellation_reason: "Holiday pause",
-        cancelled_at: new Date().toISOString(),
-        cancelled_by: customerId,
+        ...cancellationWriteFields({
+          cancelledBy: customerId,
+          initiator: "customer",
+          reasonNote: "Holiday pause",
+          snapshot: freeCancellationSnapshot(),
+          type: "holiday_pause",
+        }),
         payment_status:
           visit.payment_status === "held" ? "refunded" : visit.payment_status,
-        status: "cancelled",
       })
       .eq("id", visit.id);
   }
@@ -143,12 +150,15 @@ export async function changePro({
     if (rest?.length) {
       await admin
         .from("bookings")
-        .update({
-          cancellation_reason: "Change pro",
-          cancelled_at: new Date().toISOString(),
-          cancelled_by: customerId,
-          status: "cancelled",
-        })
+        .update(
+          cancellationWriteFields({
+            cancelledBy: customerId,
+            initiator: "customer",
+            reasonNote: "Change pro",
+            snapshot: freeCancellationSnapshot(),
+            type: "customer_request",
+          }),
+        )
         .in(
           "id",
           rest.map((row) => row.id),
@@ -233,12 +243,15 @@ export async function cancelSeriesVisits({
   }
   const { error } = await admin
     .from("bookings")
-    .update({
-      cancellation_reason: reason,
-      cancelled_at: new Date().toISOString(),
-      cancelled_by: customerId,
-      status: "cancelled",
-    })
+    .update(
+      cancellationWriteFields({
+        cancelledBy: customerId,
+        initiator: "customer",
+        reasonNote: reason,
+        snapshot: freeCancellationSnapshot(),
+        type: "customer_series",
+      }),
+    )
     .in("id", ids);
   if (error) throw new Error(error.message);
   await noteBookingInZoho(bookingId, "Regular clean cancelled", `${ids.length} upcoming visit(s) cancelled. Reason: ${reason}`);
@@ -281,12 +294,15 @@ export async function skipVisit({
   const { error } = await admin
     .from("bookings")
     .update({
-      cancellation_reason: SKIPPED_VISIT_REASON,
-      cancelled_at: new Date().toISOString(),
-      cancelled_by: customerId,
+      ...cancellationWriteFields({
+        cancelledBy: customerId,
+        initiator: "customer",
+        reasonNote: SKIPPED_VISIT_REASON,
+        snapshot: freeCancellationSnapshot(),
+        type: "skipped_visit",
+      }),
       payment_status:
         visit.payment_status === "held" ? "refunded" : visit.payment_status,
-      status: "cancelled",
     })
     .eq("id", visit.id);
   if (error) throw new Error(error.message);
@@ -362,10 +378,13 @@ export async function changeFrequency({
     await admin
       .from("bookings")
       .update({
-        cancellation_reason: "Routine frequency changed",
-        cancelled_at: new Date().toISOString(),
-        cancelled_by: customerId,
-        status: "cancelled",
+        ...cancellationWriteFields({
+          cancelledBy: customerId,
+          initiator: "customer",
+          reasonNote: "Routine frequency changed",
+          snapshot: freeCancellationSnapshot(),
+          type: "frequency_change",
+        }),
       })
       .in("id", ids);
     await admin

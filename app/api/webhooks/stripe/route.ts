@@ -84,11 +84,65 @@ export async function POST(request: Request) {
       }
       break;
     }
+    case "charge.dispute.created":
+    case "charge.dispute.updated":
+    case "charge.dispute.closed": {
+      const dispute = event.data.object;
+      const { syncStripeDispute } = await import("@/lib/payments/chargebacks");
+      await syncStripeDispute(dispute);
+      break;
+    }
+    case "checkout.session.completed": {
+      const session = event.data.object;
+      if (session.metadata?.purpose !== "capture_recovery") break;
+      const bookingId =
+        typeof session.metadata.booking_id === "string"
+          ? session.metadata.booking_id
+          : typeof session.client_reference_id === "string"
+            ? session.client_reference_id
+            : null;
+      if (!bookingId) break;
+      const paymentIntentId =
+        typeof session.payment_intent === "string"
+          ? session.payment_intent
+          : session.payment_intent?.id ?? null;
+      const { markCaptureRecoveryPaid } = await import(
+        "@/lib/payments/capture-recovery"
+      );
+      await markCaptureRecoveryPaid({
+        bookingId,
+        paymentIntentId,
+        sessionId: session.id,
+      });
+      break;
+    }
     case "payment_intent.succeeded": {
       const intent = event.data.object;
+      if (intent.metadata?.purpose === "capture_recovery") {
+        const bookingId =
+          typeof intent.metadata.booking_id === "string"
+            ? intent.metadata.booking_id
+            : null;
+        if (bookingId) {
+          const { markCaptureRecoveryPaid } = await import(
+            "@/lib/payments/capture-recovery"
+          );
+          await markCaptureRecoveryPaid({
+            bookingId,
+            paymentIntentId: intent.id,
+          });
+          break;
+        }
+      }
       await admin
         .from("bookings")
-        .update({ payment_status: "released" })
+        .update({
+          payment_capture_attempt_count: 0,
+          payment_capture_failed_at: null,
+          payment_capture_failure_reason: null,
+          payment_capture_scheduled_for: null,
+          payment_status: "released",
+        })
         .eq("stripe_payment_intent_id", intent.id);
       break;
     }

@@ -308,13 +308,20 @@ export async function adminUpdateSafetyAlert({
       .eq("id", alert.booking_id);
 
     if (action === "resolve_cancel") {
+      const { cancellationWriteFields, freeCancellationSnapshot } = await import(
+        "@/lib/bookings/cancel-booking"
+      );
       await admin
         .from("bookings")
-        .update({
-          cancellation_reason: `Cancelled after safety alert: ${notes}`,
-          cancelled_by: adminId,
-          status: "cancelled",
-        })
+        .update(
+          cancellationWriteFields({
+            cancelledBy: adminId,
+            initiator: "admin",
+            reasonNote: `Cancelled after safety alert: ${notes}`,
+            snapshot: freeCancellationSnapshot(),
+            type: "safety_cancel",
+          }),
+        )
         .eq("id", alert.booking_id)
         .in("status", ["confirmed", "cleaner_en_route", "in_progress", "matched"]);
       await noteBookingInZoho(alert.booking_id as string, "Cancelled after a safety review", notes);

@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
+import { createApprovalRequest } from "@/lib/admin/approvals";
 import { logAdminAction, requireAdmin } from "@/lib/admin/auth";
+import { requirePermission } from "@/lib/admin/permissions";
+import { sendRecoveryPaymentLink } from "@/lib/payments/capture-recovery";
 import { getBookingPaymentConsole } from "@/lib/payments/console";
 import { authorizeBookingPayment } from "@/lib/payments/lifecycle";
 import { captureBookingPayment } from "@/lib/payments/service";
@@ -9,7 +12,13 @@ import { getStripe } from "@/lib/stripe/server";
 import { noteBookingInZoho } from "@/lib/zoho/booking-notes";
 
 const schema = z.object({
-  action: z.enum(["retry_authorisation", "capture_now", "release_hold"]),
+  action: z.enum([
+    "retry_authorisation",
+    "capture_now",
+    "release_hold",
+    "send_payment_link",
+    "write_off",
+  ]),
   note: z.string().trim().min(3),
 });
 
@@ -17,26 +26,31 @@ const ACTION_LABELS = {
   capture_now: "Captured the payment",
   release_hold: "Released the card hold",
   retry_authorisation: "Retried the card authorisation",
+  send_payment_link: "Sent a recovery payment link",
+  write_off: "Requested a write-off",
 } as const;
 
 /**
- * Payment console actions (ADM-11.01). Availability is re-checked here
- * against the same rules the panel renders, so an impossible action is
- * refused with the plain-language reason. Refunds live on
- * /api/payments/refund (permission + approval threshold); releasing a
- * hold never touches captured money.
+ * Payment console actions (ADM-11.01 / ADM-11.02). Availability is re-checked
+ * here against the same rules the panel renders. Write-offs always create an
+ * approval request (ADM-24.02); payment links email the customer a Checkout URL.
  */
 export async function POST(
   request: Request,
   { params }: { params: { id: string } },
 ) {
-  const auth = await requireAdmin();
-  if (!auth) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   const parsed = schema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json({ error: "Invalid action" }, { status: 400 });
   }
   const { action, note } = parsed.data;
+
+  // Write-off is finance-only; other console actions stay available to admins.
+  const auth =
+    action === "write_off"
+      ? await requirePermission("refunds:execute")
+      : await requireAdmin();
+  if (!auth) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const consoleData = await getBookingPaymentConsole(params.id);
   if (!consoleData) {
@@ -47,7 +61,11 @@ export async function POST(
       ? consoleData.actions.retryAuthorisation
       : action === "capture_now"
         ? consoleData.actions.captureNow
-        : consoleData.actions.releaseHold;
+        : action === "release_hold"
+          ? consoleData.actions.releaseHold
+          : action === "send_payment_link"
+            ? consoleData.actions.sendPaymentLink
+            : consoleData.actions.writeOff;
   if (!availability.ok) {
     return NextResponse.json(
       { error: availability.reason ?? "That action isn't available." },
@@ -66,9 +84,7 @@ export async function POST(
       }
     } else if (action === "capture_now") {
       await captureBookingPayment(params.id);
-    } else {
-      // Release the hold: cancel the PaymentIntent and clear the local
-      // hold fields so the booking can be authorised again later.
+    } else if (action === "release_hold") {
       const { data: booking } = await auth.admin
         .from("bookings")
         .select("stripe_payment_intent_id")
@@ -91,6 +107,56 @@ export async function POST(
         })
         .eq("id", params.id);
       if (error) throw new Error(error.message);
+    } else if (action === "send_payment_link") {
+      await sendRecoveryPaymentLink(params.id, { reason: "admin" });
+    } else {
+      // Write-offs always pass the two-person approval engine (ADM-11.02).
+      const { data: open } = await auth.admin
+        .from("approval_requests")
+        .select("id")
+        .eq("action_type", "write_off")
+        .eq("entity_id", params.id)
+        .eq("status", "pending")
+        .gt("expires_at", new Date().toISOString())
+        .maybeSingle();
+      if (open) {
+        return NextResponse.json(
+          { error: "A write-off for this booking is already waiting for approval." },
+          { status: 409 },
+        );
+      }
+      const amountPence = consoleData.amounts.stillToCollectPence;
+      const approval = await createApprovalRequest({
+        actionType: "write_off",
+        amountPence,
+        entityId: params.id,
+        entityType: "booking",
+        payload: { amountPence },
+        reason: note,
+        requestedBy: auth.user.id,
+      });
+      await logAdminAction({
+        action: "approval_requested",
+        adminId: auth.user.id,
+        approvalRequestId: approval.id,
+        entityId: approval.id,
+        entityType: "approval_request",
+        metadata: {
+          actionType: "write_off",
+          amountPence,
+          bookingId: params.id,
+        },
+        reason: note,
+      });
+      await noteBookingInZoho(
+        params.id,
+        "Write-off requested",
+        `${auth.profile?.full_name ?? "Mundoria admin"} requested a write-off of £${(amountPence / 100).toFixed(2)}. Note: ${note}`,
+      ).catch(() => undefined);
+      return NextResponse.json(
+        { approval_request_id: approval.id, status: "pending_approval" },
+        { status: 202 },
+      );
     }
   } catch (error) {
     return NextResponse.json(

@@ -13,6 +13,10 @@ import {
 import { logAdminAction } from "@/lib/admin/auth";
 import { requirePermission } from "@/lib/admin/permissions";
 
+// Cookie/session auth must not run at build time (Vercel preview has no
+// Supabase env during static generation of GET routes).
+export const dynamic = "force-dynamic";
+
 /**
  * Audit trail CSV export (ADM-25.02). Finance and management only.
  * Small exports download immediately; bulk exports (over the row

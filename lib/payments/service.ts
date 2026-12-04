@@ -273,6 +273,7 @@ export async function captureBookingPayment(bookingId: string) {
   await admin
     .from("bookings")
     .update({
+      payment_capture_attempt_count: 0,
       payment_capture_failed_at: null,
       payment_capture_failure_reason: null,
       payment_capture_scheduled_for: null,

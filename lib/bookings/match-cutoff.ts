@@ -164,13 +164,21 @@ async function warnAdminsOnce(booking: Row, cutoff: Date) {
 async function cancelForNoCleaner(booking: Row, now: Date) {
   const admin = createAdminClient();
   const nowIso = now.toISOString();
+  const { cancellationWriteFields, freeCancellationSnapshot } = await import(
+    "@/lib/bookings/cancel-booking"
+  );
   const { data: updated } = await admin
     .from("bookings")
     .update({
-      cancellation_reason: NO_CLEANER_REASON,
+      ...cancellationWriteFields({
+        cancelledBy: null,
+        initiator: "system",
+        reasonNote: NO_CLEANER_REASON,
+        snapshot: freeCancellationSnapshot(),
+        type: "no_cleaner",
+      }),
       cancelled_at: nowIso,
       cleaner_id: null,
-      status: "cancelled",
     })
     .eq("id", booking.id)
     .in("status", UNACCEPTED)

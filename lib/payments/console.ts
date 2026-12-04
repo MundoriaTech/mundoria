@@ -21,6 +21,8 @@ export interface BookingPaymentConsole {
     refund: PaymentActionAvailability & { maxRefundPence: number };
     releaseHold: PaymentActionAvailability;
     retryAuthorisation: PaymentActionAvailability;
+    sendPaymentLink: PaymentActionAvailability;
+    writeOff: PaymentActionAvailability;
   };
   amounts: {
     /** Authorised (held) amount, when a hold exists. */
@@ -45,14 +47,17 @@ export interface BookingPaymentConsole {
   auth: {
     attemptsMax: number | null;
     attemptsUsed: number;
+    captureAttemptsUsed: number;
     captureFailedAt: string | null;
     captureFailureReason: string | null;
+    captureNextAttemptAt: string | null;
     deadlineAt: string | null;
     lastFailureReason: string | null;
     nextAttemptAt: string | null;
     preauthFailedAt: string | null;
     stopRetries: boolean;
     windowOpensAt: string | null;
+    writeOffAt: string | null;
   };
   bookingId: string;
   card: {
@@ -85,7 +90,7 @@ export async function getBookingPaymentConsole(
   const { data: booking } = await admin
     .from("bookings")
     .select(
-      "id, status, payment_status, payment_state, amount_total, amount_cleaner, amount_platform, stripe_payment_intent_id, stripe_setup_intent_id, stripe_payment_method_id, payment_auth_attempt_count, payment_auth_max_attempts, payment_auth_window_opens_at, payment_auth_deadline_at, payment_auth_next_attempt_at, payment_auth_stop_retries, payment_preauth_failed_at, payment_preauth_failure_reason, payment_capture_failed_at, payment_capture_failure_reason",
+      "id, status, payment_status, payment_state, amount_total, amount_cleaner, amount_platform, stripe_payment_intent_id, stripe_setup_intent_id, stripe_payment_method_id, payment_auth_attempt_count, payment_auth_max_attempts, payment_auth_window_opens_at, payment_auth_deadline_at, payment_auth_next_attempt_at, payment_auth_stop_retries, payment_preauth_failed_at, payment_preauth_failure_reason, payment_capture_failed_at, payment_capture_failure_reason, payment_capture_attempt_count, payment_capture_scheduled_for, payment_write_off_at",
     )
     .eq("id", bookingId)
     .maybeSingle();
@@ -199,6 +204,30 @@ export async function getBookingPaymentConsole(
           }
         : { maxRefundPence, ok: true };
 
+  const outstanding =
+    paymentStatus !== "released" &&
+    paymentStatus !== "refunded" &&
+    !booking.payment_write_off_at &&
+    Math.max(0, currentPence - capturedPence) > 0;
+  const captureFailed = Boolean(booking.payment_capture_failed_at);
+  const captureAttempts = Number(booking.payment_capture_attempt_count ?? 0);
+  const sendPaymentLink: PaymentActionAvailability =
+    booking.payment_write_off_at
+      ? unavailable("This booking has been written off.")
+      : !outstanding
+        ? unavailable("There is nothing outstanding to collect.")
+        : captureFailed || captureAttempts > 0
+          ? available
+          : unavailable("A payment link is only after a capture failure.");
+  const writeOff: PaymentActionAvailability =
+    booking.payment_write_off_at
+      ? unavailable("Already written off.")
+      : paymentStatus === "released" || paymentStatus === "refunded"
+        ? unavailable("This booking is already paid.")
+        : captureFailed
+          ? available
+          : unavailable("Write-off is for failed post-clean captures.");
+
   const payoutItem = (payoutItems ?? [])[0] as
     | {
         amount: number;
@@ -219,7 +248,14 @@ export async function getBookingPaymentConsole(
     : null;
 
   return {
-    actions: { captureNow, refund, releaseHold, retryAuthorisation },
+    actions: {
+      captureNow,
+      refund,
+      releaseHold,
+      retryAuthorisation,
+      sendPaymentLink,
+      writeOff,
+    },
     amounts: {
       authorisedPence,
       capturedPence,
@@ -242,14 +278,17 @@ export async function getBookingPaymentConsole(
         ? Number(booking.payment_auth_max_attempts)
         : null,
       attemptsUsed: Number(booking.payment_auth_attempt_count ?? 0),
+      captureAttemptsUsed: Number(booking.payment_capture_attempt_count ?? 0),
       captureFailedAt: booking.payment_capture_failed_at,
       captureFailureReason: booking.payment_capture_failure_reason,
+      captureNextAttemptAt: booking.payment_capture_scheduled_for,
       deadlineAt: booking.payment_auth_deadline_at,
       lastFailureReason: booking.payment_preauth_failure_reason,
       nextAttemptAt: booking.payment_auth_next_attempt_at,
       preauthFailedAt: booking.payment_preauth_failed_at,
       stopRetries: Boolean(booking.payment_auth_stop_retries),
       windowOpensAt: booking.payment_auth_window_opens_at,
+      writeOffAt: booking.payment_write_off_at,
     },
     bookingId,
     card: {

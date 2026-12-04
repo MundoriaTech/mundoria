@@ -24,6 +24,7 @@ export const ACTION_ITEM_TYPES = [
   "cleaner_no_show",
   "document_expiring",
   "dispute_opened",
+  "chargeback_opened",
 ] as const;
 
 export type ActionItemType = (typeof ACTION_ITEM_TYPES)[number];
@@ -179,12 +180,17 @@ async function preauthFailedSignals(): Promise<ActionItemSignal[]> {
 
 async function captureFailedSignals(): Promise<ActionItemSignal[]> {
   const admin = createAdminClient();
+  // Only after three daily retries are exhausted (no further schedule) and
+  // the amount has not been written off (ADM-11.02).
   const { data } = await admin
     .from("bookings")
     .select(
-      "id, customer_id, cleaner_id, scheduled_date, scheduled_start_time",
+      "id, customer_id, cleaner_id, scheduled_date, scheduled_start_time, payment_capture_attempt_count",
     )
     .not("payment_capture_failed_at", "is", null)
+    .is("payment_capture_scheduled_for", null)
+    .is("payment_write_off_at", null)
+    .gte("payment_capture_attempt_count", 3)
     .neq("payment_status", "released")
     .neq("status", "cancelled")
     .limit(500);
@@ -193,7 +199,7 @@ async function captureFailedSignals(): Promise<ActionItemSignal[]> {
     cleanerId: booking.cleaner_id,
     customerId: booking.customer_id,
     dedupeKey: `capture_failed:${booking.id}`,
-    detail: `Capturing the payment failed after the visit on ${visitLabel(booking.scheduled_date, booking.scheduled_start_time)}. The clean is done but Mundoria has not been paid.`,
+    detail: `Capturing the payment failed three times after the visit on ${visitLabel(booking.scheduled_date, booking.scheduled_start_time)}. The clean is done but Mundoria has not been paid — send a payment link or write the amount off.`,
     dueAt: null,
     priority: "high",
     title: "Payment capture failed",
@@ -334,6 +340,29 @@ async function disputeSignals(): Promise<ActionItemSignal[]> {
   }));
 }
 
+async function chargebackSignals(): Promise<ActionItemSignal[]> {
+  const admin = createAdminClient();
+  const { data } = await admin
+    .from("stripe_chargebacks")
+    .select("id,booking_id,amount_pence,evidence_due_by,stripe_dispute_id,status")
+    .in("status", [
+      "needs_response",
+      "warning_needs_response",
+      "under_review",
+      "warning_under_review",
+    ])
+    .limit(500);
+  return (data ?? []).map((row) => ({
+    bookingId: row.booking_id,
+    dedupeKey: `chargeback_opened:${row.stripe_dispute_id}`,
+    detail: `A Stripe chargeback of £${(Number(row.amount_pence) / 100).toFixed(2)} is ${String(row.status).replaceAll("_", " ")}. Open the chargeback case to assemble evidence.`,
+    dueAt: row.evidence_due_by,
+    priority: "urgent" as const,
+    title: "Stripe chargeback opened",
+    type: "chargeback_opened" as const,
+  }));
+}
+
 const PRODUCERS: Array<{
   run: () => Promise<ActionItemSignal[]>;
   type: ActionItemType;
@@ -345,6 +374,7 @@ const PRODUCERS: Array<{
   { run: noShowSignals, type: "cleaner_no_show" },
   { run: documentSignals, type: "document_expiring" },
   { run: disputeSignals, type: "dispute_opened" },
+  { run: chargebackSignals, type: "chargeback_opened" },
 ];
 
 export interface SweepSummary {

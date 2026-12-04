@@ -6,7 +6,14 @@ import {
   getApprovalThresholds,
 } from "@/lib/admin/approvals";
 import { logAdminAction, requireAdmin } from "@/lib/admin/auth";
-import { adminRolesOf } from "@/lib/admin/permissions";
+import {
+  adminRolesOf,
+  hasPermission,
+} from "@/lib/admin/permissions";
+import {
+  executeAdminCancellation,
+  previewAdminCancellation,
+} from "@/lib/bookings/admin-cancel";
 import {
   ensureCaptureScheduled,
   recordArrival,
@@ -18,7 +25,6 @@ import { reinstateCancelledBooking } from "@/lib/bookings/reinstate";
 import { offerAdminAssignedJob } from "@/lib/matching/admin-offer";
 import { checkManualAssignment } from "@/lib/matching/assignment-checks";
 import { runMatchingEngine } from "@/lib/matching/engine";
-import { refundBookingPayment } from "@/lib/payments/service";
 import { filterCleanersForBooking } from "@/lib/matching/seed-accounts";
 import { maybeAuthorizeBookingIfDue } from "@/lib/payments/lifecycle";
 import { noteBookingInZoho } from "@/lib/zoho/booking-notes";
@@ -53,6 +59,8 @@ const schema = z.object({
   note: z.string().trim().min(3),
   /** Management override of a transition evidence guard (ADM-04.02). */
   override: z.boolean().optional(),
+  /** Preview money impact of an admin cancel without writing (ADM-13.02). */
+  preview: z.boolean().optional(),
   status: z
     .enum([
       "pending_match",
@@ -67,6 +75,8 @@ const schema = z.object({
       "no_show",
     ])
     .optional(),
+  /** Finance may waive the late-cancellation fee (ADM-13.02). */
+  waiveFee: z.boolean().optional(),
 });
 
 const REMATCHABLE_PAYMENTS = new Set(["unpaid", "held", "released"]);
@@ -93,8 +103,20 @@ export async function POST(
   if (!parsed.success) {
     return NextResponse.json({ error: "Invalid action" }, { status: 400 });
   }
-  const { action, assignCleanerId, cleanerId, cleanerIds, newDate, newTime, note, override, scope, status } =
-    parsed.data;
+  const {
+    action,
+    assignCleanerId,
+    cleanerId,
+    cleanerIds,
+    newDate,
+    newTime,
+    note,
+    override,
+    preview,
+    scope,
+    status,
+    waiveFee,
+  } = parsed.data;
 
   const { data: booking } = await auth.admin
     .from("bookings")
@@ -471,9 +493,75 @@ export async function POST(
       updates.cleaner_marked_complete_at = nowIso;
     }
     if (status === "cancelled") {
-      updates.cancelled_at = nowIso;
-      updates.cancelled_by = auth.user.id;
-      updates.cancellation_reason = note;
+      if (preview) {
+        const impact = await previewAdminCancellation(params.id, {
+          waiveFee: Boolean(waiveFee),
+        });
+        return NextResponse.json({ preview: true, ...impact });
+      }
+      if (waiveFee && !hasPermission(adminRolesOf(auth.profile), "refunds:execute")) {
+        return NextResponse.json(
+          { error: "Only finance can waive a cancellation fee." },
+          { status: 403 },
+        );
+      }
+      try {
+        const impact = await executeAdminCancellation({
+          actorId: auth.user.id,
+          bookingId: params.id,
+          reasonNote: note,
+          waiveFee: Boolean(waiveFee),
+        });
+        await logAdminAction({
+          action,
+          adminId: auth.user.id,
+          entityId: params.id,
+          entityType: "booking",
+          metadata: {
+            cancellationFeePence: impact.feePence,
+            cleanerCompensationPence: impact.cleanerCompensationPence,
+            override: guardOverride,
+            status,
+            waiveFee: Boolean(waiveFee),
+          },
+          reason: note,
+        });
+        await noteBookingInZoho(
+          params.id,
+          "Cancelled by Mundoria",
+          [
+            `${auth.profile?.full_name ?? "Mundoria admin"} cancelled the booking.`,
+            impact.feePence > 0
+              ? `Cancellation fee £${(impact.feePence / 100).toFixed(2)}.`
+              : waiveFee
+                ? "Late-cancellation fee waived."
+                : "No cancellation fee.",
+            impact.cleanerCompensationPence > 0
+              ? `Cleaner compensation £${(impact.cleanerCompensationPence / 100).toFixed(2)}.`
+              : null,
+            `Note: ${note}`,
+          ]
+            .filter(Boolean)
+            .join(" "),
+        ).catch(() => undefined);
+        return NextResponse.json({
+          cancellationFeePence: impact.feePence,
+          cleanerCompensationPence: impact.cleanerCompensationPence,
+          refundPence: impact.refundPence,
+          success: true,
+          waiveFee: Boolean(waiveFee),
+        });
+      } catch (error) {
+        return NextResponse.json(
+          {
+            error:
+              error instanceof Error
+                ? error.message
+                : "Couldn't cancel this booking.",
+          },
+          { status: 400 },
+        );
+      }
     }
     // Bringing a cancelled visit back: count it as just set, so the
     // no-cleaner cutoff gives it until 2 hours before if it's soon.
@@ -510,16 +598,6 @@ export async function POST(
     // Finished visits are charged next day, as with a normal check-out.
     await ensureCaptureScheduled(params.id, booking.payment_status);
   }
-  if (
-    action === "status" &&
-    status === "cancelled" &&
-    booking.payment_status === "held" &&
-    booking.stripe_payment_intent_id
-  ) {
-    // Cancelling here releases the card hold (no charge).
-    await refundBookingPayment(params.id).catch(() => undefined);
-  }
-
   // A hand-picked cleaner gets a live offer to accept, plus a push and email.
   if (action === "reassign" && cleanerId) {
     await offerAdminAssignedJob(params.id, cleanerId).catch(() => undefined);

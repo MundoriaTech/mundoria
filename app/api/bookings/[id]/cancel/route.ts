@@ -3,13 +3,12 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import {
-  cancellationFeePence,
-  hoursUntilBookingStart,
-} from "@/lib/bookings/recurring";
+  cancellationWriteFields,
+  planCancellationFee,
+} from "@/lib/bookings/cancel-booking";
 import { canCustomerChangeSchedule } from "@/lib/bookings/schedule";
 import { sendBrandedEmail } from "@/lib/email/send-email";
 import { changePro, cancelSeriesVisits } from "@/lib/bookings/series-actions";
-import { getPaymentTimingSettings } from "@/lib/payments/lifecycle";
 import { refundBookingPayment } from "@/lib/payments/service";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getStripe } from "@/lib/stripe/server";
@@ -85,10 +84,6 @@ export async function POST(
     }
   }
 
-  const hoursLeft = hoursUntilBookingStart(
-    booking.scheduled_date,
-    String(booking.scheduled_start_time).slice(0, 5),
-  );
   if (
     !canCustomerChangeSchedule({
       actualStartTime: booking.actual_start_time,
@@ -104,15 +99,14 @@ export async function POST(
     );
   }
 
-  const total = Number(booking.amount_total ?? 0);
-  const { payment_preauth_hours_before: freeCancelHours } =
-    await getPaymentTimingSettings();
-  const fee = cancellationFeePence({
-    amountTotal: total,
-    freeCancelHours,
-    hoursUntilStart: hoursLeft,
+  const feePlan = await planCancellationFee({
+    amountTotalPence: Number(booking.amount_total ?? 0),
+    scheduledDate: booking.scheduled_date,
+    scheduledStartTime: String(booking.scheduled_start_time).slice(0, 5),
   });
-  const refundAmount = Math.max(0, total - fee);
+  const total = feePlan.totalPence;
+  const fee = feePlan.feePence;
+  const refundAmount = feePlan.refundPence;
   let paymentStatus: "unpaid" | "held" | "released" | "refunded" =
     booking.payment_status;
 
@@ -195,11 +189,14 @@ export async function POST(
   const { error } = await admin
     .from("bookings")
     .update({
-      cancellation_reason: parsed.data.reason,
-      cancelled_at: new Date().toISOString(),
-      cancelled_by: user.id,
+      ...cancellationWriteFields({
+        cancelledBy: user.id,
+        initiator: "customer",
+        reasonNote: parsed.data.reason,
+        snapshot: feePlan.snapshot,
+        type: "customer_request",
+      }),
       payment_status: paymentStatus,
-      status: "cancelled",
     })
     .eq("id", params.id);
   if (error) {
@@ -338,24 +335,19 @@ async function cancellationPreview(
     scheduledStartTime: String(booking.scheduled_start_time).slice(0, 5),
     status: booking.status,
   });
-  const { payment_preauth_hours_before: freeCancelHours } =
-    await getPaymentTimingSettings();
-  const fee = cancellationFeePence({
-    amountTotal: total,
-    freeCancelHours,
-    hoursUntilStart: hoursUntilBookingStart(
-      booking.scheduled_date,
-      String(booking.scheduled_start_time).slice(0, 5),
-    ),
+  const plan = await planCancellationFee({
+    amountTotalPence: total,
+    scheduledDate: booking.scheduled_date,
+    scheduledStartTime: String(booking.scheduled_start_time).slice(0, 5),
   });
   return {
     allowed,
     amountCollectedPence: collected,
-    cancellationFeePence: fee,
-    freeCancelHours,
+    cancellationFeePence: plan.feePence,
+    freeCancelHours: plan.freeCancelHours,
     originalTotalPence: total,
     preview: true,
-    refundPence: Math.max(0, collected - fee),
+    refundPence: Math.max(0, collected - plan.feePence),
     scope,
   };
 }
