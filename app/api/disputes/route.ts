@@ -2,6 +2,7 @@ import { getRequestUser } from "@/lib/supabase/request-client";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
+import { ensureSupportCase } from "@/lib/admin/support-cases";
 import { caseView, DISPUTE_CASE_COLUMNS } from "@/lib/disputes/case-view";
 import { findDisputeOption } from "@/lib/disputes/options";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -120,6 +121,22 @@ export async function POST(request: Request) {
         description ? ` ${description}` : ""
       }`,
     );
+  }
+
+  if (created?.id) {
+    await ensureSupportCase({
+      bookingId: value.booking_id,
+      category: "dispute",
+      cleanerId: booking.cleaner_id,
+      customerId: booking.customer_id,
+      disputeId: created.id,
+      priority: "high",
+      subject:
+        description ||
+        option?.label ||
+        value.category_path[value.category_path.length - 1] ||
+        "Dispute",
+    }).catch(() => undefined);
   }
 
   return NextResponse.json({ id: created?.id ?? null, success: true });

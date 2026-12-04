@@ -52,7 +52,8 @@ export function BookingChrome({
       : Math.min(100, Math.max(0, Math.round(progress * 100)));
   const hasCategory = Boolean(categoryControl);
 
-  // Lift the support messenger above the sticky Next / Book bar on mobile.
+  // Mark sticky Book / Next so floats that stay visible sit above the bar.
+  // Booking SalesIQ hide is driven by data-booking-wizard in globals.css.
   useEffect(() => {
     const mq = window.matchMedia(BOOKING_STICKY_BAR_MQ);
     const sync = () => {

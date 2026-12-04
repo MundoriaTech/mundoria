@@ -102,6 +102,7 @@ export default async function AdminCustomerPage({
     { data: drafts },
     { data: favourites },
     { data: supportThreads },
+    { data: unifiedCases },
     { data: emailRows },
     { data: notificationRows },
     { data: creditNotes },
@@ -151,6 +152,12 @@ export default async function AdminCustomerPage({
       .select("id,status,last_message_at")
       .eq("user_id", params.id)
       .order("last_message_at", { ascending: false })
+      .limit(20),
+    admin
+      .from("support_cases")
+      .select("id,subject,status,category")
+      .eq("customer_id", params.id)
+      .order("created_at", { ascending: false })
       .limit(20),
     admin
       .from("email_log")
@@ -260,6 +267,10 @@ export default async function AdminCustomerPage({
     .reduce((sum, booking) => sum + (booking.amount_total ?? 0), 0);
 
   const supportChips = [
+    ...(unifiedCases ?? []).map((row) => ({
+      href: `/admin/cases/${row.id}`,
+      label: `Case · ${String(row.category)} · ${row.status}`,
+    })),
     ...(supportThreads ?? []).map((row) => ({
       href: `/admin/inbox/${row.id}`,
       label: `Support · ${row.status}`,

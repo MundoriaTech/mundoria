@@ -1,15 +1,23 @@
 import Link from "next/link";
 
+import { supportCaseReference } from "@/lib/admin/support-cases";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export async function BookingLinkedCases({ bookingId }: { bookingId: string }) {
   const admin = createAdminClient();
   const [
+    { data: cases },
     { data: disputes },
     { data: safety },
     { data: incidents },
     { data: chargebacks },
   ] = await Promise.all([
+    admin
+      .from("support_cases")
+      .select("id,subject,category,status,priority")
+      .eq("booking_id", bookingId)
+      .order("created_at", { ascending: false })
+      .limit(20),
     admin
       .from("disputes")
       .select("id,type,status")
@@ -37,6 +45,10 @@ export async function BookingLinkedCases({ bookingId }: { bookingId: string }) {
   ]);
 
   const chips: { href: string; label: string }[] = [
+    ...(cases ?? []).map((row) => ({
+      href: `/admin/cases/${row.id}`,
+      label: `Case · ${supportCaseReference(row.id as string)} · ${row.status}`,
+    })),
     ...(disputes ?? []).map((row) => ({
       href: `/admin/disputes/${row.id}`,
       label: `Dispute · ${(row.type as string).replaceAll("_", " ")} · ${row.status}`,
@@ -61,7 +73,7 @@ export async function BookingLinkedCases({ bookingId }: { bookingId: string }) {
     <section className="rounded-xl border bg-card p-4 sm:p-5">
       <h2 className="font-semibold">Linked cases</h2>
       <p className="mt-1 text-sm text-muted-foreground">
-        Disputes, safety alerts, incidents and chargebacks on this booking
+        Unified cases plus disputes, safety alerts, incidents and chargebacks
       </p>
       <div className="mt-3 flex flex-wrap gap-2">
         {chips.map((chip) => (

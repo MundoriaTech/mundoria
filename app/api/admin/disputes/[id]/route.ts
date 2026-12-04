@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { logAdminAction, requireAdmin } from "@/lib/admin/auth";
+import { syncSupportCaseFromDispute } from "@/lib/admin/support-cases";
 import { ensureCaptureScheduled } from "@/lib/bookings/geofence";
 import { formatMoney } from "@/lib/customer/services";
 import { sendBrandedEmail } from "@/lib/email/send-email";
@@ -84,6 +85,10 @@ export async function POST(
       metadata: {},
       reason: notes,
     });
+    await syncSupportCaseFromDispute({
+      disputeId: params.id,
+      status: "under_review",
+    }).catch(() => undefined);
     return NextResponse.json({ success: true });
   }
 
@@ -199,6 +204,10 @@ export async function POST(
       status,
     })
     .eq("id", params.id);
+  await syncSupportCaseFromDispute({
+    disputeId: params.id,
+    status,
+  }).catch(() => undefined);
   // Restart a charge the dispute paused (unless the admin refunded it).
   if (action !== "refund" && dispute.booking?.payment_capture_paused_at) {
     await auth.admin

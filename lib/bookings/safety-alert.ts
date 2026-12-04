@@ -1,3 +1,4 @@
+import { ensureSupportCase } from "@/lib/admin/support-cases";
 import {
   formatAddressLine,
   SAFETY_REASON_LABELS,
@@ -119,6 +120,15 @@ export async function createSafetyAlert({
     .eq("id", bookingId);
 
   const reasonLabel = SAFETY_REASON_LABELS[reason];
+  await ensureSupportCase({
+    bookingId,
+    category: "safety",
+    cleanerId: booking.cleaner_id,
+    customerId: booking.customer_id,
+    priority: "urgent",
+    safetyAlertId: alert.id,
+    subject: `Safety alert: ${reasonLabel}`,
+  }).catch(() => undefined);
   const shortId = bookingId.slice(0, 8);
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
   const adminHref = `${appUrl}/admin/safety/${alert.id}`;

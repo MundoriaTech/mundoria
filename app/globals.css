@@ -556,10 +556,31 @@
 @media (max-width: 1023px) {
   html[data-soft-keyboard] [data-booking-footer],
   html[data-soft-keyboard] [data-bottom-navigation],
-  html[data-soft-keyboard] .zsiq_float { display: none !important; }
+  html[data-soft-keyboard] .zsiq_float,
+  html[data-soft-keyboard] .zsiq_floatmain,
+  html[data-soft-keyboard] .zls-sptwndw { display: none !important; }
   html[data-soft-keyboard] .booking-content { padding-bottom: 1.5rem; }
+
+  /* Sit above mobile sticky Book / Next bars when the float is shown. */
   html[data-sticky-book] .zsiq_float,
-  html[data-booking-wizard] .zsiq_float { bottom: calc(6rem + env(safe-area-inset-bottom, 0px)) !important; }
+  html[data-sticky-book] .zsiq_floatmain {
+    bottom: calc(6rem + env(safe-area-inset-bottom, 0px)) !important;
+  }
+
+  /*
+   * Booking: hide the launcher so it does not sit on the basket sticky bar.
+   * Contact us sets data-salesiq-open — then the panel is shown and lifted.
+   */
+  html[data-booking-wizard]:not([data-salesiq-open]) .zsiq_float,
+  html[data-booking-wizard]:not([data-salesiq-open]) .zsiq_floatmain {
+    display: none !important;
+  }
+  html[data-booking-wizard][data-salesiq-open] .zsiq_float,
+  html[data-booking-wizard][data-salesiq-open] .zsiq_floatmain,
+  html[data-booking-wizard][data-salesiq-open] .zls-sptwndw,
+  html[data-booking-wizard][data-salesiq-open] .siqembed {
+    bottom: calc(6rem + env(safe-area-inset-bottom, 0px)) !important;
+  }
 }
 
 /* Opt in where available; older browsers retain ordinary rounded corners. */

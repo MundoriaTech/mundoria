@@ -7,7 +7,8 @@ export function CustomerSupportRecords({ chips }: { chips: SupportChip[] }) {
     <section className="rounded-xl border bg-card p-4 sm:p-5">
       <h2 className="font-semibold">Support & cases</h2>
       <p className="mt-1 text-sm text-muted-foreground">
-        Inbox threads, disputes, safety alerts, incidents and chargebacks
+        Unified cases, inbox threads, disputes, safety alerts, incidents and
+        chargebacks
       </p>
       {chips.length ? (
         <div className="mt-3 flex flex-wrap gap-2">

@@ -138,6 +138,12 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
         match: (p) => p === "/admin/meta-leads" || p.startsWith("/admin/meta-leads/"),
       },
       {
+        href: "/admin/cases",
+        icon: Headset,
+        label: "Cases",
+        match: (p) => p === "/admin/cases" || p.startsWith("/admin/cases/"),
+      },
+      {
         href: "/admin/inbox",
         icon: Inbox,
         label: "Inbox",
@@ -246,6 +252,7 @@ const PAGE_SUBTITLES: Record<string, string> = {
   "/admin/meta-leads": "Callback requests from the Meta 20% off page, with campaign results.",
   "/admin/leads": "Every prospect, their follow-ups, AI replies and calls, and who needs a person.",
   "/admin/leads/reports": "Weekly lead automation reports.",
+  "/admin/cases": "Unified queue across disputes, inbox, safety, and incidents.",
   "/admin/inbox": "Support conversations with customers and cleaners.",
   "/admin/disputes": "Manage and resolve booking disputes.",
   "/admin/safety": "Track and resolve safety incidents and SOS alerts.",
@@ -286,6 +293,7 @@ function pageTitle(pathname: string) {
     if (match.href === "/admin/cleaners" && pathname !== "/admin/cleaners") return "Cleaner";
     if (match.href === "/admin/customers" && pathname !== "/admin/customers") return "Customer";
     if (match.href === "/admin/bookings" && pathname.startsWith("/admin/booking/")) return "Booking";
+    if (match.href === "/admin/cases" && pathname !== "/admin/cases") return "Case";
     if (match.href === "/admin/disputes" && pathname !== "/admin/disputes") return "Dispute";
     if (match.href === "/admin/incidents" && pathname !== "/admin/incidents") return "Incident";
     if (match.href === "/admin/safety" && pathname !== "/admin/safety") return "Safety case";

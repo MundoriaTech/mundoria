@@ -2,6 +2,7 @@ import * as Sentry from "@sentry/nextjs";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
+import { ensureSupportCase } from "@/lib/admin/support-cases";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getRequestUser } from "@/lib/supabase/request-client";
 
@@ -133,6 +134,18 @@ export async function POST(request: Request) {
       { status: 500 },
     );
   }
+
+  await ensureSupportCase({
+    bookingId: (incident.booking_id as string | null) ?? null,
+    category: "incident",
+    cleanerId: user.id,
+    incidentId: incident.id as string,
+    priority:
+      input.severity === "emergency" || input.severity === "urgent"
+        ? "urgent"
+        : "high",
+    subject: input.title,
+  }).catch(() => undefined);
 
   // Notify admins; a failure here must not lose the saved report.
   try {

@@ -4,22 +4,35 @@ import { readConsent } from "@/lib/analytics/consent";
 
 type Visibility = { visible?: (state: "show" | "hide") => void };
 
+type SalesIqApi = {
+  chatwindow?: Visibility & {
+    minimize?: (handler?: () => void) => void;
+  };
+  floatbutton?: Visibility;
+  floatwindow?: Visibility & {
+    minimize?: (handler?: () => void) => void;
+  };
+  ready?: () => void;
+  tracking?: { off?: () => void };
+  visitor?: {
+    chat?: {
+      complete?: (handler: () => void) => void;
+    };
+  };
+};
+
 declare global {
   interface Window {
     $zoho?: {
-      salesiq?: {
-        chatwindow?: Visibility;
-        floatbutton?: Visibility;
-        floatwindow?: Visibility;
-        ready?: () => void;
-        tracking?: { off?: () => void };
-      };
+      salesiq?: SalesIqApi;
     };
   }
 }
 
+const OPEN_ATTR = "data-salesiq-open";
 const widgetSrc = process.env.NEXT_PUBLIC_ZOHO_SALESIQ_WIDGET_SRC;
 let loading: Promise<void> | undefined;
+let closeHooksBound = false;
 
 function approvedScriptUrl() {
   if (!widgetSrc) return null;
@@ -46,6 +59,25 @@ export function zohoSalesIqConfigured() {
   return Boolean(approvedScriptUrl());
 }
 
+function setSalesIqOpen(open: boolean) {
+  if (typeof document === "undefined") return;
+  if (open) document.documentElement.setAttribute(OPEN_ATTR, "");
+  else document.documentElement.removeAttribute(OPEN_ATTR);
+}
+
+function bindCloseHooks(widget: SalesIqApi) {
+  if (closeHooksBound) return;
+  closeHooksBound = true;
+  const onClosed = () => setSalesIqOpen(false);
+  try {
+    widget.floatwindow?.minimize?.(onClosed);
+    widget.chatwindow?.minimize?.(onClosed);
+    widget.visitor?.chat?.complete?.(onClosed);
+  } catch {
+    // Older widget builds omit some of these hooks.
+  }
+}
+
 function loadWidget(src: string) {
   if (loading) return loading;
   if (document.getElementById("zsiqscript")) return Promise.resolve();
@@ -58,8 +90,10 @@ function loadWidget(src: string) {
     window.$zoho.salesiq.ready = () => {
       window.clearTimeout(timeout);
       try {
-        window.$zoho?.salesiq?.tracking?.off?.();
-        window.$zoho?.salesiq?.floatbutton?.visible?.("show");
+        const widget = window.$zoho?.salesiq;
+        widget?.tracking?.off?.();
+        widget?.floatbutton?.visible?.("show");
+        if (widget) bindCloseHooks(widget);
       } catch {
         // SalesIQ still owns the launcher once the script has loaded.
       }
@@ -88,6 +122,7 @@ export function closeZohoSupportChat() {
   } catch {
     // The provider may still be loading, or already closed.
   }
+  setSalesIqOpen(false);
 }
 
 /** Load SalesIQ after statistics consent and leave its own launcher visible. */
@@ -101,6 +136,7 @@ export async function mountZohoSupportChat() {
       return false;
     }
     const widget = window.$zoho?.salesiq;
+    if (widget) bindCloseHooks(widget);
     widget?.tracking?.off?.();
     widget?.floatbutton?.visible?.("show");
     return Boolean(widget?.floatbutton?.visible || widget?.chatwindow?.visible);
@@ -109,7 +145,10 @@ export async function mountZohoSupportChat() {
   }
 }
 
-/** Open the SalesIQ window (footer “Start a chat”). */
+/**
+ * Open the SalesIQ window (footer / booking “Contact us”).
+ * During booking the launcher stays hidden until this opens the panel.
+ */
 export async function openZohoSupportChat() {
   const mounted = await mountZohoSupportChat();
   if (!mounted) return false;
@@ -117,9 +156,12 @@ export async function openZohoSupportChat() {
     const widget = window.$zoho?.salesiq;
     const chat = widget?.chatwindow ?? widget?.floatwindow;
     if (!chat?.visible) return false;
+    setSalesIqOpen(true);
+    widget?.floatbutton?.visible?.("show");
     chat.visible("show");
     return true;
   } catch {
+    setSalesIqOpen(false);
     return false;
   }
 }

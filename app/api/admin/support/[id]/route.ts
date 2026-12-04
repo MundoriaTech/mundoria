@@ -2,6 +2,10 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { logAdminAction, requireAdmin } from "@/lib/admin/auth";
+import {
+  syncSupportCaseFromConversation,
+  touchSupportCaseFirstResponse,
+} from "@/lib/admin/support-cases";
 import type { SupportConversation, SupportMessage } from "@/types/support";
 
 export const dynamic = "force-dynamic";
@@ -129,6 +133,17 @@ export async function POST(
       entityType: "support_conversation",
       metadata: { preview },
     });
+
+    const { data: linked } = await auth.admin
+      .from("support_cases")
+      .select("id")
+      .eq("support_conversation_id", params.id)
+      .maybeSingle();
+    if (linked?.id) {
+      await touchSupportCaseFirstResponse(linked.id as string).catch(
+        () => undefined,
+      );
+    }
   } else if (parsed.data.status) {
     await auth.admin
       .from("support_conversations")
@@ -145,6 +160,13 @@ export async function POST(
       entityType: "support_conversation",
       metadata: { status: parsed.data.status },
     });
+  }
+
+  if (parsed.data.status) {
+    await syncSupportCaseFromConversation({
+      conversationId: params.id,
+      status: parsed.data.status,
+    }).catch(() => undefined);
   }
 
   return NextResponse.json({ message, ok: true });

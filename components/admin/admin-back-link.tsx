@@ -22,6 +22,9 @@ export function adminParentBackLink(
   if (/^\/admin\/callback-leads\/[^/]+\/?$/.test(pathname)) {
     return { href: "/admin/callback-leads", label: "callback leads" };
   }
+  if (/^\/admin\/cases\/[^/]+\/?$/.test(pathname)) {
+    return { href: "/admin/cases", label: "Cases" };
+  }
   if (/^\/admin\/disputes\/[^/]+\/?$/.test(pathname)) {
     return { href: "/admin/disputes", label: "Disputes" };
   }

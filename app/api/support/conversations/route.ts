@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
+import { ensureSupportCase } from "@/lib/admin/support-cases";
 import { isSupportGuestToken } from "@/lib/support/guest-token";
 import { resolveSupportIdentity } from "@/lib/support/identity";
 import { notifyAdminsOfSupportMessage } from "@/lib/support/notify";
@@ -177,6 +178,18 @@ export async function POST(request: Request) {
     conversationId: conversation.id,
     preview,
   });
+
+  await ensureSupportCase({
+    category: "inbox",
+    customerId: identity.user?.id ?? null,
+    priority: "normal",
+    subject:
+      conversation.subject ||
+      parsed.data.guestName ||
+      preview.slice(0, 80) ||
+      "Support message",
+    supportConversationId: conversation.id,
+  }).catch(() => undefined);
 
   return NextResponse.json({
     conversation: { ...conversation, last_message_preview: preview },
