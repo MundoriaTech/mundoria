@@ -125,6 +125,7 @@ export async function createSafetyAlert({
     category: "safety",
     cleanerId: booking.cleaner_id,
     customerId: booking.customer_id,
+    isSensitive: true,
     priority: "urgent",
     safetyAlertId: alert.id,
     subject: `Safety alert: ${reasonLabel}`,

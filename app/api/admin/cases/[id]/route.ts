@@ -3,6 +3,11 @@ import { z } from "zod";
 
 import { logAdminAction, requireAdmin } from "@/lib/admin/auth";
 import {
+  canOpenSensitiveCase,
+  isSensitiveSupportCase,
+  logSensitiveCaseView,
+} from "@/lib/admin/sensitive-cases";
+import {
   SUPPORT_CASE_PRIORITIES,
   SUPPORT_CASE_STATUSES,
   getSupportCase,
@@ -33,6 +38,20 @@ export async function GET(
   if (!supportCase) {
     return NextResponse.json({ error: "Not found." }, { status: 404 });
   }
+  if (
+    isSensitiveSupportCase(supportCase) &&
+    !canOpenSensitiveCase(auth.profile)
+  ) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+  if (isSensitiveSupportCase(supportCase)) {
+    await logSensitiveCaseView({
+      adminId: auth.user.id,
+      category: supportCase.category,
+      entityId: supportCase.id,
+      entityType: "support_case",
+    });
+  }
   return NextResponse.json({ case: supportCase });
 }
 
@@ -53,6 +72,12 @@ export async function PATCH(
   const existing = await getSupportCase(params.id);
   if (!existing) {
     return NextResponse.json({ error: "Not found." }, { status: 404 });
+  }
+  if (
+    isSensitiveSupportCase(existing) &&
+    !canOpenSensitiveCase(auth.profile)
+  ) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
   if (parsed.data.touchFirstResponse) {

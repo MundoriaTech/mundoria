@@ -1,7 +1,6 @@
-import { cookies } from "next/headers";
-import { createServerComponentClient } from "@supabase/auth-helpers-nextjs";
-
 import { SupportCasesTable } from "@/components/admin/support-cases-table";
+import { requireAdmin } from "@/lib/admin/auth";
+import { canOpenSensitiveCase } from "@/lib/admin/sensitive-cases";
 import { listSupportCases } from "@/lib/admin/support-cases";
 
 export const dynamic = "force-dynamic";
@@ -17,10 +16,10 @@ export default async function AdminCasesPage({
     status?: string;
   };
 }) {
-  const supabase = createServerComponentClient({ cookies });
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const auth = await requireAdmin();
+  const includeSensitive = Boolean(
+    auth && canOpenSensitiveCase(auth.profile),
+  );
 
   const status = searchParams.status ?? "queue";
   const priority = searchParams.priority ?? "all";
@@ -33,8 +32,9 @@ export default async function AdminCasesPage({
 
   const cases = await listSupportCases({
     category,
+    includeSensitive,
     owner,
-    ownerId: user?.id ?? null,
+    ownerId: auth?.user.id ?? null,
     priority,
     q,
     status,

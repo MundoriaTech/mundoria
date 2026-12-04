@@ -1,7 +1,14 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { CaseEvidencePanel } from "@/components/admin/case-evidence-panel";
+import { RestrictedCaseNotice } from "@/components/admin/restricted-case-notice";
 import { SafetyAlertActions } from "@/components/admin/safety-alert-actions";
+import { requireAdmin } from "@/lib/admin/auth";
+import {
+  canOpenSensitiveCase,
+  logSensitiveCaseView,
+} from "@/lib/admin/sensitive-cases";
 import {
   SAFETY_REASON_LABELS,
   type SafetyAlertReason,
@@ -14,6 +21,11 @@ export default async function AdminSafetyDetailPage({
 }: {
   params: { id: string };
 }) {
+  const auth = await requireAdmin();
+  if (!auth || !canOpenSensitiveCase(auth.profile)) {
+    return <RestrictedCaseNotice title="Restricted safety alert" />;
+  }
+
   const admin = createAdminClient();
   const { data: alert } = await admin
     .from("booking_safety_alerts")
@@ -25,16 +37,26 @@ export default async function AdminSafetyDetailPage({
 
   if (!alert) notFound();
 
+  await logSensitiveCaseView({
+    adminId: auth.user.id,
+    category: alert.reason as string,
+    entityId: params.id,
+    entityType: "safety_alert",
+  });
+
   const booking = Array.isArray(alert.booking) ? alert.booking[0] : alert.booking;
   const raiser = Array.isArray(alert.raised_by_profile)
     ? alert.raised_by_profile[0]
     : alert.raised_by_profile;
+  const evidence = Array.isArray(alert.evidence_urls)
+    ? (alert.evidence_urls as string[])
+    : [];
 
   return (
     <div className="space-y-6">
       <div>
         <p className="text-sm font-medium uppercase tracking-wide text-primary">
-          Safety alert
+          Safety alert · sensitive
         </p>
         <h1 className="mt-1 text-3xl font-semibold tracking-tight">
           Case #{alert.id.slice(0, 8)}
@@ -42,87 +64,100 @@ export default async function AdminSafetyDetailPage({
         <p className="mt-2 text-sm text-muted-foreground">
           Raised{" "}
           {new Date(alert.created_at).toLocaleString("en-GB", {
-    timeZone: "Europe/London",
             dateStyle: "medium",
             timeStyle: "short",
+            timeZone: "Europe/London",
           })}
         </p>
       </div>
 
       <div className="grid gap-5 lg:grid-cols-[1.2fr_0.8fr]">
-        <section className="space-y-4 rounded-xl border bg-card p-5">
-          <h2 className="font-semibold">Alert details</h2>
-          <dl className="grid gap-3 text-sm sm:grid-cols-2">
-            <div>
-              <dt className="text-muted-foreground">Status</dt>
-              <dd className="font-medium capitalize">
-                {String(alert.status).replaceAll("_", " ")}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-muted-foreground">Reason</dt>
-              <dd className="font-medium">
-                {SAFETY_REASON_LABELS[alert.reason as SafetyAlertReason] ??
-                  alert.reason}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-muted-foreground">Raised by</dt>
-              <dd className="font-medium">
-                {raiser?.full_name ?? "-"} ({alert.raised_by_role})
-              </dd>
-            </div>
-            <div>
-              <dt className="text-muted-foreground">Contact</dt>
-              <dd className="font-medium">
-                {raiser?.phone ?? "-"}
-                <br />
-                <span className="text-muted-foreground">{raiser?.email}</span>
-              </dd>
-            </div>
-            <div className="sm:col-span-2">
-              <dt className="text-muted-foreground">Private note</dt>
-              <dd className="mt-1 whitespace-pre-wrap font-medium">
-                {alert.note?.trim() || "None"}
-              </dd>
-            </div>
-            <div className="sm:col-span-2">
-              <dt className="text-muted-foreground">Address snapshot</dt>
-              <dd className="font-medium">{alert.address_line ?? "-"}</dd>
-            </div>
-            <div className="sm:col-span-2">
-              <dt className="text-muted-foreground">Where the phone was when they pressed it</dt>
-              <dd className="font-medium">
-                {alert.client_latitude != null && alert.client_longitude != null ? (
-                  <a
-                    className="text-[#524096] hover:underline"
-                    href={`https://www.google.com/maps?q=${alert.client_latitude},${alert.client_longitude}`}
-                    rel="noreferrer"
-                    target="_blank"
-                  >
-                    Open on map ({Number(alert.client_latitude).toFixed(5)}, {Number(alert.client_longitude).toFixed(5)})
-                  </a>
-                ) : (
-                  "Location not shared"
-                )}
-              </dd>
-            </div>
-            {alert.client_user_agent ? (
-              <div className="sm:col-span-2">
-                <dt className="text-muted-foreground">Device</dt>
-                <dd className="break-words text-xs">{alert.client_user_agent}</dd>
-              </div>
-            ) : null}
-            {alert.outcome_notes ? (
-              <div className="sm:col-span-2">
-                <dt className="text-muted-foreground">Outcome notes</dt>
-                <dd className="mt-1 whitespace-pre-wrap font-medium">
-                  {alert.outcome_notes}
+        <div className="space-y-4">
+          <section className="space-y-4 rounded-xl border bg-card p-5">
+            <h2 className="font-semibold">Alert details</h2>
+            <dl className="grid gap-3 text-sm sm:grid-cols-2">
+              <div>
+                <dt className="text-muted-foreground">Status</dt>
+                <dd className="font-medium capitalize">
+                  {String(alert.status).replaceAll("_", " ")}
                 </dd>
               </div>
-            ) : null}
-          </dl>
-        </section>
+              <div>
+                <dt className="text-muted-foreground">Reason</dt>
+                <dd className="font-medium">
+                  {SAFETY_REASON_LABELS[alert.reason as SafetyAlertReason] ??
+                    alert.reason}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">Raised by</dt>
+                <dd className="font-medium">
+                  {raiser?.full_name ?? "-"} ({alert.raised_by_role})
+                </dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">Contact</dt>
+                <dd className="font-medium">
+                  {raiser?.phone ?? "-"}
+                  <br />
+                  <span className="text-muted-foreground">{raiser?.email}</span>
+                </dd>
+              </div>
+              <div className="sm:col-span-2">
+                <dt className="text-muted-foreground">Private note</dt>
+                <dd className="mt-1 whitespace-pre-wrap font-medium">
+                  {alert.note?.trim() || "None"}
+                </dd>
+              </div>
+              <div className="sm:col-span-2">
+                <dt className="text-muted-foreground">Address snapshot</dt>
+                <dd className="font-medium">{alert.address_line ?? "-"}</dd>
+              </div>
+              <div className="sm:col-span-2">
+                <dt className="text-muted-foreground">
+                  Where the phone was when they pressed it
+                </dt>
+                <dd className="font-medium">
+                  {alert.client_latitude != null &&
+                  alert.client_longitude != null ? (
+                    <a
+                      className="text-[#524096] hover:underline"
+                      href={`https://www.google.com/maps?q=${alert.client_latitude},${alert.client_longitude}`}
+                      rel="noreferrer"
+                      target="_blank"
+                    >
+                      Open on map ({Number(alert.client_latitude).toFixed(5)},{" "}
+                      {Number(alert.client_longitude).toFixed(5)})
+                    </a>
+                  ) : (
+                    "Location not shared"
+                  )}
+                </dd>
+              </div>
+              {alert.client_user_agent ? (
+                <div className="sm:col-span-2">
+                  <dt className="text-muted-foreground">Device</dt>
+                  <dd className="break-words text-xs">
+                    {alert.client_user_agent}
+                  </dd>
+                </div>
+              ) : null}
+              {alert.outcome_notes ? (
+                <div className="sm:col-span-2">
+                  <dt className="text-muted-foreground">Outcome notes</dt>
+                  <dd className="mt-1 whitespace-pre-wrap font-medium">
+                    {alert.outcome_notes}
+                  </dd>
+                </div>
+              ) : null}
+            </dl>
+          </section>
+          <CaseEvidencePanel
+            entityId={alert.id}
+            entityKind="safety"
+            evidenceUrls={evidence}
+          />
+        </div>
 
         <div className="space-y-4">
           <section className="rounded-xl border bg-card p-5 text-sm">

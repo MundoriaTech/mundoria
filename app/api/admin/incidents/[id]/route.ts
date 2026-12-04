@@ -4,10 +4,22 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { logAdminAction, requireAdmin } from "@/lib/admin/auth";
+import {
+  canOpenSensitiveCase,
+  isMessageMediaUrl,
+  isSensitiveIncident,
+  logSensitiveCaseView,
+} from "@/lib/admin/sensitive-cases";
 
 const schema = z
   .object({
     admin_notes: z.string().trim().max(4000).nullish(),
+    evidence_url: z
+      .string()
+      .url()
+      .max(2000)
+      .refine(isMessageMediaUrl, "Evidence must be a message-media URL.")
+      .optional(),
     riddor_required: z.boolean().optional(),
     status: z
       .enum(["submitted", "under_review", "action_required", "resolved", "closed"])
@@ -17,9 +29,49 @@ const schema = z
     (value) =>
       value.status !== undefined ||
       value.admin_notes !== undefined ||
-      value.riddor_required !== undefined,
+      value.riddor_required !== undefined ||
+      value.evidence_url !== undefined,
     { message: "Nothing to update." },
   );
+
+export async function GET(
+  _request: Request,
+  { params }: { params: { id: string } },
+) {
+  const auth = await requireAdmin();
+  if (!auth) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+
+  const { data: incident, error } = await auth.admin
+    .from("cleaner_incidents")
+    .select("*")
+    .eq("id", params.id)
+    .maybeSingle();
+  if (error) {
+    Sentry.captureException(error);
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+  if (!incident) {
+    return NextResponse.json({ error: "Incident not found." }, { status: 404 });
+  }
+
+  if (
+    isSensitiveIncident(incident) &&
+    !canOpenSensitiveCase(auth.profile)
+  ) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
+  if (isSensitiveIncident(incident)) {
+    await logSensitiveCaseView({
+      adminId: auth.user.id,
+      category: incident.category as string,
+      entityId: params.id,
+      entityType: "cleaner_incident",
+    });
+  }
+
+  return NextResponse.json({ incident });
+}
 
 export async function PATCH(
   request: Request,
@@ -39,7 +91,9 @@ export async function PATCH(
 
   const { data: current, error: loadError } = await auth.admin
     .from("cleaner_incidents")
-    .select("id,status,riddor_required,riddor_recorded_at,resolved_at")
+    .select(
+      "id,status,category,severity,riddor_required,riddor_recorded_at,resolved_at,evidence_urls",
+    )
     .eq("id", params.id)
     .maybeSingle();
   if (loadError) {
@@ -48,6 +102,13 @@ export async function PATCH(
   }
   if (!current) {
     return NextResponse.json({ error: "Incident not found." }, { status: 404 });
+  }
+
+  if (
+    isSensitiveIncident(current) &&
+    !canOpenSensitiveCase(auth.profile)
+  ) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
   const now = new Date().toISOString();
@@ -70,6 +131,14 @@ export async function PATCH(
     }
     if (!input.riddor_required) updates.riddor_recorded_at = null;
   }
+  if (input.evidence_url) {
+    const existing = Array.isArray(current.evidence_urls)
+      ? (current.evidence_urls as string[])
+      : [];
+    if (!existing.includes(input.evidence_url)) {
+      updates.evidence_urls = [...existing, input.evidence_url].slice(0, 12);
+    }
+  }
 
   const { data: updated, error } = await auth.admin
     .from("cleaner_incidents")
@@ -84,11 +153,12 @@ export async function PATCH(
 
   try {
     await logAdminAction({
-      action: "update_incident",
+      action: input.evidence_url ? "attach_incident_evidence" : "update_incident",
       adminId: auth.user.id,
       entityId: params.id,
       entityType: "cleaner_incident",
       metadata: {
+        evidenceAttached: Boolean(input.evidence_url),
         riddor_required: input.riddor_required,
         status: input.status,
       },

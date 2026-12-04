@@ -2,6 +2,7 @@ import * as Sentry from "@sentry/nextjs";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
+import { isSensitiveIncident } from "@/lib/admin/sensitive-cases";
 import { ensureSupportCase } from "@/lib/admin/support-cases";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getRequestUser } from "@/lib/supabase/request-client";
@@ -140,6 +141,10 @@ export async function POST(request: Request) {
     category: "incident",
     cleanerId: user.id,
     incidentId: incident.id as string,
+    isSensitive: isSensitiveIncident({
+      category: input.category,
+      severity: input.severity,
+    }),
     priority:
       input.severity === "emergency" || input.severity === "urgent"
         ? "urgent"

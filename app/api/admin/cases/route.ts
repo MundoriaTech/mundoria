@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { requireAdmin } from "@/lib/admin/auth";
+import { canOpenSensitiveCase } from "@/lib/admin/sensitive-cases";
 import {
   backfillSupportCases,
   listSupportCases,
@@ -17,6 +18,7 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const cases = await listSupportCases({
     category: url.searchParams.get("category") ?? undefined,
+    includeSensitive: canOpenSensitiveCase(auth.profile),
     owner: (url.searchParams.get("owner") as "mine" | "unassigned" | "all") ||
       "all",
     ownerId: auth.user.id,

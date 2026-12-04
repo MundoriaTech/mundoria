@@ -1,11 +1,16 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { cookies } from "next/headers";
-import { createServerComponentClient } from "@supabase/auth-helpers-nextjs";
 
+import { RestrictedCaseNotice } from "@/components/admin/restricted-case-notice";
 import { SupportCaseActions } from "@/components/admin/support-case-actions";
-import { getSupportCase } from "@/lib/admin/support-cases";
+import { requireAdmin } from "@/lib/admin/auth";
 import { ukDateTime } from "@/lib/admin/format";
+import {
+  canOpenSensitiveCase,
+  isSensitiveSupportCase,
+  logSensitiveCaseView,
+} from "@/lib/admin/sensitive-cases";
+import { getSupportCase } from "@/lib/admin/support-cases";
 
 export const dynamic = "force-dynamic";
 
@@ -14,13 +19,27 @@ export default async function AdminCaseDetailPage({
 }: {
   params: { id: string };
 }) {
+  const auth = await requireAdmin();
   const supportCase = await getSupportCase(params.id);
   if (!supportCase) notFound();
 
-  const supabase = createServerComponentClient({ cookies });
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  if (
+    isSensitiveSupportCase(supportCase) &&
+    (!auth || !canOpenSensitiveCase(auth.profile))
+  ) {
+    return <RestrictedCaseNotice title="Restricted support case" />;
+  }
+
+  if (isSensitiveSupportCase(supportCase) && auth) {
+    await logSensitiveCaseView({
+      adminId: auth.user.id,
+      category: supportCase.category,
+      entityId: supportCase.id,
+      entityType: "support_case",
+    });
+  }
+
+  const user = auth?.user ?? null;
 
   const sourceLinks: { href: string; label: string }[] = [];
   if (supportCase.dispute_id) {

@@ -31,6 +31,7 @@ export type SupportCaseRow = {
   first_responded_at: string | null;
   id: string;
   incident_id: string | null;
+  is_sensitive: boolean;
   owner_id: string | null;
   priority: SupportCasePriority;
   resolution_summary: string | null;
@@ -46,7 +47,7 @@ export type SupportCaseRow = {
 };
 
 const CASE_SELECT =
-  "id,subject,category,priority,status,booking_id,customer_id,cleaner_id,dispute_id,support_conversation_id,safety_alert_id,incident_id,owner_id,sla_first_response_due_at,sla_resolve_due_at,first_responded_at,resolved_at,resolved_by,resolution_summary,created_at,updated_at";
+  "id,subject,category,priority,status,booking_id,customer_id,cleaner_id,dispute_id,support_conversation_id,safety_alert_id,incident_id,owner_id,is_sensitive,sla_first_response_due_at,sla_resolve_due_at,first_responded_at,resolved_at,resolved_by,resolution_summary,created_at,updated_at";
 
 /** D-08 defaults: urgent first response 1h; standard 4h; resolve in 48h. */
 export function supportCaseSlaDueAts(priority: SupportCasePriority, from = new Date()) {
@@ -73,6 +74,7 @@ export async function ensureSupportCase(input: {
   customerId?: string | null;
   disputeId?: string | null;
   incidentId?: string | null;
+  isSensitive?: boolean;
   priority?: SupportCasePriority;
   safetyAlertId?: string | null;
   subject: string;
@@ -80,6 +82,9 @@ export async function ensureSupportCase(input: {
 }): Promise<SupportCaseRow> {
   const admin = createAdminClient();
   const priority = input.priority ?? "normal";
+  const isSensitive =
+    input.isSensitive ??
+    (input.category === "safety" || Boolean(input.safetyAlertId));
 
   if (input.disputeId) {
     const { data: existing } = await admin
@@ -124,6 +129,7 @@ export async function ensureSupportCase(input: {
       customer_id: input.customerId ?? null,
       dispute_id: input.disputeId ?? null,
       incident_id: input.incidentId ?? null,
+      is_sensitive: isSensitive,
       priority,
       safety_alert_id: input.safetyAlertId ?? null,
       sla_first_response_due_at: sla.slaFirstResponseDueAt,
@@ -272,6 +278,7 @@ export async function syncSupportCaseFromConversation(input: {
 
 export async function listSupportCases(filters: {
   category?: string;
+  includeSensitive?: boolean;
   owner?: "mine" | "unassigned" | "all";
   ownerId?: string | null;
   priority?: string;
@@ -297,6 +304,9 @@ export async function listSupportCases(filters: {
   }
   if (filters.category && filters.category !== "all") {
     query = query.eq("category", filters.category);
+  }
+  if (!filters.includeSensitive) {
+    query = query.eq("is_sensitive", false);
   }
   if (filters.owner === "unassigned") {
     query = query.is("owner_id", null);
@@ -355,8 +365,9 @@ export async function getSupportCase(id: string) {
   };
 }
 
-/** One-shot backfill for open disputes and open inbox threads. */
+/** One-shot backfill for open disputes, inbox, safety, and incidents. */
 export async function backfillSupportCases() {
+  const { isSensitiveIncident } = await import("@/lib/admin/sensitive-cases");
   const admin = createAdminClient();
   let created = 0;
 
@@ -401,6 +412,48 @@ export async function backfillSupportCases() {
           ? `Message from ${conversation.guest_name}`
           : "Support message"),
       supportConversationId: conversation.id as string,
+    });
+    created += 1;
+  }
+
+  const { data: safety } = await admin
+    .from("booking_safety_alerts")
+    .select("id,booking_id,customer_id,cleaner_id,reason,status")
+    .in("status", ["open", "acknowledged", "in_progress"])
+    .limit(500);
+  for (const alert of safety ?? []) {
+    await ensureSupportCase({
+      bookingId: alert.booking_id as string,
+      category: "safety",
+      cleanerId: (alert.cleaner_id as string | null) ?? null,
+      customerId: (alert.customer_id as string | null) ?? null,
+      isSensitive: true,
+      priority: "urgent",
+      safetyAlertId: alert.id as string,
+      subject: `Safety alert: ${alert.reason}`,
+    });
+    created += 1;
+  }
+
+  const { data: incidents } = await admin
+    .from("cleaner_incidents")
+    .select(
+      "id,booking_id,cleaner_id,title,category,severity,riddor_required,status",
+    )
+    .in("status", ["submitted", "under_review", "action_required"])
+    .limit(500);
+  for (const incident of incidents ?? []) {
+    await ensureSupportCase({
+      bookingId: (incident.booking_id as string | null) ?? null,
+      category: "incident",
+      cleanerId: incident.cleaner_id as string,
+      incidentId: incident.id as string,
+      isSensitive: isSensitiveIncident(incident),
+      priority:
+        incident.severity === "emergency" || incident.severity === "urgent"
+          ? "urgent"
+          : "high",
+      subject: (incident.title as string) || "Cleaner incident",
     });
     created += 1;
   }

@@ -1,7 +1,15 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { CaseEvidencePanel } from "@/components/admin/case-evidence-panel";
 import { IncidentActions } from "@/components/admin/incident-actions";
+import { RestrictedCaseNotice } from "@/components/admin/restricted-case-notice";
+import { requireAdmin } from "@/lib/admin/auth";
+import {
+  canOpenSensitiveCase,
+  isSensitiveIncident,
+  logSensitiveCaseView,
+} from "@/lib/admin/sensitive-cases";
 import { bookingServiceName } from "@/lib/customer/services";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -12,6 +20,7 @@ export default async function AdminIncidentDetailPage({
 }: {
   params: { id: string };
 }) {
+  const auth = await requireAdmin();
   const { data: incident } = await createAdminClient()
     .from("cleaner_incidents")
     .select(
@@ -21,18 +30,35 @@ export default async function AdminIncidentDetailPage({
     .maybeSingle();
   if (!incident) notFound();
 
+  const sensitive = isSensitiveIncident(incident);
+  if (sensitive && (!auth || !canOpenSensitiveCase(auth.profile))) {
+    return <RestrictedCaseNotice title="Restricted incident" />;
+  }
+
+  if (sensitive && auth) {
+    await logSensitiveCaseView({
+      adminId: auth.user.id,
+      category: incident.category as string,
+      entityId: params.id,
+      entityType: "cleaner_incident",
+    });
+  }
+
   const cleaner = Array.isArray(incident.cleaner)
     ? incident.cleaner[0]
     : incident.cleaner;
   const booking = Array.isArray(incident.booking)
     ? incident.booking[0]
     : incident.booking;
+  const evidence = Array.isArray(incident.evidence_urls)
+    ? (incident.evidence_urls as string[])
+    : [];
   const fmt = (value?: string | null) =>
     value
       ? new Date(value).toLocaleString("en-GB", {
-    timeZone: "Europe/London",
           dateStyle: "medium",
           timeStyle: "short",
+          timeZone: "Europe/London",
         })
       : "-";
 
@@ -41,6 +67,7 @@ export default async function AdminIncidentDetailPage({
       <div>
         <p className="text-sm font-medium uppercase tracking-wide text-primary">
           Cleaner incident
+          {sensitive ? " · sensitive" : ""}
         </p>
         <h1 className="mt-1 text-3xl font-semibold tracking-tight">
           {incident.title}
@@ -135,6 +162,11 @@ export default async function AdminIncidentDetailPage({
               ) : null}
             </dl>
           </section>
+          <CaseEvidencePanel
+            entityId={incident.id}
+            entityKind="incident"
+            evidenceUrls={evidence}
+          />
         </div>
 
         <IncidentActions
