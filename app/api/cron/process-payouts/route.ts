@@ -1,7 +1,6 @@
 import { sendBrandedEmail } from "@/lib/email/send-email";
-import { NextResponse } from "next/server";
 
-import { isAuthorizedCron } from "@/lib/cron/auth";
+import { runCronJob } from "@/lib/cron/record-run";
 import { alertAdmins } from "@/lib/notifications/admin";
 import { sendPushNotification } from "@/lib/notifications/send";
 import { markPayoutFailed, payoutsReady } from "@/lib/payments/payout-run";
@@ -9,9 +8,7 @@ import { processCleanerPayout } from "@/lib/payments/service";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export async function GET(request: Request) {
-  if (!isAuthorizedCron(request)) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  return runCronJob(request, "process-payouts", async () => {
   const admin = createAdminClient();
   const today = new Date().toISOString().slice(0, 10);
   const { data: payouts } = await admin
@@ -71,7 +68,8 @@ export async function GET(request: Request) {
       });
     }
   }
-  return NextResponse.json({ results });
+  return { results };
+  });
 }
 
 type Admin = ReturnType<typeof createAdminClient>;

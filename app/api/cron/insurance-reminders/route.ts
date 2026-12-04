@@ -1,10 +1,9 @@
 import * as Sentry from "@sentry/nextjs";
-import { NextResponse } from "next/server";
 
 import { INSURANCE_REMINDER_DAYS } from "@/lib/cleaner/document-due";
 import { runDocumentExpiryChecks } from "@/lib/cleaner/document-expiry";
 import { sweepFinancialDocuments } from "@/lib/finance-docs/issue";
-import { isAuthorizedCron } from "@/lib/cron/auth";
+import { runCronJob } from "@/lib/cron/record-run";
 import { sendBrandedEmail } from "@/lib/email/send-email";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -22,10 +21,7 @@ function dateInDays(days: number) {
  * notifications of type `insurance_expiry_reminder_{days}`.
  */
 export async function GET(request: Request) {
-  if (!isAuthorizedCron(request)) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
+  return runCronJob(request, "insurance-reminders", async () => {
   const admin = createAdminClient();
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? new URL(request.url).origin;
   const sent: Record<number, number> = { 1: 0, 7: 0, 14: 0, 30: 0 };
@@ -108,5 +104,16 @@ export async function GET(request: Request) {
     console.error("[insurance-reminders] financial documents sweep failed", error);
     return null;
   });
-  return NextResponse.json({ documents, financial, sent });
+  return {
+    documents,
+    errorCount:
+      financial && typeof financial === "object" && "errors" in financial
+        ? Array.isArray((financial as { errors?: unknown }).errors)
+          ? ((financial as { errors: unknown[] }).errors.length)
+          : 0
+        : 0,
+    financial,
+    sent,
+  };
+  });
 }

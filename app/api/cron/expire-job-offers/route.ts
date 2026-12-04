@@ -1,7 +1,5 @@
-import { NextResponse } from "next/server";
-
 import { enforceMatchCutoffs } from "@/lib/bookings/match-cutoff";
-import { isAuthorizedCron } from "@/lib/cron/auth";
+import { runCronJob } from "@/lib/cron/record-run";
 import { settleOutstandingOffers } from "@/lib/matching/expire-offers";
 
 /**
@@ -9,11 +7,9 @@ import { settleOutstandingOffers } from "@/lib/matching/expire-offers";
  * admins / cancel at no charge when nobody has accepted by the cutoff.
  */
 export async function GET(request: Request) {
-  if (!isAuthorizedCron(request)) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  const result = await settleOutstandingOffers();
-  const cutoffs = await enforceMatchCutoffs();
-  return NextResponse.json({ ...result, cutoffs });
+  return runCronJob(request, "expire-job-offers", async () => {
+    const result = await settleOutstandingOffers();
+    const cutoffs = await enforceMatchCutoffs();
+    return { ...result, cutoffs };
+  });
 }

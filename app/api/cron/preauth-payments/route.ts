@@ -1,6 +1,4 @@
-import { NextResponse } from "next/server";
-
-import { isAuthorizedCron } from "@/lib/cron/auth";
+import { runCronJob } from "@/lib/cron/record-run";
 import { processDuePreauths } from "@/lib/payments/lifecycle";
 import {
   processDuePaymentAuthAttempts,
@@ -12,24 +10,12 @@ import {
  * plus legacy pre-auth for confirmed unpaid visits.
  */
 export async function GET(request: Request) {
-  if (!isAuthorizedCron(request)) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  try {
+  return runCronJob(request, "preauth-payments", async () => {
     const [attempts, deadlines, legacy] = await Promise.all([
       processDuePaymentAuthAttempts(),
       processPaymentAuthDeadlines(),
       processDuePreauths(),
     ]);
-    return NextResponse.json({ attempts, deadlines, legacy });
-  } catch (error) {
-    return NextResponse.json(
-      {
-        error:
-          error instanceof Error ? error.message : "Pre-auth cron failed",
-      },
-      { status: 500 },
-    );
-  }
+    return { attempts, deadlines, legacy };
+  });
 }

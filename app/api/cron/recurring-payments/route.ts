@@ -1,8 +1,7 @@
 import { addDays, format } from "date-fns";
-import { NextResponse } from "next/server";
 
-import { isAuthorizedCron } from "@/lib/cron/auth";
 import { ensureUpcomingRecurringFollowOns } from "@/lib/bookings/recurring";
+import { runCronJob } from "@/lib/cron/record-run";
 import { sendBrandedEmail } from "@/lib/email/send-email";
 import {
   createInAppNotification,
@@ -17,10 +16,7 @@ import { getSiteUrl } from "@/lib/seo/site";
  * customers who still need a saved card for visits in the T−7…T−2 window.
  */
 export async function GET(request: Request) {
-  if (!isAuthorizedCron(request)) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
+  return runCronJob(request, "recurring-payments", async () => {
   const admin = createAdminClient();
 
   let rolled = { created: 0 };
@@ -47,9 +43,7 @@ export async function GET(request: Request) {
     .lte("scheduled_date", to)
     .limit(100);
 
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
-  }
+  if (error) throw new Error(error.message);
 
   let reminded = 0;
   const failures: string[] = [];
@@ -101,10 +95,11 @@ export async function GET(request: Request) {
     }
   }
 
-  return NextResponse.json({
+  return {
     failures: failures.length,
     reminded,
     rolledForward: rolled.created,
     scanned: bookings?.length ?? 0,
+  };
   });
 }

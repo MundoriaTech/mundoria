@@ -1,26 +1,10 @@
-import { NextResponse } from "next/server";
-
 import { processAbandonedBookingReminders } from "@/lib/bookings/drafts";
-import { isAuthorizedCron } from "@/lib/cron/auth";
+import { runCronJob } from "@/lib/cron/record-run";
 
 /** Reminds guests who left an email but never finished booking. */
 export async function GET(request: Request) {
-  if (!isAuthorizedCron(request)) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  try {
+  return runCronJob(request, "abandoned-booking-reminders", async () => {
     const result = await processAbandonedBookingReminders();
-    return NextResponse.json(result);
-  } catch (error) {
-    return NextResponse.json(
-      {
-        error:
-          error instanceof Error
-            ? error.message
-            : "Abandoned booking reminder cron failed",
-      },
-      { status: 500 },
-    );
-  }
+    return { ...result };
+  });
 }

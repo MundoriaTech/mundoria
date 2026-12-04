@@ -1,16 +1,13 @@
 import { bookingStartUtc } from "@/lib/payments/uk-schedule";
-import { NextResponse } from "next/server";
 
 import { cancelExpiredReplacement } from "@/lib/bookings/no-show";
-import { isAuthorizedCron } from "@/lib/cron/auth";
+import { runCronJob } from "@/lib/cron/record-run";
 import { alertAdmins } from "@/lib/notifications/admin";
 import { notifyCleanerDayOf } from "@/lib/notifications/cleaner-day-of";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export async function GET(request: Request) {
-  if (!isAuthorizedCron(request)) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  return runCronJob(request, "check-no-shows", async () => {
   const admin = createAdminClient();
   const now = new Date();
   const date = now.toISOString().slice(0, 10);
@@ -63,7 +60,8 @@ export async function GET(request: Request) {
       // One bad booking must not stop the rest; it is retried next run.
     }
   }
-  return NextResponse.json({ cancelled, handled });
+  return { cancelled, handled };
+  });
 }
 
 /** Alert admins once that the cleaner hasn't checked in; the cleaner stays assigned. */

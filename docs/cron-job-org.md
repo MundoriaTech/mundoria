@@ -48,6 +48,11 @@ seconds.
 | Mundoria Abandoned Bookings | `https://www.mundoria.co.uk/api/cron/abandoned-booking-reminders` | `*/15 * * * *` | Emails guests who left an email on the date step but never finished booking (first nudge ~45m, second ~24h). Stops emailing once `OUTREACH_ENABLED=true`; the lead automation "Unfinished booking" journey takes over. |
 | Mundoria Run Outreach | `https://www.mundoria.co.uk/api/cron/run-outreach` | `*/5 * * * *` | Lead automation heartbeat: marks leads who booked, picks up unfinished booking drafts, runs due follow-up steps (emails, texts, AI calls, staff alerts). Sends nothing unless `OUTREACH_ENABLED=true`. See `docs/lead-automation-playbook.md`. |
 | Mundoria Weekly Lead Report | `https://www.mundoria.co.uk/api/cron/weekly-lead-report` | `0 9 * * 1` (Africa/Lagos; 08:00 UK in winter, 09:00 in summer) | Writes last week's lead report (AI summary plus numbers), stores it under Admin › Leads › Weekly reports and emails every admin. Safe to re-run: one report per week. |
+| Mundoria Action Items | `https://www.mundoria.co.uk/api/cron/action-items` | `*/10 * * * *` | Reconciles the admin action centre (payments, matching, documents, delivery, cron/integration health). Idempotent; also runs opportunistically when the action centre is opened. |
+
+Each successful or failed run writes an `admin_action_logs` heartbeat so
+Admin › System health can show last success and raise stale-job tasks
+(ADM-26.01).
 
 Use `Africa/Lagos` as the timezone for calendar-style schedules. For interval
 jobs such as every 5 or 15 minutes, either `Africa/Lagos` or `UTC` is fine.

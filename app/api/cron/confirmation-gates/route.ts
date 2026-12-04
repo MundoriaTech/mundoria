@@ -1,8 +1,7 @@
 import { bookingStartUtc } from "@/lib/payments/uk-schedule";
 import { addDays, format } from "date-fns";
-import { NextResponse } from "next/server";
 
-import { isAuthorizedCron } from "@/lib/cron/auth";
+import { runCronJob } from "@/lib/cron/record-run";
 import {
   closeEmergencyList,
   nextConfirmationGate,
@@ -16,10 +15,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
  * T−24h / T−6h / T−1h confirmation gates + reserve prune + close at job start.
  */
 export async function GET(request: Request) {
-  if (!isAuthorizedCron(request)) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
+  return runCronJob(request, "confirmation-gates", async () => {
   const admin = createAdminClient();
   const now = new Date();
   const today = format(now, "yyyy-MM-dd");
@@ -135,13 +131,14 @@ export async function GET(request: Request) {
 
   const checkout = await chaseMissingCheckouts(admin, now);
 
-  return NextResponse.json({
+  return {
     checkoutAlerts: checkout.alerted,
     checkoutReminders: checkout.reminded,
     closed: closed.length,
     failed: failed.length,
     opened: opened.length,
     pruned: pruned.length,
+  };
   });
 }
 

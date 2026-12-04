@@ -1,7 +1,6 @@
 import * as Sentry from "@sentry/nextjs";
-import { NextResponse } from "next/server";
 
-import { isAuthorizedCron } from "@/lib/cron/auth";
+import { runCronJob } from "@/lib/cron/record-run";
 import { sendBrandedEmail } from "@/lib/email/send-email";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { syncCleanerToZoho } from "@/lib/zoho/sync-jobs";
@@ -11,10 +10,7 @@ import { syncCleanerToZoho } from "@/lib/zoho/sync-jobs";
  * Expired cleaners are excluded from matching until new cover is verified.
  */
 export async function GET(request: Request) {
-  if (!isAuthorizedCron(request)) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
+  return runCronJob(request, "insurance-expiry", async () => {
   const admin = createAdminClient();
   const today = new Date().toISOString().slice(0, 10);
 
@@ -25,7 +21,7 @@ export async function GET(request: Request) {
     .in("insurance_status", ["verified", "pending"]);
   if (error) {
     Sentry.captureException(error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    throw new Error(error.message);
   }
 
   let expired = 0;
@@ -86,5 +82,6 @@ export async function GET(request: Request) {
     }
   }
 
-  return NextResponse.json({ expired });
+  return { expired };
+  });
 }

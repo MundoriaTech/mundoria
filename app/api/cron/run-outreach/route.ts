@@ -1,7 +1,6 @@
 import * as Sentry from "@sentry/nextjs";
-import { NextResponse } from "next/server";
 
-import { isAuthorizedCron } from "@/lib/cron/auth";
+import { runCronJob } from "@/lib/cron/record-run";
 import { reconcileVoiceCalls } from "@/lib/outreach/calls";
 import { outreachEnabled } from "@/lib/outreach/config";
 import { markBookedLeads, runDueEnrollments, syncDraftLeads } from "@/lib/outreach/engine";
@@ -21,27 +20,23 @@ export const maxDuration = 300;
  * results the voice server's webhook didn't deliver.
  */
 export async function GET(request: Request) {
-  if (!isAuthorizedCron(request)) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-  await syncZohoSalesEnquiries().catch((error) => Sentry.captureException(error));
-  await drainZohoSyncJobs().catch((error) => Sentry.captureException(error));
-  // AI call results whose webhook never arrived (runs even with automation
-  // off, since staff can place calls by hand).
-  await reconcileVoiceCalls().catch((error) => Sentry.captureException(error));
-  try {
-    const booked = await markBookedLeads();
-    if (!outreachEnabled()) {
-      return NextResponse.json({ booked, enabled: false });
+  return runCronJob(request, "run-outreach", async () => {
+    await syncZohoSalesEnquiries().catch((error) => Sentry.captureException(error));
+    await drainZohoSyncJobs().catch((error) => Sentry.captureException(error));
+    // AI call results whose webhook never arrived (runs even with automation
+    // off, since staff can place calls by hand).
+    await reconcileVoiceCalls().catch((error) => Sentry.captureException(error));
+    try {
+      const booked = await markBookedLeads();
+      if (!outreachEnabled()) {
+        return { booked, enabled: false };
+      }
+      const drafts = await syncDraftLeads();
+      const steps = await runDueEnrollments({ limit: 40 });
+      return { booked, drafts, enabled: true, steps };
+    } catch (error) {
+      Sentry.captureException(error);
+      throw error;
     }
-    const drafts = await syncDraftLeads();
-    const steps = await runDueEnrollments({ limit: 40 });
-    return NextResponse.json({ booked, drafts, enabled: true, steps });
-  } catch (error) {
-    Sentry.captureException(error);
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : "run-outreach failed" },
-      { status: 500 },
-    );
-  }
+  });
 }

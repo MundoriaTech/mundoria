@@ -1,6 +1,10 @@
 import { logAdminAction } from "@/lib/admin/auth";
+import { loadCronHealth } from "@/lib/admin/system-health";
 import { dbsRenewalDate } from "@/lib/cleaner/document-due";
+import { callsConfigured } from "@/lib/outreach/config";
+import { voiceHealth } from "@/lib/outreach/voice";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { zohoSyncBacklog } from "@/lib/zoho/sync-jobs";
 
 /**
  * Action items (ADM-02.01): the data model behind the admin action
@@ -27,6 +31,8 @@ export const ACTION_ITEM_TYPES = [
   "dispute_opened",
   "chargeback_opened",
   "delivery_failed",
+  "cron_stale",
+  "integration_degraded",
 ] as const;
 
 export type ActionItemType = (typeof ACTION_ITEM_TYPES)[number];
@@ -443,6 +449,67 @@ async function chargebackSignals(): Promise<ActionItemSignal[]> {
   }));
 }
 
+async function cronStaleSignals(): Promise<ActionItemSignal[]> {
+  const rows = await loadCronHealth();
+  return rows
+    .filter((row) => row.stale)
+    .map((row) => ({
+      dedupeKey: `cron_stale:${row.id}`,
+      detail: row.lastSuccessAt
+        ? `${row.title} last succeeded at ${friendlyDateTime(row.lastSuccessAt)} (schedule ${row.schedule}). Check cron-job.org and /admin/system-health.`
+        : `${row.title} has no successful heartbeat yet (schedule ${row.schedule}). Confirm the cron-job.org job is posting with CRON_SECRET.`,
+      dueAt: null,
+      priority: "high" as const,
+      title: `Cron overdue: ${row.title}`,
+      type: "cron_stale" as const,
+    }));
+}
+
+async function integrationDegradedSignals(): Promise<ActionItemSignal[]> {
+  const signals: ActionItemSignal[] = [];
+  const zoho = await zohoSyncBacklog().catch(() => null);
+  if (
+    zoho &&
+    (zoho.failedLastDay > 0 ||
+      (zoho.oldestPendingAt &&
+        Date.now() - Date.parse(zoho.oldestPendingAt) >= 60 * 60_000))
+  ) {
+    signals.push({
+      dedupeKey: "integration_degraded:zoho_sync",
+      detail: `${zoho.failedLastDay} Zoho change(s) refused in the last day; ${zoho.pending} waiting${
+        zoho.oldestPendingAt
+          ? `, oldest since ${friendlyDateTime(zoho.oldestPendingAt)}`
+          : ""
+      }. Open System health or Voice for the queue.`,
+      dueAt: null,
+      priority: zoho.failedLastDay > 0 ? "high" : "normal",
+      title: "Zoho sync queue is unhealthy",
+      type: "integration_degraded",
+    });
+  }
+
+  if (callsConfigured()) {
+    const health = await voiceHealth().catch(() => ({
+      configured: false,
+      latencyMs: 0,
+      ok: false,
+    }));
+    if (!health.ok) {
+      signals.push({
+        dedupeKey: "integration_degraded:voice",
+        detail:
+          "The voice server did not answer its health check. Open System health or Voice to investigate.",
+        dueAt: null,
+        priority: "high",
+        title: "Voice integration degraded",
+        type: "integration_degraded",
+      });
+    }
+  }
+
+  return signals;
+}
+
 const PRODUCERS: Array<{
   run: () => Promise<ActionItemSignal[]>;
   type: ActionItemType;
@@ -455,6 +522,8 @@ const PRODUCERS: Array<{
   { run: documentSignals, type: "document_expiring" },
   { run: disputeSignals, type: "dispute_opened" },
   { run: chargebackSignals, type: "chargeback_opened" },
+  { run: cronStaleSignals, type: "cron_stale" },
+  { run: integrationDegradedSignals, type: "integration_degraded" },
 ];
 
 export interface SweepSummary {

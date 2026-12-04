@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Activity,
   AlertTriangle,
   Banknote,
   BookOpenCheck,
@@ -230,6 +231,14 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
         label: "Audit trail",
         roles: ["finance", "management"],
       },
+      {
+        href: "/admin/system-health",
+        icon: Activity,
+        label: "System health",
+        match: (p) =>
+          p === "/admin/system-health" || p.startsWith("/admin/system-health/"),
+        roles: ["finance", "management"],
+      },
       { href: "/admin/promos", icon: Percent, label: "Promos" },
       { href: "/admin/zones", icon: MapPinned, label: "Zones" },
     ],
@@ -273,6 +282,7 @@ const PAGE_SUBTITLES: Record<string, string> = {
   "/admin/payouts": "Process and track cleaner payouts.",
   "/admin/approvals": "Requests that need a second admin before money or access moves.",
   "/admin/audit": "Who changed what, and why — the full, unrewriteable history.",
+  "/admin/system-health": "Cron heartbeats and outbound integration checks in one place.",
   "/admin/finance": "Internal finance: money through Stripe, what's owed and held.",
   "/admin/promos": "Create and manage promotional codes.",
   "/admin/zones": "Define and edit coverage zones.",
