@@ -88,6 +88,12 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
         label: "Matching",
         match: (p) => p === "/admin/matching" || p.startsWith("/admin/matching/"),
       },
+      {
+        href: "/admin/dispatch",
+        icon: CalendarRange,
+        label: "Dispatch",
+        match: (p) => p === "/admin/dispatch" || p.startsWith("/admin/dispatch/"),
+      },
       { href: "/admin/bookings", icon: BookOpenCheck, label: "Bookings" },
       {
         href: "/admin/recurring",
@@ -231,6 +237,7 @@ const PAGE_SUBTITLES: Record<string, string> = {
   "/admin/dashboard": "Jobs running today, cleaners waiting for review, and money coming in.",
   "/admin/action-centre": "Everything that needs a human, in one queue.",
   "/admin/matching": "Bookings that need a cleaner, a chase, or a human on the desk.",
+  "/admin/dispatch": "Day and week board of visits by cleaner, with an unassigned lane.",
   "/admin/bookings": "Search, inspect, and resolve booking edge cases.",
   "/admin/recurring": "Regular cleans by plan — pause, skip, cancel, or change frequency.",
   "/admin/sales": "Bookings won by reps versus self-serve, and by rep.",
