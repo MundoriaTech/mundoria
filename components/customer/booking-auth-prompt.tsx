@@ -21,6 +21,7 @@ import {
   BOOKING_CHECKOUT_RETURN_PATH,
   markBookingAuthReturn,
   rememberBookingCheckoutStep,
+  syncBookingCheckoutUrl,
 } from "@/lib/customer/booking-auth-return";
 import { ActionError } from "@/components/shared/action-error";
 import { Button } from "@/components/ui/button";
@@ -223,9 +224,9 @@ export function BookingAuthPrompt({
           return;
         }
         markBookingAuthReturn();
-        // Refresh session in place, avoid replace/remount that rebuilds the
-        // wizard history stack and can drop the customer back mid-funnel.
-        rememberBookingCheckoutStep();
+        // Pin checkout in the URL/storage, then refresh session in place so the
+        // wizard does not rebuild history from earlier steps.
+        syncBookingCheckoutUrl();
         router.refresh();
         return;
       }
@@ -279,7 +280,7 @@ export function BookingAuthPrompt({
         customer_id: data.user.id,
       });
       markBookingAuthReturn();
-      rememberBookingCheckoutStep();
+      syncBookingCheckoutUrl();
       router.refresh();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Unable to sign in.");

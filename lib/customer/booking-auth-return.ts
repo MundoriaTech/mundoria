@@ -30,6 +30,32 @@ export function rememberBookingCheckoutStep() {
 }
 
 /**
+ * Pin checkout in storage and the URL before an in-place session refresh.
+ * Keeps history bootstrap from rebuilding the stack from step 0 after sign-in.
+ */
+export function syncBookingCheckoutUrl() {
+  rememberBookingCheckoutStep();
+  try {
+    const url = new URL(window.location.href);
+    if (!url.pathname.startsWith("/booking/new")) return;
+    url.searchParams.set("step", "checkout");
+    url.searchParams.delete("auth");
+    url.searchParams.delete("verify");
+    const prior =
+      typeof window.history.state === "object" && window.history.state
+        ? window.history.state
+        : {};
+    window.history.replaceState(
+      { ...prior, bookingStepId: "checkout" },
+      "",
+      url,
+    );
+  } catch {
+    // Ignore private mode / blocked history.
+  }
+}
+
+/**
  * Map a booking redirectTo into the wizard auth gate (keeps booking chrome).
  * Returns null when redirectTo is not a booking path.
  */

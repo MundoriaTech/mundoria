@@ -40,6 +40,7 @@ import { useRouter } from "next/navigation";
 import Image from "next/image";
 import {
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -1154,23 +1155,6 @@ export function BookingWizard({
     );
   }, [addresses, draft.addressId, draft.guestAddress, hydrated]);
 
-  // Guest who signs in at checkout may gain a "known cleaners" step, send them there once.
-  useEffect(() => {
-    if (!hydrated || !userId || knownCleaners.length === 0) return;
-    if (draft.rebookCleanerChoice) return;
-    if (stepId !== "checkout" && stepId !== "auth") return;
-    const cleanerIndex = flowSteps.indexOf("cleaner");
-    if (cleanerIndex < 0) return;
-    setStepIndex(cleanerIndex);
-  }, [
-    draft.rebookCleanerChoice,
-    flowSteps,
-    hydrated,
-    knownCleaners.length,
-    stepId,
-    userId,
-  ]);
-
   useEffect(() => {
     if (!hydrated || !allowBookingPersist || !persistBookingRef.current) return;
     window.localStorage.setItem(BOOKING_STEP_KEY, stepId);
@@ -1237,12 +1221,47 @@ export function BookingWizard({
     if (stepId !== "auth") setAuthMode("ask");
   }, [stepId]);
 
-  // Keep the visible step id valid when the flow list changes.
-  useEffect(() => {
+  // When cleaner/history steps appear after sign-in, keep the customer's
+  // intended step (auth→checkout) instead of letting a numeric index slide
+  // backwards onto date/address.
+  const stableStepRef = useRef<BookingFlowStepId | null>(null);
+  const prevFlowKeyRef = useRef("");
+  useLayoutEffect(() => {
     if (!hydrated) return;
-    if (flowSteps.includes(stepId)) return;
-    historyWriteModeRef.current = "replace";
-    setStepIndex(resolveFlowStepIndex(flowSteps, stepId));
+    const key = flowSteps.join("|");
+    const stepsChanged =
+      prevFlowKeyRef.current !== "" && prevFlowKeyRef.current !== key;
+    prevFlowKeyRef.current = key;
+
+    if (stepsChanged) {
+      const previous = stableStepRef.current ?? stepId;
+      const desired =
+        (previous === "auth" || previous === "checkout") &&
+        flowSteps.includes("checkout")
+          ? "checkout"
+          : previous;
+      const next = resolveFlowStepIndex(flowSteps, desired);
+      if (next !== stepIndexRef.current) {
+        historyWriteModeRef.current = "replace";
+        setStepIndex(next);
+        stableStepRef.current = flowSteps[next] ?? desired;
+        return;
+      }
+      if (!flowSteps.includes(stepId)) {
+        historyWriteModeRef.current = "replace";
+        setStepIndex(next);
+        stableStepRef.current = flowSteps[next] ?? desired;
+        return;
+      }
+    } else if (!flowSteps.includes(stepId)) {
+      const next = resolveFlowStepIndex(flowSteps, stepId);
+      historyWriteModeRef.current = "replace";
+      setStepIndex(next);
+      stableStepRef.current = flowSteps[next] ?? stepId;
+      return;
+    }
+
+    stableStepRef.current = stepId;
   }, [flowSteps, hydrated, stepId]);
 
   // Sync wizard steps with browser history so Chrome Back and in-app Back stay aligned.
@@ -1303,7 +1322,11 @@ export function BookingWizard({
       // Deep resume (auth → checkout, or refreshed mid-funnel): do not rebuild
       // the stack from step 0. That replace/push thrash can leave the URL on an
       // earlier step after signup/sign-in.
-      if (idx > 0 && isBookingFlowStepId(urlStep ?? "") && urlStep === stepId) {
+      const urlMatchesStep =
+        urlStep === stepId ||
+        (urlStep === "auth" && stepId === "checkout") ||
+        (urlStep === "checkout" && stepId === "checkout");
+      if (idx > 0 && isBookingFlowStepId(urlStep ?? "") && urlMatchesStep) {
         writeStep("replace", stepId);
         funnelDepthRef.current = idx;
         historyWriteModeRef.current = null;
@@ -2234,7 +2257,27 @@ export function BookingWizard({
                 title="Your booking"
               />
             </div>
-            {stripePromise ? (
+            {knownCleaners.length > 0 &&
+            draft.rebookCleanerChoice !== "same" &&
+            draft.rebookCleanerChoice !== "new" ? (
+              <KnownCleanersStep
+                addressId={draft.addressId}
+                cleaners={knownCleaners}
+                onSelect={(cleanerId) => {
+                  setDraft((current) => ({
+                    ...current,
+                    preferredCleanerId: cleanerId,
+                    rebookCleanerChoice: cleanerId ? "same" : "new",
+                  }));
+                }}
+                selectedId={
+                  draft.rebookCleanerChoice === "new"
+                    ? null
+                    : draft.preferredCleanerId
+                }
+                selectingNew={draft.rebookCleanerChoice === "new"}
+              />
+            ) : stripePromise ? (
               <Elements stripe={stripePromise}>
                 <CheckoutStep
                   address={roomsAddress}

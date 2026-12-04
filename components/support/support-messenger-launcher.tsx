@@ -4,9 +4,11 @@ import { useEffect } from "react";
 
 import { SUPPORT_MESSENGER_EVENT } from "@/components/support/support-messenger-events";
 import {
+  bindZohoSalesIqPageChrome,
   closeZohoSupportChat,
   mountZohoSupportChat,
   openZohoSupportChat,
+  syncZohoSalesIqLauncher,
   zohoSalesIqConfigured,
 } from "@/components/shared/zoho-salesiq";
 import { readConsent } from "@/lib/analytics/consent";
@@ -19,11 +21,13 @@ export function SupportMessengerLauncher() {
   useEffect(() => {
     if (!zohoSalesIqConfigured()) return;
 
-    void mountZohoSupportChat();
+    bindZohoSalesIqPageChrome();
+    void mountZohoSupportChat().then(() => syncZohoSalesIqLauncher());
 
     function onConsentChange() {
-      if (readConsent()?.analytics) void mountZohoSupportChat();
-      else closeZohoSupportChat();
+      if (readConsent()?.analytics) {
+        void mountZohoSupportChat().then(() => syncZohoSalesIqLauncher());
+      } else closeZohoSupportChat();
     }
 
     function onOpen() {

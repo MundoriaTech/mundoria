@@ -30,9 +30,22 @@ declare global {
 }
 
 const OPEN_ATTR = "data-salesiq-open";
+/** Clears the mobile booking / location sticky CTA strip. */
+const STICKY_CLEARANCE = "calc(7.75rem + env(safe-area-inset-bottom, 0px))";
+const FLOAT_SELECTOR = [
+  ".zsiq_float",
+  ".zsiq_floatmain",
+  "#zsiq_float",
+  "#zsiqwidget",
+  "[class*='zsiq_float']",
+  ".siq_bft",
+  ".zsiq-newtheme",
+].join(",");
+
 const widgetSrc = process.env.NEXT_PUBLIC_ZOHO_SALESIQ_WIDGET_SRC;
 let loading: Promise<void> | undefined;
 let closeHooksBound = false;
+let pageChromeBound = false;
 
 function approvedScriptUrl() {
   if (!widgetSrc) return null;
@@ -65,10 +78,103 @@ function setSalesIqOpen(open: boolean) {
   else document.documentElement.removeAttribute(OPEN_ATTR);
 }
 
+function floatNodes() {
+  return Array.from(
+    document.querySelectorAll<HTMLElement>(FLOAT_SELECTOR),
+  );
+}
+
+function hideFloatDom(hide: boolean) {
+  for (const node of floatNodes()) {
+    if (hide) {
+      node.style.setProperty("display", "none", "important");
+      node.style.setProperty("visibility", "hidden", "important");
+      node.style.setProperty("opacity", "0", "important");
+      node.style.setProperty("pointer-events", "none", "important");
+    } else {
+      node.style.removeProperty("display");
+      node.style.removeProperty("visibility");
+      node.style.removeProperty("opacity");
+      node.style.removeProperty("pointer-events");
+    }
+  }
+}
+
+function liftFloatDom(lift: boolean) {
+  for (const node of floatNodes()) {
+    if (lift) {
+      node.style.setProperty("bottom", STICKY_CLEARANCE, "important");
+    } else {
+      node.style.removeProperty("bottom");
+    }
+  }
+}
+
+/**
+ * Booking hides the launcher until Contact us opens chat; sticky bars lift it.
+ * Re-run whenever SalesIQ injects nodes or page chrome attributes change.
+ */
+export function syncZohoSalesIqLauncher() {
+  if (typeof document === "undefined") return;
+  const root = document.documentElement;
+  const booking = root.hasAttribute("data-booking-wizard");
+  const open = root.hasAttribute(OPEN_ATTR);
+  const sticky = root.hasAttribute("data-sticky-book");
+  const widget = window.$zoho?.salesiq;
+
+  try {
+    if (booking && !open) {
+      widget?.floatbutton?.visible?.("hide");
+      hideFloatDom(true);
+      return;
+    }
+
+    hideFloatDom(false);
+    widget?.floatbutton?.visible?.("show");
+    liftFloatDom(sticky || (booking && open));
+  } catch {
+    // Provider may still be booting.
+  }
+}
+
+/** Keep the launcher in sync when SalesIQ mutates the DOM or booking chrome flips. */
+export function bindZohoSalesIqPageChrome() {
+  if (typeof document === "undefined" || pageChromeBound) return;
+  pageChromeBound = true;
+
+  const sync = () => syncZohoSalesIqLauncher();
+  sync();
+
+  const rootObserver = new MutationObserver(sync);
+  rootObserver.observe(document.documentElement, {
+    attributeFilter: ["data-booking-wizard", "data-sticky-book", OPEN_ATTR],
+    attributes: true,
+  });
+
+  const bodyObserver = new MutationObserver((mutations) => {
+    for (const mutation of mutations) {
+      for (const node of mutation.addedNodes) {
+        if (!(node instanceof HTMLElement)) continue;
+        if (
+          node.matches?.(FLOAT_SELECTOR) ||
+          node.querySelector?.(FLOAT_SELECTOR)
+        ) {
+          sync();
+          return;
+        }
+      }
+    }
+  });
+  bodyObserver.observe(document.body, { childList: true, subtree: true });
+}
+
 function bindCloseHooks(widget: SalesIqApi) {
   if (closeHooksBound) return;
   closeHooksBound = true;
-  const onClosed = () => setSalesIqOpen(false);
+  const onClosed = () => {
+    setSalesIqOpen(false);
+    syncZohoSalesIqLauncher();
+  };
   try {
     widget.floatwindow?.minimize?.(onClosed);
     widget.chatwindow?.minimize?.(onClosed);
@@ -92,8 +198,8 @@ function loadWidget(src: string) {
       try {
         const widget = window.$zoho?.salesiq;
         widget?.tracking?.off?.();
-        widget?.floatbutton?.visible?.("show");
         if (widget) bindCloseHooks(widget);
+        syncZohoSalesIqLauncher();
       } catch {
         // SalesIQ still owns the launcher once the script has loaded.
       }
@@ -123,6 +229,7 @@ export function closeZohoSupportChat() {
     // The provider may still be loading, or already closed.
   }
   setSalesIqOpen(false);
+  syncZohoSalesIqLauncher();
 }
 
 /** Load SalesIQ after statistics consent and leave its own launcher visible. */
@@ -138,7 +245,8 @@ export async function mountZohoSupportChat() {
     const widget = window.$zoho?.salesiq;
     if (widget) bindCloseHooks(widget);
     widget?.tracking?.off?.();
-    widget?.floatbutton?.visible?.("show");
+    bindZohoSalesIqPageChrome();
+    syncZohoSalesIqLauncher();
     return Boolean(widget?.floatbutton?.visible || widget?.chatwindow?.visible);
   } catch {
     return false;
@@ -157,11 +265,15 @@ export async function openZohoSupportChat() {
     const chat = widget?.chatwindow ?? widget?.floatwindow;
     if (!chat?.visible) return false;
     setSalesIqOpen(true);
-    widget?.floatbutton?.visible?.("show");
+    syncZohoSalesIqLauncher();
     chat.visible("show");
+    // SalesIQ often repositions after open — lift again on the next frames.
+    window.requestAnimationFrame(() => syncZohoSalesIqLauncher());
+    window.setTimeout(() => syncZohoSalesIqLauncher(), 250);
     return true;
   } catch {
     setSalesIqOpen(false);
+    syncZohoSalesIqLauncher();
     return false;
   }
 }
