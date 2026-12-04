@@ -15,6 +15,7 @@ import {
   CleanerIncidentsPanel,
   CleanerProfileTabs,
 } from "@/components/admin/cleaner-profile-tabs";
+import { CleanerPerformancePanel } from "@/components/admin/cleaner-performance-panel";
 import { CleanerReviewPanel } from "@/components/admin/cleaner-review-panel";
 import { DocumentChecksSection } from "@/components/admin/document-checks-section";
 import { RemoveUserButton } from "@/components/admin/remove-user-button";
@@ -29,6 +30,7 @@ import {
   getHardDeleteEligibility,
   hardDeleteBlockMessage,
 } from "@/lib/admin/delete-user";
+import { loadCleanerPerformance } from "@/lib/admin/cleaner-performance";
 import { adminCleanerStatusLabel } from "@/lib/admin/cleaner-status";
 import {
   cleanerPipelineStage,
@@ -87,6 +89,7 @@ export default async function AdminCleanerPage({
     { data: statements },
     { data: incidents },
     eligibility,
+    performance,
   ] = await Promise.all([
     admin.from("profiles").select("*").eq("id", params.id).single(),
     admin.from("cleaner_profiles").select("*").eq("id", params.id).single(),
@@ -154,6 +157,7 @@ export default async function AdminCleanerPage({
       actorAdminId: user.id,
       userId: params.id,
     }),
+    loadCleanerPerformance(params.id),
   ]);
   if (!profile || !cleaner) notFound();
   const pipelineStage = cleanerPipelineStage({
@@ -345,6 +349,7 @@ export default async function AdminCleanerPage({
 
       {tab === "overview" ? (
         <>
+      <CleanerPerformancePanel snapshot={performance} />
       <CleanerReviewPanel
         approvalBlockers={cleanerApprovalBlockers(cleaner)}
         infoRequest={readInfoRequest(cleaner.verification_flags)}
