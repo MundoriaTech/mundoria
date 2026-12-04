@@ -153,7 +153,9 @@ export function bindZohoSalesIqPageChrome() {
 
   const bodyObserver = new MutationObserver((mutations) => {
     for (const mutation of mutations) {
-      for (const node of mutation.addedNodes) {
+      const added = Array.from(mutation.addedNodes);
+      for (let i = 0; i < added.length; i += 1) {
+        const node = added[i];
         if (!(node instanceof HTMLElement)) continue;
         if (
           node.matches?.(FLOAT_SELECTOR) ||
