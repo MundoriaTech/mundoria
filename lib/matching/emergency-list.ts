@@ -6,8 +6,12 @@
  * notify in rank order, three at a time.
  */
 
-import { addMinutes, areIntervalsOverlapping } from "date-fns";
+import { addMinutes } from "date-fns";
 
+import {
+  loadMatchingTravelBufferMinutes,
+  scheduleClash,
+} from "@/lib/matching/schedule-conflict";
 import { filterCleanersForBooking } from "@/lib/matching/seed-accounts";
 import { sendPushNotification } from "@/lib/notifications/send";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -222,21 +226,24 @@ export async function pruneEmergencyListConflicts(bookingId: string) {
   );
 
   const cleanerIds = reserves.map((row) => row.cleaner_id);
-  const { data: otherJobs } = await admin
-    .from("bookings")
-    .select(
-      "cleaner_id,scheduled_date,scheduled_start_time,estimated_duration_hours",
-    )
-    .eq("scheduled_date", booking.scheduled_date)
-    .in("cleaner_id", cleanerIds)
-    .in("status", [
-      "confirmed",
-      "awaiting_payment",
-      "matched",
-      "cleaner_en_route",
-      "in_progress",
-    ])
-    .neq("id", bookingId);
+  const [{ data: otherJobs }, travelBufferMinutes] = await Promise.all([
+    admin
+      .from("bookings")
+      .select(
+        "cleaner_id,scheduled_date,scheduled_start_time,estimated_duration_hours",
+      )
+      .eq("scheduled_date", booking.scheduled_date)
+      .in("cleaner_id", cleanerIds)
+      .in("status", [
+        "confirmed",
+        "awaiting_payment",
+        "matched",
+        "cleaner_en_route",
+        "in_progress",
+      ])
+      .neq("id", bookingId),
+    loadMatchingTravelBufferMinutes(admin),
+  ]);
 
   const removed: string[] = [];
   for (const job of otherJobs ?? []) {
@@ -248,16 +255,18 @@ export async function pruneEmergencyListConflicts(bookingId: string) {
       start,
       Number(job.estimated_duration_hours ?? 2) * 60,
     );
-    const clashes = areIntervalsOverlapping(
+    const clash = scheduleClash(
       { end: bookingEnd, start: bookingStart },
       { end, start },
+      travelBufferMinutes,
     );
-    if (!clashes) continue;
+    if (!clash) continue;
     removed.push(job.cleaner_id);
     await admin
       .from("booking_emergency_list")
       .update({
-        removed_reason: "schedule_conflict",
+        removed_reason:
+          clash.kind === "buffer" ? "travel_buffer" : "schedule_conflict",
         status: "removed",
         updated_at: new Date().toISOString(),
       })

@@ -237,6 +237,7 @@ const PAGE_SUBTITLES: Record<string, string> = {
   "/admin/incidents": "Manage in-session incidents and reports.",
   "/admin/feedback": "Collected ratings and written feedback.",
   "/admin/cleaners": "Review, approve, and manage cleaning professionals.",
+  "/admin/cleaners/pipeline": "Recruitment stages for every cleaner, with counts and time in stage.",
   "/admin/customers": "Browse and manage customer accounts.",
   "/admin/verification": "Review identity and right-to-work documents.",
   "/admin/team": "Manage admin access and permissions.",
@@ -265,6 +266,8 @@ function pageTitle(pathname: string) {
     if (match.href === "/admin/finance" && pathname === "/admin/finance/transactions") return "Transactions";
     if (match.href === "/admin/finance" && pathname === "/admin/finance/documents") return "Documents";
     if (match.href === "/admin/payouts" && pathname !== "/admin/payouts") return "Payout";
+    if (match.href === "/admin/cleaners" && pathname === "/admin/cleaners/pipeline")
+      return "Cleaner pipeline";
     if (match.href === "/admin/cleaners" && pathname !== "/admin/cleaners") return "Cleaner";
     if (match.href === "/admin/customers" && pathname !== "/admin/customers") return "Customer";
     if (match.href === "/admin/bookings" && pathname.startsWith("/admin/booking/")) return "Booking";

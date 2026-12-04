@@ -226,7 +226,7 @@ export function CleanerReviewPanel({
     },
     {
       done: skillsExamPassed,
-      label: "Skills exam",
+      label: "Training / induction",
       detail: skillsExamHistory
         ? skillsExamHistory.passedOnAttempt
           ? `Passed on attempt ${skillsExamHistory.passedOnAttempt} of ${skillsExamHistory.attempts}${skillsExamScore != null ? ` (${skillsExamScore}/${skillsExamHistory.total})` : ""}`

@@ -1,10 +1,18 @@
-import { addMinutes, areIntervalsOverlapping } from "date-fns";
+import { addMinutes } from "date-fns";
 
 import { parseTransportModes } from "@/lib/cleaner/onboarding-compliance";
 import { bookingServiceName } from "@/lib/customer/services";
 import { sendBrandedEmail } from "@/lib/email/send-email";
 import { getDistanceInMetres } from "@/lib/maps/distance";
+import {
+  routeTimeMinutes,
+  routingModeFromTransport,
+} from "@/lib/maps/route-time";
 import { postcodeInArea } from "@/lib/matching/postcode";
+import {
+  loadMatchingTravelBufferMinutes,
+  scheduleClash,
+} from "@/lib/matching/schedule-conflict";
 import { sameAudience } from "@/lib/matching/seed-accounts";
 import { alertAdmins } from "@/lib/notifications/admin";
 import { sendPushNotification } from "@/lib/notifications/send";
@@ -55,6 +63,10 @@ export async function listReplacementCandidates(
           right.rankPenalty -
           (left.reliability - left.rankPenalty) ||
         tierRank[right.tier] - tierRank[left.tier] ||
+        ((left as { routeMinutes?: number | null }).routeMinutes ??
+          Number.POSITIVE_INFINITY) -
+          ((right as { routeMinutes?: number | null }).routeMinutes ??
+            Number.POSITIVE_INFINITY) ||
         left.distance - right.distance,
     )
     .map((row) => ({
@@ -93,7 +105,13 @@ function skipReasonLabels(reasons: Record<string, unknown>): string[] {
   if (reasons.excluded) labels.push("Excluded from this rematch");
   if (reasons.blocked) labels.push("Blocked for this customer");
   if (reasons.absent) labels.push("On absence");
-  if (reasons.conflict) labels.push("Already booked at this time");
+  if (reasons.conflict) {
+    labels.push(
+      reasons.conflict_kind === "buffer"
+        ? "Too little travel time between jobs"
+        : "Already booked at this time",
+    );
+  }
   if (reasons.slot_available === false) labels.push("Outside availability");
   if (reasons.tier_ok === false) labels.push("Tier too low for this service");
   if (reasons.reliability_ok === false) labels.push("Reliability too low");
@@ -136,8 +154,8 @@ export async function runMatchingEngine(
     { data: supplyAddOns },
     { data: favouriteRows },
     { data: blockedRows },
-  ] =
-    await Promise.all([
+    travelBufferMinutes,
+  ] = await Promise.all([
     admin
       .from("profiles")
       .select(
@@ -176,6 +194,7 @@ export async function runMatchingEngine(
       .from("blocked_pairs")
       .select("cleaner_id")
       .eq("customer_id", booking.customer_id),
+    loadMatchingTravelBufferMinutes(admin),
   ]);
   const needsSupply = (supplyAddOns ?? []).length > 0;
   const specialistService = SPECIALIST_SERVICE_TYPES.has(booking.service_type);
@@ -235,8 +254,10 @@ export async function runMatchingEngine(
         return bookingStart >= slotStart && bookingEnd <= slotEnd;
       },
     );
-    const conflict = (existingBookings ?? []).some((existing) => {
-      if (existing.cleaner_id !== candidate.id) return false;
+    let conflictKind: "buffer" | "overlap" | null = null;
+    let conflictGapMinutes: number | null = null;
+    for (const existing of existingBookings ?? []) {
+      if (existing.cleaner_id !== candidate.id) continue;
       const start = new Date(
         `${existing.scheduled_date}T${existing.scheduled_start_time}`,
       );
@@ -244,31 +265,44 @@ export async function runMatchingEngine(
         start,
         Number(existing.estimated_duration_hours ?? 2) * 60,
       );
-      return areIntervalsOverlapping(
+      const clash = scheduleClash(
         { end: bookingEnd, start: bookingStart },
         { end, start },
+        travelBufferMinutes,
       );
-    });
+      if (!clash) continue;
+      conflictKind = clash.kind;
+      conflictGapMinutes =
+        clash.kind === "buffer" ? clash.minutesApart : null;
+      break;
+    }
+    const conflict = conflictKind != null;
     const postcodeMatch = areas.some((area) =>
       postcodeInArea(booking.address.postcode, area.postcode_prefix),
     );
-    const distances = areas
-      .filter(
-        (area) =>
-          area.latitude != null &&
-          area.longitude != null &&
-          booking.address.latitude != null &&
-          booking.address.longitude != null,
-      )
-      .map((area) =>
-        getDistanceInMetres(
+    let distance = Infinity;
+    let originLat: number | null = null;
+    let originLon: number | null = null;
+    if (
+      booking.address.latitude != null &&
+      booking.address.longitude != null
+    ) {
+      for (const area of areas) {
+        if (area.latitude == null || area.longitude == null) continue;
+        const metres = getDistanceInMetres(
           Number(area.latitude),
           Number(area.longitude),
           Number(booking.address.latitude),
           Number(booking.address.longitude),
-        ),
-      );
-    const distance = distances.length ? Math.min(...distances) : Infinity;
+        );
+        if (metres < distance) {
+          distance = metres;
+          originLat = Number(area.latitude);
+          originLon = Number(area.longitude);
+        }
+      }
+    }
+    const distances = Number.isFinite(distance) ? [distance] : [];
     const cleanerRadiusMetres =
       Number(cleanerProfile.working_radius_km ?? 24.14) * 1000;
     const radiusLimit =
@@ -371,26 +405,36 @@ export async function runMatchingEngine(
           candidate.notification_preferences as { email?: boolean } | null
         )?.email,
         eligible,
+        originLat,
+        originLon,
         playerId: candidate.onesignal_player_id as string | null,
         preferred: isPreferred,
         rankPenalty,
         reliability,
+        routeMinutes: null as number | null,
+        travelModes,
         reasons: {
           absent: absentCleaners.has(candidate.id),
           blocked,
           conflict,
+          conflict_gap_minutes: conflictGapMinutes,
+          conflict_kind: conflictKind,
           distance_metres: Number.isFinite(distance) ? Math.round(distance) : null,
           excluded: excluded.has(candidate.id),
           favourite: favouriteIds.has(candidate.id),
           in_radius: inRadius,
           equipment_gap: equipmentGap,
           insurance_expired: insuranceExpired,
+          maps_failed: false,
           right_to_work_ended: rightToWorkEnded,
           postcode_match: postcodeMatch,
           reliability_ok: reliabilityOk,
+          route_minutes: null as number | null,
+          route_source: null as "haversine_fallback" | "route" | null,
           slot_available: slotAvailable,
           specialist_blocked: specialistBlocked,
           transport_penalty: slowTransportLongTrip,
+          travel_buffer_minutes: travelBufferMinutes,
           tier_ok: tierOk,
           location_consent: consentOk,
         },
@@ -399,7 +443,15 @@ export async function runMatchingEngine(
     ];
   });
 
-  const consideredOnce = dedupeCandidates(considered);
+  const consideredOnce = await enrichShortlistRouteTimes(
+    dedupeCandidates(considered),
+    booking.address.latitude != null
+      ? Number(booking.address.latitude)
+      : null,
+    booking.address.longitude != null
+      ? Number(booking.address.longitude)
+      : null,
+  );
   const ranked = consideredOnce
     .filter((candidate) => candidate.eligible)
     .sort(
@@ -409,6 +461,8 @@ export async function runMatchingEngine(
           right.rankPenalty -
           (left.reliability - left.rankPenalty) ||
         tierRank[right.tier] - tierRank[left.tier] ||
+        (left.routeMinutes ?? Number.POSITIVE_INFINITY) -
+          (right.routeMinutes ?? Number.POSITIVE_INFINITY) ||
         left.distance - right.distance,
     );
   const winner = ranked[0];
@@ -561,6 +615,64 @@ export async function runMatchingEngine(
       to: winner.email,
     });
   }
+}
+
+type RouteEnrichable = {
+  cleanerId: string;
+  distance: number;
+  eligible: boolean;
+  originLat: number | null;
+  originLon: number | null;
+  reasons: Record<string, unknown>;
+  routeMinutes: number | null;
+  travelModes: string[];
+};
+
+/** Route minutes for the eligible shortlist; haversine stays if maps fail. */
+async function enrichShortlistRouteTimes<T extends RouteEnrichable>(
+  candidates: T[],
+  bookingLat: number | null,
+  bookingLon: number | null,
+) {
+  if (bookingLat == null || bookingLon == null) return candidates;
+
+  const shortlist = candidates.filter(
+    (row) =>
+      row.eligible &&
+      row.originLat != null &&
+      row.originLon != null &&
+      Number.isFinite(row.distance),
+  );
+  if (!shortlist.length) return candidates;
+
+  const byId = new Map(candidates.map((row) => [row.cleanerId, row]));
+  await Promise.all(
+    shortlist.map(async (row) => {
+      const result = await routeTimeMinutes({
+        fromLat: row.originLat as number,
+        fromLon: row.originLon as number,
+        mode: routingModeFromTransport(row.travelModes),
+        toLat: bookingLat,
+        toLon: bookingLon,
+      });
+      const target = byId.get(row.cleanerId);
+      if (!target) return;
+      target.routeMinutes = result.routeMinutes;
+      if (result.source === "route" && Number.isFinite(result.distanceMetres)) {
+        target.distance = result.distanceMetres;
+      }
+      target.reasons = {
+        ...target.reasons,
+        distance_metres: Number.isFinite(target.distance)
+          ? Math.round(target.distance)
+          : target.reasons.distance_metres,
+        maps_failed: result.mapsFailed,
+        route_minutes: result.routeMinutes,
+        route_source: result.source,
+      };
+    }),
+  );
+  return Array.from(byId.values());
 }
 
 function dedupeCandidates<T extends { cleanerId: string; distance: number; eligible: boolean }>(

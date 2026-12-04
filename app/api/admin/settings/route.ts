@@ -11,6 +11,7 @@ import {
 
 const schema = z.object({
   geofence_radius_meters: z.number().int().min(50).max(5000),
+  matching_travel_buffer_minutes: z.number().int().min(0).max(180),
   payment_auth_open_hours_before: z.number().int().min(2).max(168),
   payment_capture_hour_uk: z.number().int().min(0).max(23),
   payment_capture_minute_uk: z.number().int().min(0).max(59),
@@ -36,6 +37,7 @@ export async function POST(request: Request) {
 
   const {
     geofence_radius_meters,
+    matching_travel_buffer_minutes,
     payment_auth_open_hours_before,
     payment_capture_hour_uk,
     payment_capture_minute_uk,
@@ -44,6 +46,7 @@ export async function POST(request: Request) {
   } = parsed.data;
   const platformFields = {
     geofence_radius_meters,
+    matching_travel_buffer_minutes,
     payment_auth_open_hours_before,
     payment_capture_hour_uk,
     payment_capture_minute_uk,

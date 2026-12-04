@@ -1,7 +1,11 @@
-import { addMinutes, areIntervalsOverlapping } from "date-fns";
+import { addMinutes } from "date-fns";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { bookingServiceName } from "@/lib/customer/services";
+import {
+  loadMatchingTravelBufferMinutes,
+  scheduleClash,
+} from "@/lib/matching/schedule-conflict";
 
 /**
  * Mandatory eligibility for a hand-picked (admin) assignment.
@@ -203,36 +207,42 @@ export async function checkManualAssignment(
     });
   }
 
-  const [{ data: services }, { data: absences }, { data: availability }, { data: dayBookings }] =
-    await Promise.all([
-      admin
-        .from("cleaner_services")
-        .select("id")
-        .eq("cleaner_id", cleanerId)
-        .eq("service_type", booking.service_type)
-        .eq("is_active", true)
-        .limit(1),
-      admin
-        .from("cleaner_absences")
-        .select("id")
-        .eq("cleaner_id", cleanerId)
-        .lte("starts_on", booking.scheduled_date)
-        .gte("ends_on", booking.scheduled_date)
-        .limit(1),
-      admin
-        .from("cleaner_availability")
-        .select("start_time,end_time")
-        .eq("cleaner_id", cleanerId)
-        .eq("day_of_week", new Date(`${booking.scheduled_date}T12:00:00`).getDay())
-        .eq("is_available", true),
-      admin
-        .from("bookings")
-        .select("scheduled_date,scheduled_start_time,estimated_duration_hours")
-        .eq("scheduled_date", booking.scheduled_date)
-        .eq("cleaner_id", cleanerId)
-        .neq("id", booking.id)
-        .not("status", "in", '("cancelled","no_show")'),
-    ]);
+  const [
+    { data: services },
+    { data: absences },
+    { data: availability },
+    { data: dayBookings },
+    travelBufferMinutes,
+  ] = await Promise.all([
+    admin
+      .from("cleaner_services")
+      .select("id")
+      .eq("cleaner_id", cleanerId)
+      .eq("service_type", booking.service_type)
+      .eq("is_active", true)
+      .limit(1),
+    admin
+      .from("cleaner_absences")
+      .select("id")
+      .eq("cleaner_id", cleanerId)
+      .lte("starts_on", booking.scheduled_date)
+      .gte("ends_on", booking.scheduled_date)
+      .limit(1),
+    admin
+      .from("cleaner_availability")
+      .select("start_time,end_time")
+      .eq("cleaner_id", cleanerId)
+      .eq("day_of_week", new Date(`${booking.scheduled_date}T12:00:00`).getDay())
+      .eq("is_available", true),
+    admin
+      .from("bookings")
+      .select("scheduled_date,scheduled_start_time,estimated_duration_hours")
+      .eq("scheduled_date", booking.scheduled_date)
+      .eq("cleaner_id", cleanerId)
+      .neq("id", booking.id)
+      .not("status", "in", '("cancelled","no_show")'),
+    loadMatchingTravelBufferMinutes(admin),
+  ]);
 
   if (!(services ?? []).length) {
     blockers.push({
@@ -257,16 +267,36 @@ export async function checkManualAssignment(
       scope: "visit",
     });
   }
-  const conflict = (dayBookings ?? []).some((existing) => {
-    const start = new Date(`${existing.scheduled_date}T${existing.scheduled_start_time}`);
-    const end = addMinutes(start, Number(existing.estimated_duration_hours ?? 2) * 60);
-    return areIntervalsOverlapping(
+  let conflictKind: "buffer" | "overlap" | null = null;
+  let conflictGapMinutes: number | null = null;
+  for (const existing of dayBookings ?? []) {
+    const start = new Date(
+      `${existing.scheduled_date}T${existing.scheduled_start_time}`,
+    );
+    const end = addMinutes(
+      start,
+      Number(existing.estimated_duration_hours ?? 2) * 60,
+    );
+    const clash = scheduleClash(
       { end: bookingEnd, start: bookingStart },
       { end, start },
+      travelBufferMinutes,
     );
-  });
-  if (conflict) {
-    blockers.push({ message: "already has a booking that overlaps this time", scope: "visit" });
+    if (!clash) continue;
+    conflictKind = clash.kind;
+    conflictGapMinutes = clash.kind === "buffer" ? clash.minutesApart : null;
+    break;
+  }
+  if (conflictKind === "overlap") {
+    blockers.push({
+      message: "already has a booking that overlaps this time",
+      scope: "visit",
+    });
+  } else if (conflictKind === "buffer") {
+    blockers.push({
+      message: `needs at least ${travelBufferMinutes} minutes between jobs (only ${conflictGapMinutes ?? 0} minutes free)`,
+      scope: "visit",
+    });
   }
 
   return { blockers, cleanerName };

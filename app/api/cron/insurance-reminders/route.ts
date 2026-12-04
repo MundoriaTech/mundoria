@@ -1,13 +1,14 @@
 import * as Sentry from "@sentry/nextjs";
 import { NextResponse } from "next/server";
 
+import { INSURANCE_REMINDER_DAYS } from "@/lib/cleaner/document-due";
 import { runDocumentExpiryChecks } from "@/lib/cleaner/document-expiry";
 import { sweepFinancialDocuments } from "@/lib/finance-docs/issue";
 import { isAuthorizedCron } from "@/lib/cron/auth";
 import { sendBrandedEmail } from "@/lib/email/send-email";
 import { createAdminClient } from "@/lib/supabase/admin";
 
-const REMINDER_DAYS = [30, 14, 7] as const;
+const REMINDER_DAYS = INSURANCE_REMINDER_DAYS;
 
 function dateInDays(days: number) {
   const date = new Date();
@@ -17,7 +18,7 @@ function dateInDays(days: number) {
 
 /**
  * Pre-expiry reminders for verified Public Liability insurance. Fires once per
- * threshold (30 / 14 / 7 days) per policy expiry date, de-duplicated through
+ * threshold (30 / 14 / 7 / 1 days) per policy expiry date, de-duplicated through
  * notifications of type `insurance_expiry_reminder_{days}`.
  */
 export async function GET(request: Request) {
@@ -27,7 +28,7 @@ export async function GET(request: Request) {
 
   const admin = createAdminClient();
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? new URL(request.url).origin;
-  const sent: Record<number, number> = { 7: 0, 14: 0, 30: 0 };
+  const sent: Record<number, number> = { 1: 0, 7: 0, 14: 0, 30: 0 };
 
   for (const days of REMINDER_DAYS) {
     const expiryDate = dateInDays(days);

@@ -6,7 +6,9 @@ import {
   DBS_RENEWAL_YEARS,
   daysUntil,
   dbsRenewalDate,
+  DOCUMENT_REMINDER_DAYS,
   EXPIRING_SOON_DAYS,
+  INSURANCE_REMINDER_DAYS,
   type ExpiringKind,
 } from "@/lib/cleaner/document-due";
 import { sendBrandedEmail } from "@/lib/email/send-email";
@@ -14,10 +16,9 @@ import { createAdminClient } from "@/lib/supabase/admin";
 
 type Admin = ReturnType<typeof createAdminClient>;
 
-/** Cleaner reminders before right to work or a DBS runs out. */
-export const DOCUMENT_REMINDER_DAYS = [60, 30, 14] as const;
-/** Admin heads-up before insurance runs out (cleaners get 30/14/7 elsewhere). */
-const INSURANCE_ADMIN_DAYS = [30, 14] as const;
+export { DOCUMENT_REMINDER_DAYS };
+/** Admin heads-up before insurance runs out (same cadence as cleaner). */
+const INSURANCE_ADMIN_DAYS = INSURANCE_REMINDER_DAYS;
 
 function isoDay(date: Date) {
   return date.toISOString().slice(0, 10);

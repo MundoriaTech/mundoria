@@ -1,4 +1,5 @@
 import { logAdminAction } from "@/lib/admin/auth";
+import { dbsRenewalDate } from "@/lib/cleaner/document-due";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 /**
@@ -281,26 +282,44 @@ async function documentSignals(): Promise<ActionItemSignal[]> {
   const admin = createAdminClient();
   const { data } = await admin
     .from("cleaner_profiles")
-    .select("id, insurance_expiry_date, right_to_work_expires_on")
+    .select("id, insurance_expiry_date, right_to_work_expires_on, dbs_issued_on")
     .in("status", ["certified", "active"])
     .limit(1000);
   const now = Date.now();
+  const today = new Date().toISOString().slice(0, 10);
   const signals: ActionItemSignal[] = [];
+  const cleanerIdsNeedingOps: string[] = [];
+
   for (const cleaner of data ?? []) {
-    const documents: Array<{ expires: unknown; kind: string; label: string }> = [
-      { expires: cleaner.insurance_expiry_date, kind: "insurance", label: "Insurance" },
+    const documents: Array<{ expires: string | null; kind: string; label: string }> = [
       {
-        expires: cleaner.right_to_work_expires_on,
+        expires: cleaner.insurance_expiry_date
+          ? String(cleaner.insurance_expiry_date).slice(0, 10)
+          : null,
+        kind: "insurance",
+        label: "Insurance",
+      },
+      {
+        expires: cleaner.right_to_work_expires_on
+          ? String(cleaner.right_to_work_expires_on).slice(0, 10)
+          : null,
         kind: "right_to_work",
         label: "Right to work",
       },
+      {
+        expires: dbsRenewalDate(cleaner.dbs_issued_on as string | null),
+        kind: "dbs",
+        label: "DBS",
+      },
     ];
+    let needsOps = false;
     for (const document of documents) {
       if (!document.expires) continue;
-      const expiry = new Date(String(document.expires));
+      const expiry = new Date(`${document.expires}T12:00:00Z`);
       if (Number.isNaN(expiry.getTime())) continue;
       const daysLeft = Math.floor((expiry.getTime() - now) / DAY_MS);
       if (daysLeft > 30) continue;
+      if (daysLeft <= 7) needsOps = true;
       signals.push({
         cleanerId: cleaner.id,
         dedupeKey: `document_expiring:${cleaner.id}:${document.kind}`,
@@ -309,7 +328,7 @@ async function documentSignals(): Promise<ActionItemSignal[]> {
             ? `${document.label} expired ${Math.abs(daysLeft)} day${Math.abs(daysLeft) === 1 ? "" : "s"} ago. The cleaner should not be assigned until it is renewed.`
             : `${document.label} expires in ${daysLeft} day${daysLeft === 1 ? "" : "s"}. Ask the cleaner to renew it in time.`,
         dueAt: expiry.toISOString(),
-        priority: daysLeft < 0 ? "high" : "normal",
+        priority: daysLeft <= 1 ? "urgent" : daysLeft <= 7 || daysLeft < 0 ? "high" : "normal",
         title:
           daysLeft < 0
             ? `${document.label} document expired`
@@ -317,7 +336,67 @@ async function documentSignals(): Promise<ActionItemSignal[]> {
         type: "document_expiring",
       });
     }
+    if (needsOps) cleanerIdsNeedingOps.push(cleaner.id);
   }
+
+  // Flag future visits whose assigned cleaner’s document expires before the day (ADM-09.01).
+  if (cleanerIdsNeedingOps.length) {
+    const { data: bookings } = await admin
+      .from("bookings")
+      .select(
+        "id,customer_id,cleaner_id,scheduled_date,scheduled_start_time,status",
+      )
+      .in("cleaner_id", cleanerIdsNeedingOps)
+      .gte("scheduled_date", today)
+      .in("status", [
+        "matched",
+        "confirmed",
+        "cleaner_en_route",
+        "awaiting_payment",
+        "pending_match",
+      ])
+      .limit(1000);
+    const cleanerById = new Map((data ?? []).map((row) => [row.id as string, row]));
+    for (const booking of bookings ?? []) {
+      const cleaner = cleanerById.get(booking.cleaner_id as string);
+      if (!cleaner) continue;
+      const visitDay = String(booking.scheduled_date).slice(0, 10);
+      const docs: Array<{ expires: string | null; label: string }> = [
+        {
+          expires: cleaner.insurance_expiry_date
+            ? String(cleaner.insurance_expiry_date).slice(0, 10)
+            : null,
+          label: "Insurance",
+        },
+        {
+          expires: cleaner.right_to_work_expires_on
+            ? String(cleaner.right_to_work_expires_on).slice(0, 10)
+            : null,
+          label: "Right to work",
+        },
+        {
+          expires: dbsRenewalDate(cleaner.dbs_issued_on as string | null),
+          label: "DBS",
+        },
+      ];
+      const hitting = docs.filter(
+        (doc) => doc.expires && doc.expires < visitDay,
+      );
+      if (!hitting.length) continue;
+      signals.push({
+        bookingId: booking.id as string,
+        cleanerId: booking.cleaner_id as string,
+        customerId: booking.customer_id as string,
+        dedupeKey: `document_expiring:booking:${booking.id}`,
+        detail: `${hitting.map((doc) => doc.label).join(", ")} expires before the visit on ${visitDay}. Reassign or get a renewal before then.`,
+        dueAt: new Date(`${visitDay}T09:00:00Z`).toISOString(),
+        priority: "high",
+        title: "Assigned cleaner document expires before visit",
+        type: "document_expiring",
+      });
+    }
+  }
+
   return signals;
 }
 

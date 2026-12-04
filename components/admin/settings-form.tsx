@@ -18,6 +18,7 @@ import type { ServiceType } from "@/types/customer";
 
 interface Settings {
   geofence_radius_meters: number;
+  matching_travel_buffer_minutes?: number;
   payment_auth_open_hours_before: number;
   payment_capture_hour_uk: number;
   payment_capture_minute_uk: number;
@@ -40,6 +41,8 @@ export function SettingsForm({ initial }: { initial: Settings | null }) {
   const { success } = useFeedback();
   const [settings, setSettings] = useState({
     geofence_radius_meters: initial?.geofence_radius_meters ?? 150,
+    matching_travel_buffer_minutes:
+      initial?.matching_travel_buffer_minutes ?? 30,
     payment_auth_open_hours_before:
       initial?.payment_auth_open_hours_before ?? 120,
     payment_capture_hour_uk: initial?.payment_capture_hour_uk ?? 10,
@@ -117,6 +120,20 @@ export function SettingsForm({ initial }: { initial: Settings | null }) {
               }
               type="number"
               value={settings.geofence_radius_meters}
+            />
+          </Field>
+          <Field label="Travel buffer between jobs (minutes)">
+            <Input
+              max={180}
+              min={0}
+              onChange={(event) =>
+                setSettings({
+                  ...settings,
+                  matching_travel_buffer_minutes: Number(event.target.value),
+                })
+              }
+              type="number"
+              value={settings.matching_travel_buffer_minutes}
             />
           </Field>
         </div>

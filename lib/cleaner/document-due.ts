@@ -8,6 +8,11 @@ export const DBS_RENEWAL_YEARS = 3;
 /** Reminders start, and early renewal opens, this many days before. */
 export const EXPIRING_SOON_DAYS = 60;
 
+/** Right-to-work and DBS reminder thresholds (ADM-09.01). */
+export const DOCUMENT_REMINDER_DAYS = [60, 30, 14, 7, 1] as const;
+/** Insurance reminder thresholds for cleaners and admin (ADM-09.01). */
+export const INSURANCE_REMINDER_DAYS = [30, 14, 7, 1] as const;
+
 export type ExpiringKind = "dbs" | "insurance" | "right_to_work";
 
 export const EXPIRING_LABELS: Record<ExpiringKind, string> = {

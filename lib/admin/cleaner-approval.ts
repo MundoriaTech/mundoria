@@ -41,7 +41,8 @@ export function cleanerApprovalBlockers(
   if (!row) return ["Cleaner profile not found"];
   const blockers: string[] = [];
   if (row.interview_status !== "completed") blockers.push("Onboarding call");
-  if (!row.skills_exam_passed) blockers.push("Skills exam");
+  // Training / induction = online skills exam + charter (ADM-09.01).
+  if (!row.skills_exam_passed) blockers.push("Training / induction");
 
   if (!row.headshot_url) blockers.push("Headshot (not uploaded)");
   else if (row.headshot_status !== "verified") blockers.push("Headshot");

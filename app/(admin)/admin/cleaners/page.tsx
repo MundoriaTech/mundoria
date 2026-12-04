@@ -1,5 +1,7 @@
-import { fetchAllRows } from "@/lib/supabase/fetch-all";
+import Link from "next/link";
+
 import { CleanersTable } from "@/components/admin/cleaners-table";
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { AdminCleaner } from "@/types/admin";
 
@@ -34,7 +36,15 @@ export default async function AdminCleanersPage() {
       : profile.cleaner_profiles,
   })) as AdminCleaner[];
   return (
-    <div className="min-w-0">
+    <div className="min-w-0 space-y-4">
+      <div className="flex justify-end">
+        <Link
+          className="text-sm font-semibold text-[#524096] hover:underline"
+          href="/admin/cleaners/pipeline"
+        >
+          Open pipeline board
+        </Link>
+      </div>
       <CleanersTable cleaners={cleaners} workingAreas={workingAreas} />
     </div>
   );

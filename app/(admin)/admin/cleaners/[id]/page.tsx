@@ -10,6 +10,11 @@ import {
 import { notFound, redirect } from "next/navigation";
 
 import { CleanerApplicationRecord } from "@/components/admin/cleaner-application-record";
+import {
+  CleanerEarningsPanel,
+  CleanerIncidentsPanel,
+  CleanerProfileTabs,
+} from "@/components/admin/cleaner-profile-tabs";
 import { CleanerReviewPanel } from "@/components/admin/cleaner-review-panel";
 import { DocumentChecksSection } from "@/components/admin/document-checks-section";
 import { RemoveUserButton } from "@/components/admin/remove-user-button";
@@ -25,6 +30,10 @@ import {
   hardDeleteBlockMessage,
 } from "@/lib/admin/delete-user";
 import { adminCleanerStatusLabel } from "@/lib/admin/cleaner-status";
+import {
+  cleanerPipelineStage,
+  PIPELINE_STAGE_LABELS,
+} from "@/lib/admin/cleaner-pipeline";
 import { coverAmount, ukDate } from "@/lib/admin/format";
 import {
   adminVisibleVerificationFlags,
@@ -46,14 +55,21 @@ import type { CleanerTier, InterviewStatus } from "@/types/cleaner";
 
 export default async function AdminCleanerPage({
   params,
+  searchParams,
 }: {
   params: { id: string };
+  searchParams: { tab?: string };
 }) {
   const session = createServerClient();
   const {
     data: { user },
   } = await session.auth.getUser();
   if (!user) redirect("/admin/login");
+
+  const tab =
+    searchParams.tab === "earnings" || searchParams.tab === "incidents"
+      ? searchParams.tab
+      : "overview";
 
   const admin = createAdminClient();
   const [
@@ -67,6 +83,9 @@ export default async function AdminCleanerPage({
     { data: services },
     { data: areas },
     { data: availability },
+    { data: payouts },
+    { data: statements },
+    { data: incidents },
     eligibility,
   ] = await Promise.all([
     admin.from("profiles").select("*").eq("id", params.id).single(),
@@ -111,12 +130,36 @@ export default async function AdminCleanerPage({
       .select("day_of_week,start_time,end_time,is_available")
       .eq("cleaner_id", params.id)
       .order("day_of_week", { ascending: true }),
+    admin
+      .from("payouts")
+      .select("*")
+      .eq("cleaner_id", params.id)
+      .order("created_at", { ascending: false })
+      .limit(100),
+    admin
+      .from("financial_documents")
+      .select("id,doc_type,number,booking_id,issued_at,total_pence")
+      .eq("cleaner_id", params.id)
+      .in("doc_type", ["settlement", "commission"])
+      .order("issued_at", { ascending: false })
+      .limit(200),
+    admin
+      .from("cleaner_incidents")
+      .select(
+        "id,title,category,severity,status,riddor_required,created_at,cleaner:profiles!cleaner_incidents_cleaner_id_fkey(full_name)",
+      )
+      .eq("cleaner_id", params.id)
+      .order("created_at", { ascending: false }),
     getHardDeleteEligibility({
       actorAdminId: user.id,
       userId: params.id,
     }),
   ]);
   if (!profile || !cleaner) notFound();
+  const pipelineStage = cleanerPipelineStage({
+    ...cleaner,
+    created_at: profile.created_at,
+  });
   const dbsSlots = parseDocumentList(cleaner.dbs_document_url);
   const idSlots = parseDocumentList(cleaner.id_document_url);
   const dbsFilled = dbsSlots;
@@ -259,9 +302,49 @@ export default async function AdminCleanerPage({
             {profile.email}
             {profile.phone ? ` · ${profile.phone}` : " · No phone"}
           </p>
+          <p className="mt-1 text-sm text-[#524096]">
+            Pipeline: {PIPELINE_STAGE_LABELS[pipelineStage]}
+          </p>
         </div>
       </div>
 
+      <CleanerProfileTabs active={tab} cleanerId={params.id} />
+
+      {tab === "earnings" ? (
+        <CleanerEarningsPanel
+          jobs={(bookings ?? []).map((item) => ({
+            amount_cleaner: item.amount_cleaner as number | null,
+            id: item.id as string,
+            scheduled_date: item.scheduled_date as string,
+            service_type: item.service_type as string,
+            status: item.status as string,
+          }))}
+          payouts={(payouts ?? []) as Array<{
+            created_at: string;
+            failure_reason?: string | null;
+            id: string;
+            net_amount: number;
+            period_end: string;
+            period_start: string;
+            status: string;
+          }>}
+          statements={(statements ?? []) as Array<{
+            booking_id: string | null;
+            doc_type: string;
+            id: string;
+            issued_at: string;
+            number: string;
+            total_pence: number;
+          }>}
+        />
+      ) : null}
+
+      {tab === "incidents" ? (
+        <CleanerIncidentsPanel rows={(incidents ?? []) as never} />
+      ) : null}
+
+      {tab === "overview" ? (
+        <>
       <CleanerReviewPanel
         approvalBlockers={cleanerApprovalBlockers(cleaner)}
         infoRequest={readInfoRequest(cleaner.verification_flags)}
@@ -727,6 +810,8 @@ export default async function AdminCleanerPage({
         role="cleaner"
         userId={profile.id}
       />
+        </>
+      ) : null}
     </div>
   );
 }

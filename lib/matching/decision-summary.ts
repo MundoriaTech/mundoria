@@ -92,12 +92,13 @@ function headlineFor(
 
 function whyThisCleaner(row: MatchingDecisionRecord, name: string) {
   const miles = milesAway(row.reasons);
+  const route = routeMinutesLabel(row.reasons);
   const area = flag(row.reasons, "postcode_match") || flag(row.reasons, "in_radius");
   const free = flag(row.reasons, "slot_available") && !flag(row.reasons, "conflict");
   const parts = [
     area ? "covers this area" : null,
     free ? "was free at this time" : null,
-    miles ? `is about ${miles} away` : null,
+    route ? `is about ${route} away by road` : miles ? `is about ${miles} away` : null,
   ].filter(Boolean);
   if (!parts.length) return `${name} was the best available match.`;
   return `${name} ${parts.join(", ").replace(/, ([^,]*)$/, " and $1")}.`;
@@ -115,7 +116,11 @@ function groupLabel(row: MatchingDecisionRecord) {
 function skipReason(reasons: Record<string, unknown> | null) {
   if (flag(reasons, "excluded")) return "already ruled out for this job";
   if (flag(reasons, "absent")) return "on time off";
-  if (flag(reasons, "conflict")) return "already booked at this time";
+  if (flag(reasons, "conflict")) {
+    return reasons?.conflict_kind === "buffer"
+      ? "not enough travel time between jobs"
+      : "already booked at this time";
+  }
   if (reasons?.slot_available === false) return "not working at this time";
   if (reasons?.tier_ok === false) return "not at the tier this service needs";
   if (reasons?.reliability_ok === false) return "reliability score is too low";
@@ -135,6 +140,14 @@ function milesAway(reasons: Record<string, unknown> | null) {
   if (typeof metres !== "number" || !Number.isFinite(metres)) return null;
   const miles = metres / 1609.344;
   return `${miles < 0.1 ? "0.1" : miles.toFixed(1)} miles`;
+}
+
+function routeMinutesLabel(reasons: Record<string, unknown> | null) {
+  const minutes = reasons?.route_minutes;
+  if (typeof minutes !== "number" || !Number.isFinite(minutes) || minutes <= 0) {
+    return null;
+  }
+  return minutes === 1 ? "1 minute" : `${Math.round(minutes)} minutes`;
 }
 
 function formatWhen(value: string) {
