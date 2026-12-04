@@ -38,6 +38,7 @@ export const APPROVAL_ACTION_TYPES = [
   "manual_completion",
   "account_deletion",
   "admin_invite",
+  "audit_export",
 ] as const;
 export type ApprovalActionType = (typeof APPROVAL_ACTION_TYPES)[number];
 
@@ -45,6 +46,7 @@ export type ApprovalActionType = (typeof APPROVAL_ACTION_TYPES)[number];
 export const APPROVAL_PERMISSIONS: Record<ApprovalActionType, AdminPermission> = {
   account_deletion: "team:manage",
   admin_invite: "team:manage",
+  audit_export: "finance:view",
   manual_completion: "settings:write",
   price_override: "refunds:execute",
   refund: "refunds:execute",
@@ -496,6 +498,28 @@ async function executeApproval(request: ApprovalRequest, approverId: string) {
       });
       return;
     }
+    case "audit_export": {
+      // Approval is the grant: the requestor downloads the file from the
+      // audit page afterwards, and the export endpoint consumes this
+      // request when it serves the file (ADM-25.02).
+      if (!request.payload?.filters) {
+        throw new Error("Export request is missing its filters.");
+      }
+      await logAdminAction({
+        action: "audit_export_granted",
+        adminId: approverId,
+        approvalRequestId: request.id,
+        entityId: request.id,
+        entityType: "approval_request",
+        metadata: {
+          requestedBy: request.requested_by,
+          rowCount:
+            typeof request.payload.rowCount === "number" ? request.payload.rowCount : null,
+        },
+        reason: `Approved audit export: ${request.reason}`,
+      });
+      return;
+    }
     default:
       throw new Error(`No executor for action "${request.action_type}".`);
   }
@@ -518,6 +542,11 @@ export function describeRequest(request: ApprovalRequest): string {
       return "Permanently delete an unused account.";
     case "admin_invite":
       return "Invite a new admin to the platform.";
+    case "audit_export": {
+      const rows =
+        typeof request.payload?.rowCount === "number" ? request.payload.rowCount : null;
+      return `Bulk audit export${rows != null ? ` of ${rows.toLocaleString("en-GB")} entries` : ""}.`;
+    }
     default:
       return amount ? `${request.action_type} of ${amount}.` : `${request.action_type}.`;
   }
