@@ -491,7 +491,7 @@ export async function clawbackCleanerPayForRefund(input: {
   const ratio = Math.min(1, input.refundedPence / charged);
 
   const results: CleanerLedgerEntry[] = [];
-  for (const [cleanerId, scheduled] of byCleaner) {
+  for (const [cleanerId, scheduled] of Array.from(byCleaner.entries())) {
     const clawback = Math.round(scheduled * ratio);
     if (clawback <= 0) continue;
     const entry = await recordCleanerLedgerEntry({
@@ -529,7 +529,7 @@ export async function holdCleanerPayForChargeback(input: {
     if (item.cleaner_id) cleanerIds.add(item.cleaner_id as string);
   }
   const entries: CleanerLedgerEntry[] = [];
-  for (const cleanerId of cleanerIds) {
+  for (const cleanerId of Array.from(cleanerIds)) {
     entries.push(
       await recordCleanerLedgerEntry({
         amountPence: 0,
@@ -582,7 +582,7 @@ export async function clawbackCleanerPayForChargeback(input: {
   const totalScheduled = Array.from(byCleaner.values()).reduce((a, b) => a + b, 0);
   const disputeAmount = Math.max(0, Math.trunc(input.amountPence));
   const results: CleanerLedgerEntry[] = [];
-  for (const [cleanerId, scheduled] of byCleaner) {
+  for (const [cleanerId, scheduled] of Array.from(byCleaner.entries())) {
     await recordCleanerLedgerEntry({
       amountPence: 0,
       bookingId: input.bookingId,
@@ -636,7 +636,7 @@ export async function releaseCleanerPayHoldsForChargeback(input: {
     if (booking?.cleaner_id) cleanerIds.add(booking.cleaner_id as string);
   }
   const results: CleanerLedgerEntry[] = [];
-  for (const cleanerId of cleanerIds) {
+  for (const cleanerId of Array.from(cleanerIds)) {
     results.push(
       await recordCleanerLedgerEntry({
         amountPence: 0,

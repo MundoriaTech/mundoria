@@ -23,6 +23,37 @@ const OPEN_STATUSES = [
   "cleaner_en_route",
 ];
 
+/** Customer owns the booking, or an admin acts without the ownership check. */
+type SeriesActor = {
+  adminId?: string;
+  customerId?: string;
+};
+
+function actorFields(actor: SeriesActor) {
+  const actorId = actor.adminId ?? actor.customerId;
+  if (!actorId) throw new Error("Missing actor for series action.");
+  return {
+    actorId,
+    initiator: (actor.adminId ? "admin" : "customer") as "admin" | "customer",
+  };
+}
+
+async function loadOwnedBooking<T extends string>(
+  admin: Admin,
+  bookingId: string,
+  columns: T,
+  actor: SeriesActor,
+) {
+  let query = admin.from("bookings").select(columns).eq("id", bookingId);
+  if (!actor.adminId) {
+    if (!actor.customerId) throw new Error("Booking not found.");
+    query = query.eq("customer_id", actor.customerId);
+  }
+  const { data: booking } = await query.maybeSingle();
+  if (!booking) throw new Error("Booking not found.");
+  return booking as unknown as Record<string, unknown> & { id: string };
+}
+
 export async function seriesRootId(admin: Admin, booking: {
   id: string;
   parent_booking_id?: string | null;
@@ -33,11 +64,13 @@ export async function seriesRootId(admin: Admin, booking: {
 export async function pauseRegularClean({
   bookingId,
   customerId,
+  adminId,
   endsOn,
   startsOn,
 }: {
+  adminId?: string;
   bookingId: string;
-  customerId: string;
+  customerId?: string;
   endsOn: string;
   startsOn: string;
 }) {
@@ -45,16 +78,20 @@ export async function pauseRegularClean({
     throw new Error("The pause end date has to be on or after the start date.");
   }
   const admin = createAdminClient();
-  const { data: booking } = await admin
-    .from("bookings")
-    .select("id,parent_booking_id,is_recurring,customer_id")
-    .eq("id", bookingId)
-    .eq("customer_id", customerId)
-    .single();
-  if (!booking?.is_recurring) {
+  const { actorId, initiator } = actorFields({ adminId, customerId });
+  const booking = await loadOwnedBooking(
+    admin,
+    bookingId,
+    "id,parent_booking_id,is_recurring,customer_id",
+    { adminId, customerId },
+  );
+  if (!booking.is_recurring) {
     throw new Error("Only a regular clean can be paused.");
   }
-  const rootId = await seriesRootId(admin, booking);
+  const rootId = await seriesRootId(admin, {
+    id: booking.id,
+    parent_booking_id: booking.parent_booking_id as string | null,
+  });
   const { error } = await admin
     .from("bookings")
     .update({ pause_ends_on: endsOn, pause_starts_on: startsOn })
@@ -81,8 +118,8 @@ export async function pauseRegularClean({
       .from("bookings")
       .update({
         ...cancellationWriteFields({
-          cancelledBy: customerId,
-          initiator: "customer",
+          cancelledBy: actorId,
+          initiator,
           reasonNote: "Holiday pause",
           snapshot: freeCancellationSnapshot(),
           type: "holiday_pause",
@@ -203,26 +240,28 @@ export async function changePro({
 export async function cancelSeriesVisits({
   bookingId,
   customerId,
+  adminId,
   reason,
 }: {
+  adminId?: string;
   bookingId: string;
-  customerId: string;
+  customerId?: string;
   reason: string;
 }) {
   const admin = createAdminClient();
-  const { data: booking } = await admin
-    .from("bookings")
-    .select("id,parent_booking_id,scheduled_date,is_recurring")
-    .eq("id", bookingId)
-    .eq("customer_id", customerId)
-    .single();
-  if (!booking) throw new Error("Booking not found.");
-  const rootId = booking.parent_booking_id ?? booking.id;
+  const { actorId, initiator } = actorFields({ adminId, customerId });
+  const booking = await loadOwnedBooking(
+    admin,
+    bookingId,
+    "id,parent_booking_id,scheduled_date,is_recurring",
+    { adminId, customerId },
+  );
+  const rootId = (booking.parent_booking_id as string | null) ?? booking.id;
   const { data: visits } = await admin
     .from("bookings")
     .select("id")
     .or(`id.eq.${rootId},parent_booking_id.eq.${rootId}`)
-    .gte("scheduled_date", booking.scheduled_date)
+    .gte("scheduled_date", booking.scheduled_date as string)
     .in("status", OPEN_STATUSES);
   const ids = (visits ?? []).map((visit) => visit.id);
   if (!ids.length) {
@@ -245,8 +284,8 @@ export async function cancelSeriesVisits({
     .from("bookings")
     .update(
       cancellationWriteFields({
-        cancelledBy: customerId,
-        initiator: "customer",
+        cancelledBy: actorId,
+        initiator,
         reasonNote: reason,
         snapshot: freeCancellationSnapshot(),
         type: "customer_series",
@@ -254,7 +293,11 @@ export async function cancelSeriesVisits({
     )
     .in("id", ids);
   if (error) throw new Error(error.message);
-  await noteBookingInZoho(bookingId, "Regular clean cancelled", `${ids.length} upcoming visit(s) cancelled. Reason: ${reason}`);
+  await noteBookingInZoho(
+    bookingId,
+    "Regular clean cancelled",
+    `${ids.length} upcoming visit(s) cancelled. Reason: ${reason}`,
+  );
   return { cancelled: ids.length };
 }
 
@@ -265,23 +308,27 @@ export async function cancelSeriesVisits({
 export async function skipVisit({
   bookingId,
   customerId,
+  adminId,
 }: {
+  adminId?: string;
   bookingId: string;
-  customerId: string;
+  customerId?: string;
 }) {
   const admin = createAdminClient();
-  const { data: visit } = await admin
-    .from("bookings")
-    .select(
-      "id,parent_booking_id,is_recurring,status,payment_status,stripe_payment_intent_id,scheduled_date,cleaner_id",
-    )
-    .eq("id", bookingId)
-    .eq("customer_id", customerId)
-    .single();
-  if (!visit?.is_recurring) {
+  const { actorId, initiator } = actorFields({ adminId, customerId });
+  const visit = await loadOwnedBooking(
+    admin,
+    bookingId,
+    "id,parent_booking_id,is_recurring,status,payment_status,stripe_payment_intent_id,scheduled_date,cleaner_id",
+    { adminId, customerId },
+  );
+  if (!visit.is_recurring) {
     throw new Error("Only a visit in a regular routine can be skipped.");
   }
-  if (!OPEN_STATUSES.includes(visit.status) || visit.status === "cleaner_en_route") {
+  if (
+    !OPEN_STATUSES.includes(visit.status as string) ||
+    visit.status === "cleaner_en_route"
+  ) {
     throw new Error("This visit can no longer be skipped.");
   }
   if (visit.stripe_payment_intent_id && visit.payment_status === "held") {
@@ -295,8 +342,8 @@ export async function skipVisit({
     .from("bookings")
     .update({
       ...cancellationWriteFields({
-        cancelledBy: customerId,
-        initiator: "customer",
+        cancelledBy: actorId,
+        initiator,
         reasonNote: SKIPPED_VISIT_REASON,
         snapshot: freeCancellationSnapshot(),
         type: "skipped_visit",
@@ -309,16 +356,17 @@ export async function skipVisit({
 
   if (visit.cleaner_id) {
     await sendPushNotification(
-      visit.cleaner_id,
+      visit.cleaner_id as string,
       "Visit skipped",
       `The customer skipped their clean on ${visit.scheduled_date}. The rest of the routine is unchanged.`,
       { booking_id: visit.id },
     ).catch(() => undefined);
   }
 
-  await ensureFollowOnForParent(admin, visit.parent_booking_id ?? visit.id).catch(
-    () => undefined,
-  );
+  await ensureFollowOnForParent(
+    admin,
+    (visit.parent_booking_id as string | null) ?? visit.id,
+  ).catch(() => undefined);
   return { skipped: visit.id };
 }
 
@@ -330,23 +378,26 @@ export async function skipVisit({
 export async function changeFrequency({
   bookingId,
   customerId,
+  adminId,
   pattern,
 }: {
+  adminId?: string;
   bookingId: string;
-  customerId: string;
+  customerId?: string;
   pattern: "weekly" | "fortnightly" | "monthly";
 }) {
   const admin = createAdminClient();
-  const { data: visit } = await admin
-    .from("bookings")
-    .select("id,parent_booking_id,is_recurring,recurrence_pattern")
-    .eq("id", bookingId)
-    .eq("customer_id", customerId)
-    .single();
-  if (!visit?.is_recurring) {
+  const { actorId, initiator } = actorFields({ adminId, customerId });
+  const visit = await loadOwnedBooking(
+    admin,
+    bookingId,
+    "id,parent_booking_id,is_recurring,recurrence_pattern",
+    { adminId, customerId },
+  );
+  if (!visit.is_recurring) {
     throw new Error("Only a regular clean has a frequency.");
   }
-  const rootId = visit.parent_booking_id ?? visit.id;
+  const rootId = (visit.parent_booking_id as string | null) ?? visit.id;
   const { data: root } = await admin
     .from("bookings")
     .select("id,recurrence_pattern")
@@ -354,7 +405,9 @@ export async function changeFrequency({
     .single();
   if (!root) throw new Error("Booking not found.");
   if (root.recurrence_pattern === "custom") {
-    throw new Error("A routine on chosen dates can't change frequency. Contact us through Help.");
+    throw new Error(
+      "A routine on chosen dates can't change frequency. Contact us through Help.",
+    );
   }
   if (root.recurrence_pattern === pattern) {
     throw new Error("Your routine already uses that frequency.");
@@ -379,8 +432,8 @@ export async function changeFrequency({
       .from("bookings")
       .update({
         ...cancellationWriteFields({
-          cancelledBy: customerId,
-          initiator: "customer",
+          cancelledBy: actorId,
+          initiator,
           reasonNote: "Routine frequency changed",
           snapshot: freeCancellationSnapshot(),
           type: "frequency_change",
@@ -401,19 +454,22 @@ export async function changeFrequency({
 export async function endPause({
   bookingId,
   customerId,
+  adminId,
 }: {
+  adminId?: string;
   bookingId: string;
-  customerId: string;
+  customerId?: string;
 }) {
   const admin = createAdminClient();
-  const { data: booking } = await admin
-    .from("bookings")
-    .select("id,parent_booking_id,is_recurring")
-    .eq("id", bookingId)
-    .eq("customer_id", customerId)
-    .single();
-  if (!booking?.is_recurring) throw new Error("Only a regular clean can be paused.");
-  const rootId = booking.parent_booking_id ?? booking.id;
+  actorFields({ adminId, customerId });
+  const booking = await loadOwnedBooking(
+    admin,
+    bookingId,
+    "id,parent_booking_id,is_recurring",
+    { adminId, customerId },
+  );
+  if (!booking.is_recurring) throw new Error("Only a regular clean can be paused.");
+  const rootId = (booking.parent_booking_id as string | null) ?? booking.id;
   const { error } = await admin
     .from("bookings")
     .update({ pause_ends_on: null, pause_starts_on: null })

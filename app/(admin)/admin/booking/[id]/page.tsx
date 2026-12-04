@@ -743,10 +743,22 @@ export default async function AdminBookingPage({ params }: { params: { id: strin
               {
                 label: "Part of a series",
                 value: booking.parent_booking_id ? (
-                  <Link className="text-[#524096] hover:underline" href={`/admin/booking/${booking.parent_booking_id}`}>
-                    Repeat of booking {String(booking.parent_booking_id).slice(0, 8)}
+                  <Link
+                    className="text-[#524096] hover:underline"
+                    href={`/admin/recurring/${booking.parent_booking_id}`}
+                  >
+                    View recurring plan
                   </Link>
-                ) : booking.is_recurring ? "First visit of a series" : "One-off",
+                ) : booking.is_recurring ? (
+                  <Link
+                    className="text-[#524096] hover:underline"
+                    href={`/admin/recurring/${booking.id}`}
+                  >
+                    View recurring plan
+                  </Link>
+                ) : (
+                  "One-off"
+                ),
               },
               {
                 label: "Customer notes, exactly as written",

@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   Banknote,
   BookOpenCheck,
+  CalendarRange,
   FileCheck2,
   Gauge,
   Headset,
@@ -88,6 +89,12 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
         match: (p) => p === "/admin/matching" || p.startsWith("/admin/matching/"),
       },
       { href: "/admin/bookings", icon: BookOpenCheck, label: "Bookings" },
+      {
+        href: "/admin/recurring",
+        icon: CalendarRange,
+        label: "Recurring plans",
+        match: (p) => p === "/admin/recurring" || p.startsWith("/admin/recurring/"),
+      },
       { href: "/admin/sales", icon: TrendingUp, label: "Sales" },
       {
         area: "leads",
@@ -225,6 +232,7 @@ const PAGE_SUBTITLES: Record<string, string> = {
   "/admin/action-centre": "Everything that needs a human, in one queue.",
   "/admin/matching": "Bookings that need a cleaner, a chase, or a human on the desk.",
   "/admin/bookings": "Search, inspect, and resolve booking edge cases.",
+  "/admin/recurring": "Regular cleans by plan — pause, skip, cancel, or change frequency.",
   "/admin/sales": "Bookings won by reps versus self-serve, and by rep.",
   "/admin/abandoned-bookings": "Leads who started the booking flow but didn't complete it.",
   "/admin/callback-leads": "Ads callbacks. Filter To call when you sit down to ring; All is the full list.",
