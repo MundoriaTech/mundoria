@@ -113,14 +113,24 @@ export function HeroSection({ bookingHref }: { bookingHref: string }) {
             <br />
             You’ve got other things to do.
           </h1>
-          <CrmLink
-            className="mt-6 inline-flex h-11 items-center justify-center rounded-full bg-[#c79c66] px-6 text-sm font-semibold text-[#1c133b] transition hover:brightness-95 touch-manipulation sm:mt-8 sm:h-12 sm:px-8 sm:text-[15px]"
-            crmEvent="booking_cta_click"
-            crmPayload={{ action: "Book my clean" }}
-            href={bookingHref}
-          >
-            Book my clean
-          </CrmLink>
+          <div className="mt-6 flex flex-col gap-3 sm:mt-8 sm:flex-row sm:items-center">
+            <CrmLink
+              className="inline-flex h-11 items-center justify-center rounded-full bg-[#c79c66] px-6 text-sm font-semibold text-[#1c133b] transition hover:brightness-95 touch-manipulation sm:h-12 sm:px-8 sm:text-[15px]"
+              crmEvent="booking_cta_click"
+              crmPayload={{ action: "Book my clean" }}
+              href={bookingHref}
+            >
+              Book my clean
+            </CrmLink>
+            <CrmLink
+              className="inline-flex h-11 items-center justify-center rounded-full border border-white/70 px-6 text-sm font-semibold text-white transition hover:bg-white hover:text-[#1c133b] touch-manipulation sm:h-12 sm:px-8 sm:text-[15px]"
+              crmEvent="booking_cta_click"
+              crmPayload={{ action: "Get a quote" }}
+              href={bookingHref}
+            >
+              Get a quote
+            </CrmLink>
+          </div>
         </div>
       </div>
     </section>

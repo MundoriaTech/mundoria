@@ -514,14 +514,14 @@
   }
 }
 
-/* Lift the help FAB / panel above mobile sticky Book / Next bars. */
+/* Lift the help FAB / panel above mobile sticky Book + quote / Next bars. */
 @media (max-width: 1023px) {
   html[data-sticky-book] .support-messenger-dock {
-    bottom: calc(5.75rem + env(safe-area-inset-bottom, 0px));
+    bottom: calc(7rem + env(safe-area-inset-bottom, 0px));
   }
 
   html[data-sticky-book] .support-messenger-dock [role="dialog"] {
-    max-height: calc(100dvh - 7.5rem - env(safe-area-inset-bottom, 0px));
+    max-height: calc(100dvh - 9rem - env(safe-area-inset-bottom, 0px));
   }
 }
 
@@ -563,13 +563,13 @@
   html[data-soft-keyboard] .zls-sptwndw { display: none !important; }
   html[data-soft-keyboard] .booking-content { padding-bottom: 1.5rem; }
 
-  /* Sit clear of mobile sticky Book / Next / basket bars (~7.5rem pad). */
+  /* Sit clear of mobile sticky Book + Get a quote / Next / basket bars. */
   html[data-sticky-book] .zsiq_float,
   html[data-sticky-book] .zsiq_floatmain,
   html[data-sticky-book] #zsiq_float,
   html[data-sticky-book] #zsiqwidget,
   html[data-sticky-book] [class*="zsiq_float"] {
-    bottom: calc(7.75rem + env(safe-area-inset-bottom, 0px)) !important;
+    bottom: calc(9rem + env(safe-area-inset-bottom, 0px)) !important;
   }
 
   /*

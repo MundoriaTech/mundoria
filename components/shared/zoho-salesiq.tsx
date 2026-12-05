@@ -30,8 +30,8 @@ declare global {
 }
 
 const OPEN_ATTR = "data-salesiq-open";
-/** Clears the mobile booking / location sticky CTA strip. */
-const STICKY_CLEARANCE = "calc(7.75rem + env(safe-area-inset-bottom, 0px))";
+/** Clears the mobile booking / location sticky CTA strip (book + quote). */
+const STICKY_CLEARANCE = "calc(9rem + env(safe-area-inset-bottom, 0px))";
 const FLOAT_SELECTOR = [
   ".zsiq_float",
   ".zsiq_floatmain",
