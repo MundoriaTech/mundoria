@@ -2,6 +2,8 @@
 
 Review branch: `codex/responsive-ux-review`. Prepared 3 December 2026. Intended for Marita's review, staging validation and deployment through the normal process. No live bookings, messages, charges, refunds or deployment were performed.
 
+The address dropdown implementation below is superseded by the [5 December inline address-search follow-up](inline-address-search.md). The remaining notes describe the original review.
+
 ## Main fixes
 
 - Address suggestions now follow the visible viewport, including keyboard resize and scrolling. Upward lists align using their actual height. Typing is debounced, obsolete requests abort, picking a result does not reopen search, and touch selection survives input blur. Arrow keys, Enter and Escape work with combobox semantics. Loading, empty and failed searches have separate states.

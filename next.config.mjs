@@ -193,7 +193,10 @@ const nextConfig = {
   },
   experimental: {
     instrumentationHook: true,
-    ...(process.env.MUNDORIA_LOCAL_VALIDATION === "1" ? { cpus: 2 } : {}),
+    // Release compiler memory before type checking on smaller review runners.
+    ...(process.env.MUNDORIA_LOCAL_VALIDATION === "1"
+      ? { cpus: 2, webpackBuildWorker: true }
+      : {}),
   },
   // Avoid corrupted PackFileCacheStrategy ("invalid block type") on this machine.
   webpack: (config, { dev }) => {

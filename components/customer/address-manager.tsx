@@ -2,17 +2,13 @@
 
 import { Check, Pencil, Plus, Trash2, X } from "lucide-react";
 import {
-  useCallback,
   useEffect,
   useId,
-  useLayoutEffect,
   useRef,
   useState,
 } from "react";
-import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 
-import { floatingListPosition } from "@/lib/ui/viewport";
 import { FormField } from "@/components/auth/form-field";
 import { ActionError } from "@/components/shared/action-error";
 import { useFeedback } from "@/components/shared/feedback-provider";
@@ -518,7 +514,7 @@ export function AddressForm({
 
   const addressFieldId = useId();
   const addressLabel = compact
-    ? "Search address"
+    ? "Your full address"
     : "Enter your address here";
   const showAccountExtras = !compact && !localOnly;
 
@@ -794,26 +790,21 @@ export function AddressAutocompleteInput({
   const parsedQueryRef = useRef<GeoapifyParsedQuery | null>(null);
   // Only typing starts a search. A formatted selection must not search again.
   const [query, setQuery] = useState<string | null>(null);
-  const [focused, setFocused] = useState(false);
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [active, setActive] = useState(-1);
-  const [menuBox, setMenuBox] = useState<ReturnType<typeof floatingListPosition> | null>(null);
-  const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const menuRef = useRef<HTMLUListElement>(null);
-  const menuPointer = useRef(false);
-  const pointerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const listId = `${id}-suggestions`;
 
   useEffect(() => {
-    if (!focused || query === null || query.trim().length < 3) {
+    parsedQueryRef.current = null;
+    if (query === null || query.trim().length < 3) {
       setSuggestions([]); setOpen(false); setLoading(false); setFetchError(null);
       return;
     }
     const controller = new AbortController();
-    setLoading(true); setOpen(true); setFetchError(null); setSuggestions([]); setActive(-1);
+    setLoading(true); setFetchError(null); setSuggestions([]); setActive(-1);
     const timer = setTimeout(async () => {
       try {
         const url = new URL("https://api.geoapify.com/v1/geocode/autocomplete");
@@ -835,60 +826,7 @@ export function AddressAutocompleteInput({
       }
     }, 250);
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [apiKey, query, focused]);
-
-  const syncMenuBox = useCallback(() => {
-    const node = rootRef.current;
-    if (!node) return;
-    const viewport = window.visualViewport;
-    setMenuBox(floatingListPosition(node.getBoundingClientRect(), {
-      height: viewport?.height ?? window.innerHeight,
-      width: viewport?.width ?? window.innerWidth,
-      top: viewport?.offsetTop ?? 0,
-      left: viewport?.offsetLeft ?? 0,
-    }));
-  }, []);
-
-  useLayoutEffect(() => {
-    if (!open) { setMenuBox(null); return; }
-    syncMenuBox();
-    const viewport = window.visualViewport;
-    const resize = new ResizeObserver(syncMenuBox);
-    if (rootRef.current) resize.observe(rootRef.current);
-    window.addEventListener("resize", syncMenuBox);
-    window.addEventListener("scroll", syncMenuBox, true);
-    viewport?.addEventListener("resize", syncMenuBox);
-    viewport?.addEventListener("scroll", syncMenuBox);
-    return () => {
-      resize.disconnect();
-      window.removeEventListener("resize", syncMenuBox);
-      window.removeEventListener("scroll", syncMenuBox, true);
-      viewport?.removeEventListener("resize", syncMenuBox);
-      viewport?.removeEventListener("scroll", syncMenuBox);
-    };
-  }, [open, syncMenuBox]);
-
-  useEffect(() => {
-    function outside(event: PointerEvent) {
-      const target = event.target as Node;
-      menuPointer.current = Boolean(menuRef.current?.contains(target));
-      if (!rootRef.current?.contains(target) && !menuPointer.current) {
-        setOpen(false); setFocused(false);
-      }
-    }
-    function released() {
-      pointerTimer.current = setTimeout(() => { menuPointer.current = false; }, 0);
-    }
-    document.addEventListener("pointerdown", outside);
-    document.addEventListener("pointerup", released);
-    document.addEventListener("pointercancel", released);
-    return () => {
-      if (pointerTimer.current) clearTimeout(pointerTimer.current);
-      document.removeEventListener("pointerdown", outside);
-      document.removeEventListener("pointerup", released);
-      document.removeEventListener("pointercancel", released);
-    };
-  }, []);
+  }, [apiKey, query]);
 
   useEffect(() => {
     if (active >= 0) document.getElementById(`${listId}-${active}`)?.scrollIntoView({ block: "nearest" });
@@ -896,57 +834,68 @@ export function AddressAutocompleteInput({
 
   function select(place: GeoapifyFeature) {
     const typed = parsedQueryRef.current;
-    setQuery(null); setOpen(false); setSuggestions([]); setActive(-1); setFocused(false);
+    setQuery(null); setOpen(false); setSuggestions([]); setActive(-1);
     onQueryChange(place.properties.formatted || place.properties.address_line1 || value);
     onPlaceSelected(place, typed);
     inputRef.current?.blur();
   }
-  const showMenu = open && menuBox && menuBox.maxHeight > 0;
-  return <div className="relative" ref={rootRef}>
+  const showMenu = open && query !== null && query === value;
+  return <div className="min-w-0">
     <FormField htmlFor={id} label={label} plain>
-      <Input autoComplete="off" autoCapitalize="words" spellCheck={false} id={id} ref={inputRef} required value={value} placeholder=" "
-        role="combobox" aria-autocomplete="list" aria-expanded={Boolean(showMenu)} aria-controls={listId}
+      <Input autoComplete="off" autoCapitalize="words" enterKeyHint="done" spellCheck={false} id={id} ref={inputRef} required value={value} placeholder=" "
+        role="combobox" aria-autocomplete="list" aria-expanded={showMenu} aria-controls={showMenu ? listId : undefined}
         aria-activedescendant={showMenu && active >= 0 ? `${listId}-${active}` : undefined}
-        onFocus={() => setFocused(true)}
-        onBlur={(event) => {
-          if (menuPointer.current || menuRef.current?.contains(event.relatedTarget as Node)) return;
-          setFocused(false); setOpen(false);
+        onFocus={() => {
+          if (query !== null && query.trim().length >= 3) setOpen(true);
         }}
-        onChange={(event) => { setQuery(event.target.value); setFocused(true); onQueryChange(event.target.value); }}
+        // Closing a phone keyboard must leave the results available to tap.
+        onBlur={() => setActive(-1)}
+        onChange={(event) => {
+          const next = event.target.value;
+          setQuery(next);
+          setOpen(next.trim().length >= 3);
+          setActive(-1);
+          onQueryChange(next);
+        }}
         onKeyDown={(event) => {
           if (event.nativeEvent.isComposing) return;
-          if (event.key === "Escape") { setOpen(false); event.preventDefault(); event.stopPropagation(); }
-          if (event.key === "Tab") { setOpen(false); return; }
+          if (event.key === "Escape" && showMenu) { setOpen(false); setActive(-1); event.preventDefault(); event.stopPropagation(); }
+          if (event.key === "Tab") { setOpen(false); setActive(-1); return; }
           if ((event.key === "ArrowDown" || event.key === "ArrowUp") && suggestions.length) {
             event.preventDefault(); setOpen(true);
             setActive((index) => index < 0 ? (event.key === "ArrowDown" ? 0 : suggestions.length - 1) : (index + (event.key === "ArrowDown" ? 1 : -1) + suggestions.length) % suggestions.length);
           }
           if (event.key === "Enter" && query !== null) {
             event.preventDefault();
-            if (suggestions[active]) select(suggestions[active]);
-            else if (suggestions.length === 1) select(suggestions[0]);
-            else setOpen(true);
+            if (showMenu && suggestions[active]) select(suggestions[active]);
+            else {
+              setOpen(query.trim().length >= 3);
+              inputRef.current?.blur();
+            }
           }
         }}
       />
     </FormField>
-    {showMenu ? createPortal(<ul id={listId} aria-label="Address suggestions" aria-busy={loading} role="listbox" ref={menuRef}
-      className="fixed z-[220] overflow-y-auto overscroll-contain rounded-xl border border-[#d9ccef] bg-white p-1 shadow-[0_16px_40px_rgba(28,19,59,0.18)]"
-      style={{ left: menuBox.left, top: menuBox.top, width: menuBox.width, maxHeight: menuBox.maxHeight, transform: menuBox.upward ? "translateY(-100%)" : undefined }}>
-      {loading ? <li role="presentation" className="space-y-2 px-3 py-3"><span className="sr-only" role="status">Searching addresses…</span><div aria-hidden className="h-4 w-4/5 animate-pulse rounded bg-muted" /><div aria-hidden className="h-3 w-1/2 animate-pulse rounded bg-muted" /></li> : null}
-      {fetchError && !loading ? <li role="presentation" className="px-3 py-3 text-sm text-amber-800">{fetchError}</li> : null}
-      {!loading && !fetchError && !suggestions.length ? <li role="presentation" className="px-3 py-3 text-sm text-muted-foreground">No addresses found. Try your postcode and street.</li> : null}
+    {/* Keep results in document flow: the page (or containing sheet) scrolls as
+        one surface. No body portal, upward flipping or keyboard coordinates. */}
+    {showMenu ? <div className="mt-1 bg-white">
+      <div role="status" aria-live="polite">
+        {loading ? <div className="space-y-2 px-5 py-3"><span className="sr-only">Searching addresses…</span><div aria-hidden className="h-4 w-4/5 animate-pulse rounded bg-muted" /><div aria-hidden className="h-3 w-1/2 animate-pulse rounded bg-muted" /></div> : null}
+        {fetchError && !loading ? <p className="px-5 py-3 text-sm text-amber-800">{fetchError}</p> : null}
+        {!loading && !fetchError && !suggestions.length ? <p className="px-5 py-3 text-sm text-muted-foreground">No addresses found. Try your postcode and street.</p> : null}
+      </div>
+      <ul id={listId} aria-label="Address suggestions" aria-busy={loading} role="listbox">
       {suggestions.map((suggestion, index) => {
         const primary = suggestion.properties.formatted || suggestion.properties.address_line1 || "Address";
         return <li id={`${listId}-${index}`} role="option" aria-selected={active === index} key={`${suggestion.properties.lat}-${suggestion.properties.lon}-${primary}`}>
-          <button type="button" tabIndex={-1} className={`block min-h-11 w-full touch-pan-y rounded-lg px-3 py-2.5 text-left text-sm transition-colors hover:bg-[#efe6ff] ${active === index ? "bg-[#efe6ff]" : ""}`}
+          <button type="button" tabIndex={-1} className={`block min-h-12 w-full touch-pan-y break-words px-5 py-3 text-left text-base leading-6 text-[#1c133b] transition-colors hover:bg-[#f6f5f8] ${active === index ? "bg-[#f6f5f8]" : ""}`}
             onMouseDown={(event) => event.preventDefault()} onClick={() => select(suggestion)}>
-            <span className="break-words font-medium text-[#1c133b]">{primary}</span>
-            <span className="mt-0.5 block text-xs text-muted-foreground">{[suggestion.properties.city, suggestion.properties.postcode].filter(Boolean).join(" · ")}</span>
+            {primary}
           </button>
         </li>;
       })}
-    </ul>, document.body) : null}
+      </ul>
+    </div> : null}
   </div>;
 }
 
