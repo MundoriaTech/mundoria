@@ -45,6 +45,8 @@ export function useDialogFocus(
       : null;
     (autofocus ?? panel).focus({ preventScroll: true });
     function key(event: KeyboardEvent) {
+      // Let a combobox consume Escape before closing its containing dialog.
+      if (event.defaultPrevented) return;
       if (stack[stack.length - 1] !== panel) return;
       if (event.key === "Escape" && !disabledRef.current) {
         event.preventDefault();
@@ -77,9 +79,9 @@ export function useDialogFocus(
         first.focus();
       }
     }
-    document.addEventListener("keydown", key, true);
+    document.addEventListener("keydown", key);
     return () => {
-      document.removeEventListener("keydown", key, true);
+      document.removeEventListener("keydown", key);
       const index = stack.lastIndexOf(panel);
       if (index >= 0) stack.splice(index, 1);
       if (--lockCount === 0) document.body.style.overflow = originalOverflow;

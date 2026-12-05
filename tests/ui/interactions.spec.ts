@@ -24,7 +24,7 @@ test("address selection with keyboard stays closed and preserves the chosen valu
 }) => {
   await page.goto("/dev/ui-review");
   await page.getByRole("button", { name: "Reject optional cookies" }).click();
-  const field = page.getByRole("combobox", { name: "Search address" });
+  const field = page.getByRole("combobox", { name: "Your full address" });
   await field.fill("Example Street");
   await expect(page.getByRole("option")).toHaveCount(2);
   await field.press("ArrowUp");
@@ -118,9 +118,13 @@ test("short drag leaves the sheet open; a full drag dismisses it", async ({
   await page.mouse.move(box.x + box.width / 2, box.y + 45, { steps: 4 });
   await page.mouse.up();
   await expect(page.getByRole("dialog")).toBeVisible();
-  await page.mouse.move(box.x + box.width / 2, box.y + 22);
+  // Wait for snap-back before starting a separate drag; the old coordinates
+  // can land above the moving handle while its return animation is running.
+  await expect.poll(async () => (await handle.boundingBox())!.y).toBeCloseTo(box.y, 0);
+  const returned = (await handle.boundingBox())!;
+  await page.mouse.move(returned.x + returned.width / 2, returned.y + 22);
   await page.mouse.down();
-  await page.mouse.move(box.x + box.width / 2, box.y + 190, { steps: 8 });
+  await page.mouse.move(returned.x + returned.width / 2, returned.y + 190, { steps: 8 });
   await page.mouse.up();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
@@ -136,7 +140,7 @@ test("reduced motion stops decorative animation", async ({ page }) => {
   expect(parseFloat(duration)).toBeLessThan(0.01);
 });
 
-test("simulated software keyboard keeps suggestions under the field and clears the booking footer", async ({
+test("simulated software keyboard keeps results below the input and clears the booking footer", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -151,14 +155,18 @@ test("simulated software keyboard keeps suggestions under the field and clears t
     });
     viewport.dispatchEvent(new Event("resize"));
   });
-  const field = page.getByRole("combobox");
-  await field.fill("Example Street");
+  await page.getByRole("combobox").fill("Example Street");
   await expect(page.getByRole("option")).toHaveCount(2);
   await expect(page.locator("[data-booking-footer]")).toBeHidden();
-  const fieldBox = (await field.boundingBox())!;
   const bounds = (await page.getByRole("listbox").boundingBox())!;
-  // Always opens under the field — never flips above when the keyboard shrinks.
-  expect(bounds.y).toBeGreaterThanOrEqual(fieldBox.y + fieldBox.height - 1);
+  const field = (await page.getByRole("combobox").boundingBox())!;
+  const rooms = (await page.getByTestId("room-controls").boundingBox())!;
+  expect(bounds.y).toBeGreaterThanOrEqual(field.y + field.height);
+  expect(rooms.y).toBeGreaterThanOrEqual(bounds.y + bounds.height);
+  // Rows below the visible keyboard area stay in the page's scrollable flow.
+  await page.getByRole("option").last().scrollIntoViewIfNeeded();
+  await page.getByRole("option").last().click();
+  await expect(page.getByTestId("selection")).toContainText("2 Example Street");
 });
 
 test("room controls retain 44px targets at narrow phone widths", async ({
