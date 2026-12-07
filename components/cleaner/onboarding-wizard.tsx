@@ -385,27 +385,23 @@ const SUMMARY_LABELS: Partial<Record<StepId, string>> = {
   work: "Services, availability and kit",
 };
 
-const GROUPS: { ids: StepId[]; title: string; blurb: string }[] = [
+const GROUPS: { ids: StepId[]; title: string }[] = [
   {
     ids: ["about"],
     title: "About you",
-    blurb: "A few details to start your application",
   },
   {
     ids: ["work", "coverage"],
     title: "Your work",
-    blurb: "Services, availability, kit and coverage",
   },
   {
     ids: ["appointment"],
     title: "Meet the team",
-    blurb: "Book your introduction call",
   },
   {
     // Checklist tasks open from the main-panel hub, not as sidebar rows.
     ids: ["ready"],
     title: "Get ready",
-    blurb: "Complete checks at your own pace",
   },
 ];
 
@@ -1988,22 +1984,12 @@ function OnboardingStepList({
         const groupDone = steps.every((step) =>
           isStepComplete(step.id, data),
         );
-        const isChecklist = group.title === "Get ready";
-        const checklistDone = CHECKLIST_TASK_IDS.filter((id) =>
-          isStepComplete(id, data),
-        ).length;
         return (
           <section key={group.title}>
             <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-[#6f6a82]">
               {groupIndex + 1}. {group.title}
               {groupDone ? " · Done" : ""}
             </h2>
-            <p className="mt-1 text-[12px] leading-4 text-[#a39fb0]">
-              {group.blurb}
-              {isChecklist
-                ? ` · ${checklistDone} of ${CHECKLIST_TASK_IDS.length}`
-                : ""}
-            </p>
             <ol className="mt-3.5 space-y-0.5">
               {steps.map((step) => {
                 const complete = isStepComplete(step.id, data);
