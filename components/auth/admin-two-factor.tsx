@@ -181,7 +181,7 @@ export function AdminTwoFactor({ redirectTo }: { redirectTo: string }) {
     if (verifyError) {
       setError(
         /invalid|expired/i.test(verifyError.message)
-          ? "That code didn't work. Delete any older Mundoria entries in your authenticator, use the code for the entry you just added, and check your phone's time is automatic."
+          ? "That code didn't work. Delete every Mundoria entry in your authenticator app, then use “Get a new QR code” below and scan once."
           : verifyError.message,
       );
       setCode("");
@@ -195,6 +195,53 @@ export function AdminTwoFactor({ redirectTo }: { redirectTo: string }) {
     );
     // A full load so the server sees the upgraded session.
     window.location.assign(redirectTo);
+  }
+
+  async function restartEnroll() {
+    setBusy(true);
+    setError("");
+    setCode("");
+    clearStoredEnroll();
+    const supabase = createBrowserClient();
+    const { data: factors } = await supabase.auth.mfa.listFactors();
+    for (const factor of factors?.all ?? []) {
+      if (factor.factor_type === "totp" && factor.status !== "verified") {
+        await supabase.auth.mfa.unenroll({ factorId: factor.id });
+      }
+    }
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    const { data: enrolled, error: enrollError } = await supabase.auth.mfa.enroll({
+      factorType: "totp",
+      friendlyName: `Mundoria admin ${new Date().toISOString().slice(0, 16)}`,
+      issuer: "Mundoria",
+    });
+    setBusy(false);
+    if (enrollError || !enrolled) {
+      setStep({
+        kind: "error",
+        message:
+          enrollError?.message ||
+          "Couldn't make a new QR code. Sign out and try again.",
+      });
+      return;
+    }
+    const nextEnroll = {
+      factorId: enrolled.id,
+      kind: "enroll" as const,
+      qrCode: enrolled.totp.qr_code,
+      secret: enrolled.totp.secret,
+    };
+    if (user?.id) {
+      writeStoredEnroll({
+        factorId: nextEnroll.factorId,
+        qrCode: nextEnroll.qrCode,
+        secret: nextEnroll.secret,
+        userId: user.id,
+      });
+    }
+    setStep(nextEnroll);
   }
 
   async function signOut() {
@@ -265,6 +312,16 @@ export function AdminTwoFactor({ redirectTo }: { redirectTo: string }) {
       <Button className="w-full" disabled={busy || code.replace(/\s+/g, "").length !== 6} type="submit">
         {busy ? "Checking…" : step.kind === "enroll" ? "Finish setup" : "Continue"}
       </Button>
+      {step.kind === "enroll" ? (
+        <button
+          className="w-full text-sm font-medium text-[#6a45b8] hover:underline disabled:opacity-40"
+          disabled={busy}
+          onClick={() => void restartEnroll()}
+          type="button"
+        >
+          Get a new QR code
+        </button>
+      ) : null}
       <p className="text-center text-xs text-[#5a5470]">
         Lost your phone? Ask another admin to reset your two-factor on the Team page.{" "}
         <button className="font-medium text-[#6a45b8] hover:underline" onClick={() => void signOut()} type="button">
