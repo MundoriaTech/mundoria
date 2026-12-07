@@ -837,32 +837,61 @@ export function AddressAutocompleteInput({
     return () => { controller.abort(); clearTimeout(timer); };
   }, [apiKey, query, focused]);
 
+  const syncRaf = useRef<number | null>(null);
   const syncMenuBox = useCallback(() => {
-    const node = rootRef.current;
-    if (!node) return;
-    const viewport = window.visualViewport;
-    setMenuBox(floatingListPosition(node.getBoundingClientRect(), {
-      height: viewport?.height ?? window.innerHeight,
-      width: viewport?.width ?? window.innerWidth,
-      top: viewport?.offsetTop ?? 0,
-      left: viewport?.offsetLeft ?? 0,
-    }));
+    // Coalesce keyboard / scroll churn into one layout read per frame so the
+    // list does not jitter while the visual viewport is animating.
+    if (syncRaf.current != null) return;
+    syncRaf.current = window.requestAnimationFrame(() => {
+      syncRaf.current = null;
+      const node = rootRef.current;
+      if (!node) return;
+      const viewport = window.visualViewport;
+      setMenuBox(
+        floatingListPosition(node.getBoundingClientRect(), {
+          height: viewport?.height ?? window.innerHeight,
+          width: viewport?.width ?? window.innerWidth,
+          top: viewport?.offsetTop ?? 0,
+          left: viewport?.offsetLeft ?? 0,
+        }),
+      );
+    });
   }, []);
 
+  function keepFieldVisible() {
+    // Instant scroll — smooth scrolling re-fires layout on every frame and
+    // made the under-field list look like it was sliding around.
+    inputRef.current?.scrollIntoView({ block: "start", behavior: "auto" });
+  }
+
   useLayoutEffect(() => {
-    if (!open) { setMenuBox(null); return; }
+    if (!open) {
+      setMenuBox(null);
+      return;
+    }
+    keepFieldVisible();
     syncMenuBox();
     const viewport = window.visualViewport;
     const resize = new ResizeObserver(syncMenuBox);
     if (rootRef.current) resize.observe(rootRef.current);
+    function onScroll(event: Event) {
+      const target = event.target;
+      // Scrolling inside the suggestion list must not re-anchor the popup.
+      if (target instanceof Node && menuRef.current?.contains(target)) return;
+      syncMenuBox();
+    }
     window.addEventListener("resize", syncMenuBox);
-    window.addEventListener("scroll", syncMenuBox, true);
+    window.addEventListener("scroll", onScroll, true);
     viewport?.addEventListener("resize", syncMenuBox);
     viewport?.addEventListener("scroll", syncMenuBox);
     return () => {
+      if (syncRaf.current != null) {
+        window.cancelAnimationFrame(syncRaf.current);
+        syncRaf.current = null;
+      }
       resize.disconnect();
       window.removeEventListener("resize", syncMenuBox);
-      window.removeEventListener("scroll", syncMenuBox, true);
+      window.removeEventListener("scroll", onScroll, true);
       viewport?.removeEventListener("resize", syncMenuBox);
       viewport?.removeEventListener("scroll", syncMenuBox);
     };
@@ -901,18 +930,25 @@ export function AddressAutocompleteInput({
     onPlaceSelected(place, typed);
     inputRef.current?.blur();
   }
-  const showMenu = open && menuBox && menuBox.maxHeight > 0;
+  const showMenu = Boolean(open && menuBox);
   return <div className="relative" ref={rootRef}>
     <FormField htmlFor={id} label={label} plain>
       <Input autoComplete="off" autoCapitalize="words" spellCheck={false} id={id} ref={inputRef} required value={value} placeholder=" "
         role="combobox" aria-autocomplete="list" aria-expanded={Boolean(showMenu)} aria-controls={listId}
         aria-activedescendant={showMenu && active >= 0 ? `${listId}-${active}` : undefined}
-        onFocus={() => setFocused(true)}
+        onFocus={() => {
+          setFocused(true);
+          keepFieldVisible();
+        }}
         onBlur={(event) => {
           if (menuPointer.current || menuRef.current?.contains(event.relatedTarget as Node)) return;
           setFocused(false); setOpen(false);
         }}
-        onChange={(event) => { setQuery(event.target.value); setFocused(true); onQueryChange(event.target.value); }}
+        onChange={(event) => {
+          setQuery(event.target.value);
+          setFocused(true);
+          onQueryChange(event.target.value);
+        }}
         onKeyDown={(event) => {
           if (event.nativeEvent.isComposing) return;
           if (event.key === "Escape") { setOpen(false); event.preventDefault(); event.stopPropagation(); }
@@ -930,9 +966,9 @@ export function AddressAutocompleteInput({
         }}
       />
     </FormField>
-    {showMenu ? createPortal(<ul id={listId} aria-label="Address suggestions" aria-busy={loading} role="listbox" ref={menuRef}
+    {showMenu && menuBox ? createPortal(<ul id={listId} aria-label="Address suggestions" aria-busy={loading} role="listbox" ref={menuRef}
       className="fixed z-[220] overflow-y-auto overscroll-contain rounded-xl border border-[#d9ccef] bg-white p-1 shadow-[0_16px_40px_rgba(28,19,59,0.18)]"
-      style={{ left: menuBox.left, top: menuBox.top, width: menuBox.width, maxHeight: menuBox.maxHeight, transform: menuBox.upward ? "translateY(-100%)" : undefined }}>
+      style={{ left: menuBox.left, top: menuBox.top, width: menuBox.width, maxHeight: menuBox.maxHeight }}>
       {loading ? <li role="presentation" className="space-y-2 px-3 py-3"><span className="sr-only" role="status">Searching addresses…</span><div aria-hidden className="h-4 w-4/5 animate-pulse rounded bg-muted" /><div aria-hidden className="h-3 w-1/2 animate-pulse rounded bg-muted" /></li> : null}
       {fetchError && !loading ? <li role="presentation" className="px-3 py-3 text-sm text-amber-800">{fetchError}</li> : null}
       {!loading && !fetchError && !suggestions.length ? <li role="presentation" className="px-3 py-3 text-sm text-muted-foreground">No addresses found. Try your postcode and street.</li> : null}

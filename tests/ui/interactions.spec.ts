@@ -136,7 +136,7 @@ test("reduced motion stops decorative animation", async ({ page }) => {
   expect(parseFloat(duration)).toBeLessThan(0.01);
 });
 
-test("simulated software keyboard keeps suggestions visible and clears the booking footer", async ({
+test("simulated software keyboard keeps suggestions under the field and clears the booking footer", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -151,12 +151,14 @@ test("simulated software keyboard keeps suggestions visible and clears the booki
     });
     viewport.dispatchEvent(new Event("resize"));
   });
-  await page.getByRole("combobox").fill("Example Street");
+  const field = page.getByRole("combobox");
+  await field.fill("Example Street");
   await expect(page.getByRole("option")).toHaveCount(2);
   await expect(page.locator("[data-booking-footer]")).toBeHidden();
+  const fieldBox = (await field.boundingBox())!;
   const bounds = (await page.getByRole("listbox").boundingBox())!;
-  expect(bounds.y).toBeGreaterThanOrEqual(0);
-  expect(bounds.y + bounds.height).toBeLessThanOrEqual(300);
+  // Always opens under the field — never flips above when the keyboard shrinks.
+  expect(bounds.y).toBeGreaterThanOrEqual(fieldBox.y + fieldBox.height - 1);
 });
 
 test("room controls retain 44px targets at narrow phone widths", async ({

@@ -11,33 +11,38 @@ export type AnchorBox = {
   width: number;
 };
 
-/** Fixed-position coordinates share the layout viewport's CSS pixel space. */
+/**
+ * Fixed-position coordinates for a suggestion list glued under its field.
+ * Always opens downward (Wecasa-style). Flipping above/below as the soft
+ * keyboard resized was what made the booking address popup jump around.
+ */
 export function floatingListPosition(
   anchor: AnchorBox,
   viewport: VisibleViewport,
 ) {
   const margin = 8;
   const gap = 6;
-  const below = Math.max(
-    0,
-    viewport.top + viewport.height - margin - anchor.bottom - gap,
-  );
-  const above = Math.max(0, anchor.top - viewport.top - margin - gap);
-  const upward = below < 160 && above > below;
   const width = Math.min(
     anchor.width,
     Math.max(0, viewport.width - margin * 2),
   );
+  // Stay lined up with the field. Only nudge horizontally when the field
+  // itself sits outside the visible visual viewport (pinch-zoom / overscroll).
+  const minLeft = viewport.left + margin;
+  const maxLeft = viewport.left + viewport.width - margin - width;
+  const left =
+    maxLeft >= minLeft
+      ? Math.min(Math.max(anchor.left, minLeft), maxLeft)
+      : minLeft;
+
   return {
-    left: Math.max(
-      viewport.left + margin,
-      Math.min(anchor.left, viewport.left + viewport.width - margin - width),
-    ),
-    // Translate by the actual list height when opening upward, not its maximum.
-    top: upward ? anchor.top - gap : anchor.bottom + gap,
+    left,
+    top: anchor.bottom + gap,
     width,
-    maxHeight: Math.min(288, upward ? above : below),
-    upward,
+    // Keep a stable, usable height even when the keyboard shrinks the visual
+    // viewport. Top matches stay tappable next to the input.
+    maxHeight: 288,
+    upward: false,
   };
 }
 
