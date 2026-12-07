@@ -368,19 +368,16 @@ export default async function AdminCleanerPage({
             }),
           },
           {
-            // Optional: only an uploaded certificate needs approving.
-            done:
-              cleaner.dbs_document_status === "verified" ||
-              !dbsFilled.length,
+            // Checklist shows real progress. Optional uploads that were never
+            // started stay amber ("Not started"), not a green tick.
+            done: cleaner.dbs_document_status === "verified",
             label: "DBS",
             detail: reviewLabel(cleaner.dbs_document_status, cleaner.dbs_path, {
               kind: "dbs",
             }),
           },
           {
-            done:
-              cleaner.insurance_status === "verified" ||
-              !cleaner.insurance_certificate_url,
+            done: cleaner.insurance_status === "verified",
             label: "Insurance",
             detail: reviewLabel(cleaner.insurance_status, cleaner.insurance_path, {
               kind: "insurance",
