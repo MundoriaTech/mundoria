@@ -171,6 +171,12 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
+  // Design-preview onboarding uses mock data and must stay reachable even when
+  // this Vercel deployment has no Supabase env (common on Preview).
+  if (pathname === "/dev/cleaner-onboarding" || pathname.startsWith("/dev/cleaner-onboarding/")) {
+    return NextResponse.next();
+  }
+
   if (!hasSupabasePublicConfig()) {
     if (pathname.startsWith("/api/")) {
       return NextResponse.json(
