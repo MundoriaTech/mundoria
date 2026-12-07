@@ -124,6 +124,13 @@ function redirectWithSession(url: URL, response: NextResponse) {
 }
 
 export async function middleware(request: NextRequest) {
+  // Preview branch: open straight into cleaner onboarding for design review.
+  if (request.nextUrl.pathname === "/") {
+    const onboarding = request.nextUrl.clone();
+    onboarding.pathname = "/dev/cleaner-onboarding";
+    return NextResponse.redirect(onboarding);
+  }
+
   const host = request.headers.get("host")?.split(":")[0]?.toLowerCase() ?? "";
   if (isRetiredPublicHost(host)) {
     const destination = new URL(

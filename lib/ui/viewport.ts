@@ -11,17 +11,19 @@ export type AnchorBox = {
   width: number;
 };
 
-/**
- * Fixed-position coordinates for a suggestion list glued under its field.
- * Always opens downward (Wecasa-style). The soft keyboard may cover the lower
- * rows; top matches stay readable and tappable next to the input.
- */
+/** Fixed-position coordinates share the layout viewport's CSS pixel space. */
 export function floatingListPosition(
   anchor: AnchorBox,
   viewport: VisibleViewport,
 ) {
   const margin = 8;
   const gap = 6;
+  const below = Math.max(
+    0,
+    viewport.top + viewport.height - margin - anchor.bottom - gap,
+  );
+  const above = Math.max(0, anchor.top - viewport.top - margin - gap);
+  const upward = below < 160 && above > below;
   const width = Math.min(
     anchor.width,
     Math.max(0, viewport.width - margin * 2),
@@ -31,12 +33,11 @@ export function floatingListPosition(
       viewport.left + margin,
       Math.min(anchor.left, viewport.left + viewport.width - margin - width),
     ),
-    top: anchor.bottom + gap,
+    // Translate by the actual list height when opening upward, not its maximum.
+    top: upward ? anchor.top - gap : anchor.bottom + gap,
     width,
-    // Keep a usable list height even when the keyboard shrinks the visual
-    // viewport — do not flip above the field.
-    maxHeight: 288,
-    upward: false,
+    maxHeight: Math.min(288, upward ? above : below),
+    upward,
   };
 }
 

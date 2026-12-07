@@ -7,14 +7,14 @@ import {
 } from "../../lib/ui/viewport";
 import { paymentRequestKey } from "../../lib/payments/request-key";
 
-test("address results stay glued under the input even when the keyboard leaves little room", () => {
+test("address results stay anchored above an input when the keyboard leaves little room", () => {
   const box = floatingListPosition(
     { top: 250, bottom: 308, left: 16, width: 358 },
     { top: 40, left: 0, width: 390, height: 300 },
   );
-  assert.equal(box.upward, false);
-  assert.equal(box.top, 314); // just below the field
-  assert.equal(box.maxHeight, 288);
+  assert.equal(box.upward, true);
+  assert.equal(box.top, 244); // bottom edge; actual content height supplies the translation
+  assert.equal(box.maxHeight, 196);
   assert.equal(box.width, 358);
 });
 
@@ -25,22 +25,18 @@ test("results fit narrow, scrolled, and zoomed visual viewports", () => {
       { top: 200, bottom: 255, left: 0, width: 500 },
       viewport,
     );
-    assert.equal(box.upward, false);
-    assert.equal(box.top, 261);
     assert.ok(box.left >= viewport.left + 8);
     assert.ok(box.left + box.width <= viewport.left + width - 8);
-    assert.equal(box.maxHeight, 288);
+    assert.ok(box.maxHeight <= 288 && box.maxHeight >= 0);
   }
 });
 
-test("a short visual viewport still keeps a usable under-field list height", () => {
+test("no minimum list height forces suggestions behind the keyboard", () => {
   const box = floatingListPosition(
     { top: 20, bottom: 80, left: 8, width: 304 },
     { top: 0, left: 0, width: 320, height: 100 },
   );
-  assert.equal(box.upward, false);
-  assert.equal(box.top, 86);
-  assert.equal(box.maxHeight, 288);
+  assert.equal(box.maxHeight, 6);
 });
 
 test("keyboard detection requires editing and distinguishes pinch zoom", () => {

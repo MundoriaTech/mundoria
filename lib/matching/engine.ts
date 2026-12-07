@@ -113,6 +113,7 @@ function skipReasonLabels(reasons: Record<string, unknown>): string[] {
     );
   }
   if (reasons.slot_available === false) labels.push("Outside availability");
+  if (reasons.tier_ok === false) labels.push("Tier too low for this service");
   if (reasons.reliability_ok === false) labels.push("Reliability too low");
   if (reasons.insurance_expired) labels.push("Insurance expired");
   if (reasons.right_to_work_ended) labels.push("Right to work ended");
@@ -309,6 +310,31 @@ export async function runMatchingEngine(
         ? overrideKm * 1000
         : Math.min(cleanerRadiusMetres, PLATFORM_CAP_METRES);
     const inRadius = Number.isFinite(distance) && distance <= radiusLimit;
+    const tierOk =
+      tierRank[cleanerProfile.tier as keyof typeof tierRank] >=
+      tierRank[
+        (
+          {
+            airbnb_turnover: "silver",
+            bereavement_support: "silver",
+            communal_area: "silver",
+            deep_clean: "silver",
+            educational_facility: "silver",
+            end_of_tenancy: "gold",
+            holiday_let: "silver",
+            hospital_discharge: "gold",
+            illness_recovery: "gold",
+            move_in: "gold",
+            move_out: "gold",
+            post_construction: "gold",
+            post_injury: "gold",
+            postpartum: "gold",
+            pregnancy_support: "silver",
+            same_day: "silver",
+            serviced_accommodation: "silver",
+          } as Record<string, keyof typeof tierRank>
+        )[booking.service_type] ?? "bronze"
+      ];
     const consentOk = Boolean(cleanerProfile.location_tracking_consent_at);
     const insuranceExpiry = cleanerProfile.insurance_expiry_date as
       | string
@@ -373,6 +399,7 @@ export async function runMatchingEngine(
       !rightToWorkEnded &&
       slotAvailable &&
       !conflict &&
+      tierOk &&
       reliabilityOk &&
       (distances.length ? inRadius : postcodeMatch);
     return [
@@ -415,6 +442,7 @@ export async function runMatchingEngine(
           specialist_blocked: specialistBlocked,
           transport_penalty: slowTransportLongTrip,
           travel_buffer_minutes: travelBufferMinutes,
+          tier_ok: tierOk,
           location_consent: consentOk,
         },
         tier: cleanerProfile.tier as keyof typeof tierRank,
