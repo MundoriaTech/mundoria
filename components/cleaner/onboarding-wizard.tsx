@@ -345,9 +345,9 @@ const STEPS = [
     label: "Let's get to know you",
     minutes: 2,
   },
+  { id: "appointment", label: "Meet the Mundoria team", minutes: 3 },
   { id: "work", label: "Work your way", minutes: 5 },
   { id: "coverage", label: "Where would you like to work?", minutes: 2 },
-  { id: "appointment", label: "Meet the Mundoria team", minutes: 3 },
   { id: "ready", label: "Your checklist", minutes: 1 },
   { id: "photo", label: "Your profile picture", minutes: 2 },
   { id: "identity", label: "Identity & right to work", minutes: 3 },
@@ -360,7 +360,7 @@ const STEPS = [
   { id: "agreements", label: "Final agreements", minutes: 2 },
 ] as const;
 
-/** Open-order checks after the intro call (hub = `ready`). */
+/** Open-order checks from the Get ready hub. */
 const CHECKLIST_TASK_IDS = [
   "photo",
   "identity",
@@ -391,12 +391,12 @@ const GROUPS: { ids: StepId[]; title: string }[] = [
     title: "About you",
   },
   {
-    ids: ["work", "coverage"],
-    title: "Your work",
-  },
-  {
     ids: ["appointment"],
     title: "Meet the team",
+  },
+  {
+    ids: ["work", "coverage"],
+    title: "Your work",
   },
   {
     // Checklist tasks open from the main-panel hub, not as sidebar rows.
@@ -423,7 +423,7 @@ const STEP_WHY: Record<StepId, string> = {
   quiz: "Review essential booking, communication and safety standards, then complete the knowledge check.",
   consent: "GPS is only used when you check in and check out of an active job.",
   appointment:
-    "Book a 30-minute online call. We’ll discuss your experience, answer questions and explain how Mundoria works — before you finish the remaining checks.",
+    "Book a 30-minute online call whenever it suits you. We’ll discuss your experience, answer questions and explain how Mundoria works.",
   ready:
     "Complete your checks at your own pace. We’ll review your evidence before activating your account.",
   emergency:
@@ -1280,7 +1280,13 @@ export function OnboardingWizard({
   );
 
   function continueFromStep(source: OnboardingData = data) {
-    const validationError = validateStep(activeStep.id, source);
+    // Intro call can be booked any time. Leaving Meet the team empty is fine;
+    // submit() still requires a booked slot with the rest of the application.
+    const skipAppointmentGate =
+      activeStep.id === "appointment" && !source.interview_scheduled_at;
+    const validationError = skipAppointmentGate
+      ? null
+      : validateStep(activeStep.id, source);
     if (validationError) {
       setFieldIssue(validationError);
       setNotice(null);
@@ -1294,7 +1300,7 @@ export function OnboardingWizard({
     const successMessage = stepSuccessMessage(activeStep.id, source);
 
     // Checklist tasks (except final agreements) return to the hub so people
-    // can finish checks in any order after the intro call.
+    // can finish checks in any order.
     if (
       isChecklistTaskId(activeStep.id) &&
       activeStep.id !== "agreements"
@@ -1402,16 +1408,16 @@ export function OnboardingWizard({
     : isLastStep
       ? "Submit for review"
       : activeStep.id === "appointment"
-        ? "Continue to checklist"
+        ? data.interview_scheduled_at
+          ? "Save and continue"
+          : "Continue without booking"
         : activeStep.id === "ready"
           ? "Open next check"
-          : activeStep.id === "coverage"
-            ? "Submit initial application"
-            : isChecklistTaskId(activeStep.id)
-              ? "Save & back to checklist"
-              : submitsDocs
-                ? "Submit & continue"
-                : "Save and continue";
+          : isChecklistTaskId(activeStep.id)
+            ? "Save & back to checklist"
+            : submitsDocs
+              ? "Submit & continue"
+              : "Save and continue";
 
   function goBack() {
     if (isChecklistTaskId(activeStep.id)) {
@@ -2025,6 +2031,52 @@ function OnboardingStepList({
   );
 }
 
+/** Jump to Meet the team from any early step — booking is never gated. */
+function BookIntroCallCue({
+  onBook,
+  scheduledAt,
+}: {
+  onBook: () => void;
+  scheduledAt: string | null;
+}) {
+  if (scheduledAt) {
+    return (
+      <div className="rounded-2xl border-2 border-[#1c133b]/20 bg-[#efe8fa] px-4 py-3 text-sm text-[#1c133b]">
+        <p className="font-semibold">Your introduction call</p>
+        <p className="mt-1 text-[#5a5470]">
+          {formatAppointmentSummary(scheduledAt)}
+        </p>
+        <button
+          className="mt-2 text-sm font-semibold text-[#312c79] underline-offset-2 hover:underline"
+          onClick={onBook}
+          type="button"
+        >
+          Change time
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="rounded-2xl border-2 border-[#1c133b]/15 bg-[#f3eee4] px-4 py-3 text-sm text-[#5a5470]">
+      <p className="font-semibold text-[#1c133b]">
+        Book your introduction call anytime
+      </p>
+      <p className="mt-1">
+        Jump to Meet the Mundoria team whenever you like. You only need a slot
+        booked before you submit for review.
+      </p>
+      <button
+        className="mt-2 text-sm font-semibold text-[#312c79] underline-offset-2 hover:underline"
+        onClick={onBook}
+        type="button"
+      >
+        Book introduction call
+      </button>
+    </div>
+  );
+}
+
 function StepBody({
   askForPhone,
   data,
@@ -2081,36 +2133,10 @@ function StepBody({
     ).length;
     return (
       <div className="space-y-4">
-        {data.interview_scheduled_at ? (
-          <div className="rounded-2xl border-2 border-[#1c133b]/20 bg-[#efe8fa] px-4 py-3 text-sm text-[#1c133b]">
-            <p className="font-semibold">Your introduction call</p>
-            <p className="mt-1 text-[#5a5470]">
-              {formatAppointmentSummary(data.interview_scheduled_at)}
-            </p>
-            <button
-              className="mt-2 text-sm font-semibold text-[#312c79] underline-offset-2 hover:underline"
-              onClick={() => onEditStep("appointment")}
-              type="button"
-            >
-              Change time
-            </button>
-          </div>
-        ) : (
-          <div className="rounded-2xl border-2 border-[#1c133b]/15 bg-[#f3eee4] px-4 py-3 text-sm text-[#5a5470]">
-            <p className="font-semibold text-[#1c133b]">Introduction call still needed</p>
-            <p className="mt-1">
-              You can work through these checks now. Book your call before you
-              submit for review.
-            </p>
-            <button
-              className="mt-2 text-sm font-semibold text-[#312c79] underline-offset-2 hover:underline"
-              onClick={() => onEditStep("appointment")}
-              type="button"
-            >
-              Book introduction call
-            </button>
-          </div>
-        )}
+        <BookIntroCallCue
+          onBook={() => onEditStep("appointment")}
+          scheduledAt={data.interview_scheduled_at}
+        />
         <div className="flex items-center justify-between gap-3">
           <p className="text-sm font-semibold text-[#1c133b]">Your checklist</p>
           <p className="text-xs font-semibold text-[#6f6a82]">
@@ -2175,6 +2201,10 @@ function StepBody({
   if (stepId === "work") {
     return (
       <div className="space-y-10">
+        <BookIntroCallCue
+          onBook={() => onEditStep("appointment")}
+          scheduledAt={data.interview_scheduled_at}
+        />
         <div className="space-y-3">
           <h3 className="text-lg font-bold tracking-[-0.02em] text-[#1c133b]">
             Professional cleaning experience
@@ -2237,34 +2267,40 @@ function StepBody({
 
   if (stepId === "coverage") {
     return (
-      <div>
-        <CoverageStep
-          areas={data.working_areas}
-          error={
-            issueFor("home_base") ??
-            issueFor("radius") ??
-            issueFor("areas") ??
-            issueFor("transport")
-          }
-          homeBase={data.home_base}
-          homeBaseLat={data.home_base_lat}
-          homeBaseLng={data.home_base_lng}
-          onAreas={(next) => onUpdate("working_areas", next)}
-          onHomeBase={(next) => onUpdate("home_base", next)}
-          onHomeCoords={(lat, lng) => {
-            onUpdate("home_base_lat", lat);
-            onUpdate("home_base_lng", lng);
-          }}
-          onRadiusMiles={(next) => onUpdate("working_radius_miles", next)}
-          radiusMiles={data.working_radius_miles}
+      <div className="space-y-6">
+        <BookIntroCallCue
+          onBook={() => onEditStep("appointment")}
+          scheduledAt={data.interview_scheduled_at}
         />
-        <LocationExtras
-          canTransportEquipment={data.can_transport_equipment}
-          error={issueFor("transport")}
-          onCanTransport={(next) => onUpdate("can_transport_equipment", next)}
-          onTransportMode={(next) => onUpdate("transport_mode", next)}
-          transportMode={data.transport_mode}
-        />
+        <div>
+          <CoverageStep
+            areas={data.working_areas}
+            error={
+              issueFor("home_base") ??
+              issueFor("radius") ??
+              issueFor("areas") ??
+              issueFor("transport")
+            }
+            homeBase={data.home_base}
+            homeBaseLat={data.home_base_lat}
+            homeBaseLng={data.home_base_lng}
+            onAreas={(next) => onUpdate("working_areas", next)}
+            onHomeBase={(next) => onUpdate("home_base", next)}
+            onHomeCoords={(lat, lng) => {
+              onUpdate("home_base_lat", lat);
+              onUpdate("home_base_lng", lng);
+            }}
+            onRadiusMiles={(next) => onUpdate("working_radius_miles", next)}
+            radiusMiles={data.working_radius_miles}
+          />
+          <LocationExtras
+            canTransportEquipment={data.can_transport_equipment}
+            error={issueFor("transport")}
+            onCanTransport={(next) => onUpdate("can_transport_equipment", next)}
+            onTransportMode={(next) => onUpdate("transport_mode", next)}
+            transportMode={data.transport_mode}
+          />
+        </div>
       </div>
     );
   }
@@ -2514,6 +2550,10 @@ function StepBody({
   if (stepId === "about") {
     return (
       <div className="space-y-5">
+        <BookIntroCallCue
+          onBook={() => onEditStep("appointment")}
+          scheduledAt={data.interview_scheduled_at}
+        />
         <div className="space-y-1.5">
           <p className="text-sm font-medium text-[#1c133b]">Full name</p>
           <p
@@ -4319,11 +4359,8 @@ function validateStep(stepId: StepId, value: OnboardingData): FieldIssue | null 
 
 /** Banner shown briefly when a step is saved and the cleaner moves on. */
 function stepSuccessMessage(stepId: StepId, value: OnboardingData) {
-  if (stepId === "coverage") {
-    return "Initial application ready — next, book your introduction call.";
-  }
   if (stepId === "appointment" && value.interview_scheduled_at) {
-    return "Call booked — open your checklist when you’re ready.";
+    return "Call booked — continue whenever you’re ready.";
   }
   if (
     isChecklistTaskId(stepId) &&
