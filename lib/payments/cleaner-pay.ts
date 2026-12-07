@@ -1,7 +1,9 @@
 /**
  * Cleaners are paid a flat hourly rate for every hour they work, whatever the
  * customer paid (discounts, free first-visit hours and weekend uplifts don't
- * change it). Mundoria keeps the rest of the booking total.
+ * change it). Mundoria keeps the rest of the booking total — or takes a loss
+ * when gift/discount hours make cleaner pay higher than the customer total
+ * (`amount_platform` can be negative).
  */
 export const CLEANER_HOURLY_RATE_PENCE = 1300;
 
@@ -30,10 +32,15 @@ export function cleanerPayPence(hours: PayHours) {
   return Math.round(paidCleanerHours(hours) * CLEANER_HOURLY_RATE_PENCE);
 }
 
-/** A booking's cleaner and platform split for a given customer total. */
+/**
+ * Split a customer total into cleaner pay and platform share (pence).
+ * Platform is negative when gift hours / discounts leave Mundoria underwater —
+ * that must remain insertable on `bookings` or checkout fails after card save.
+ */
 export function splitBookingAmount(totalPence: number, hours: PayHours) {
+  const total = Math.max(0, Math.round(Number(totalPence) || 0));
   const cleaner = cleanerPayPence(hours);
-  return { amount_cleaner: cleaner, amount_platform: totalPence - cleaner };
+  return { amount_cleaner: cleaner, amount_platform: total - cleaner };
 }
 
 /** What one cleaner earns for extra minutes on the day, in pence. */
