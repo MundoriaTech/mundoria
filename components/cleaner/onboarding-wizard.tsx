@@ -2031,52 +2031,6 @@ function OnboardingStepList({
   );
 }
 
-/** Jump to Meet the team from any early step — booking is never gated. */
-function BookIntroCallCue({
-  onBook,
-  scheduledAt,
-}: {
-  onBook: () => void;
-  scheduledAt: string | null;
-}) {
-  if (scheduledAt) {
-    return (
-      <div className="rounded-2xl border-2 border-[#1c133b]/20 bg-[#efe8fa] px-4 py-3 text-sm text-[#1c133b]">
-        <p className="font-semibold">Your introduction call</p>
-        <p className="mt-1 text-[#5a5470]">
-          {formatAppointmentSummary(scheduledAt)}
-        </p>
-        <button
-          className="mt-2 text-sm font-semibold text-[#312c79] underline-offset-2 hover:underline"
-          onClick={onBook}
-          type="button"
-        >
-          Change time
-        </button>
-      </div>
-    );
-  }
-
-  return (
-    <div className="rounded-2xl border-2 border-[#1c133b]/15 bg-[#f3eee4] px-4 py-3 text-sm text-[#5a5470]">
-      <p className="font-semibold text-[#1c133b]">
-        Book your introduction call anytime
-      </p>
-      <p className="mt-1">
-        Jump to Meet the Mundoria team whenever you like. You only need a slot
-        booked before you submit for review.
-      </p>
-      <button
-        className="mt-2 text-sm font-semibold text-[#312c79] underline-offset-2 hover:underline"
-        onClick={onBook}
-        type="button"
-      >
-        Book introduction call
-      </button>
-    </div>
-  );
-}
-
 function StepBody({
   askForPhone,
   data,
@@ -2133,10 +2087,6 @@ function StepBody({
     ).length;
     return (
       <div className="space-y-4">
-        <BookIntroCallCue
-          onBook={() => onEditStep("appointment")}
-          scheduledAt={data.interview_scheduled_at}
-        />
         <div className="flex items-center justify-between gap-3">
           <p className="text-sm font-semibold text-[#1c133b]">Your checklist</p>
           <p className="text-xs font-semibold text-[#6f6a82]">
@@ -2201,10 +2151,6 @@ function StepBody({
   if (stepId === "work") {
     return (
       <div className="space-y-10">
-        <BookIntroCallCue
-          onBook={() => onEditStep("appointment")}
-          scheduledAt={data.interview_scheduled_at}
-        />
         <div className="space-y-3">
           <h3 className="text-lg font-bold tracking-[-0.02em] text-[#1c133b]">
             Professional cleaning experience
@@ -2267,40 +2213,34 @@ function StepBody({
 
   if (stepId === "coverage") {
     return (
-      <div className="space-y-6">
-        <BookIntroCallCue
-          onBook={() => onEditStep("appointment")}
-          scheduledAt={data.interview_scheduled_at}
+      <div>
+        <CoverageStep
+          areas={data.working_areas}
+          error={
+            issueFor("home_base") ??
+            issueFor("radius") ??
+            issueFor("areas") ??
+            issueFor("transport")
+          }
+          homeBase={data.home_base}
+          homeBaseLat={data.home_base_lat}
+          homeBaseLng={data.home_base_lng}
+          onAreas={(next) => onUpdate("working_areas", next)}
+          onHomeBase={(next) => onUpdate("home_base", next)}
+          onHomeCoords={(lat, lng) => {
+            onUpdate("home_base_lat", lat);
+            onUpdate("home_base_lng", lng);
+          }}
+          onRadiusMiles={(next) => onUpdate("working_radius_miles", next)}
+          radiusMiles={data.working_radius_miles}
         />
-        <div>
-          <CoverageStep
-            areas={data.working_areas}
-            error={
-              issueFor("home_base") ??
-              issueFor("radius") ??
-              issueFor("areas") ??
-              issueFor("transport")
-            }
-            homeBase={data.home_base}
-            homeBaseLat={data.home_base_lat}
-            homeBaseLng={data.home_base_lng}
-            onAreas={(next) => onUpdate("working_areas", next)}
-            onHomeBase={(next) => onUpdate("home_base", next)}
-            onHomeCoords={(lat, lng) => {
-              onUpdate("home_base_lat", lat);
-              onUpdate("home_base_lng", lng);
-            }}
-            onRadiusMiles={(next) => onUpdate("working_radius_miles", next)}
-            radiusMiles={data.working_radius_miles}
-          />
-          <LocationExtras
-            canTransportEquipment={data.can_transport_equipment}
-            error={issueFor("transport")}
-            onCanTransport={(next) => onUpdate("can_transport_equipment", next)}
-            onTransportMode={(next) => onUpdate("transport_mode", next)}
-            transportMode={data.transport_mode}
-          />
-        </div>
+        <LocationExtras
+          canTransportEquipment={data.can_transport_equipment}
+          error={issueFor("transport")}
+          onCanTransport={(next) => onUpdate("can_transport_equipment", next)}
+          onTransportMode={(next) => onUpdate("transport_mode", next)}
+          transportMode={data.transport_mode}
+        />
       </div>
     );
   }
@@ -2550,10 +2490,6 @@ function StepBody({
   if (stepId === "about") {
     return (
       <div className="space-y-5">
-        <BookIntroCallCue
-          onBook={() => onEditStep("appointment")}
-          scheduledAt={data.interview_scheduled_at}
-        />
         <div className="space-y-1.5">
           <p className="text-sm font-medium text-[#1c133b]">Full name</p>
           <p
