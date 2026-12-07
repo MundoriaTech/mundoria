@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import { createApprovalRequest } from "@/lib/admin/approvals";
 import { logAdminAction } from "@/lib/admin/auth";
+import { createAdminInvitation } from "@/lib/admin/invitations";
 import { requirePermission } from "@/lib/admin/permissions";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { ADMIN_ROLES } from "@/types/auth";
 
 const invitationSchema = z.object({
@@ -19,9 +20,8 @@ const invitationSchema = z.object({
 });
 
 /**
- * Inviting an admin grants platform access, so it always passes through
- * the approval engine (ADM-24.02): this route stores a request, and the
- * invitation is only created when a second manager approves it.
+ * Inviting an admin creates the invitation and emails the link immediately.
+ * A second manager is not required — team:manage is enough.
  */
 export async function POST(request: Request) {
   const auth = await requirePermission("team:manage");
@@ -48,7 +48,8 @@ export async function POST(request: Request) {
     requestedRoles.includes(role),
   );
 
-  const { data: existingProfile } = await auth.admin
+  const admin = createAdminClient();
+  const { data: existingProfile } = await admin
     .from("profiles")
     .select("id, role")
     .ilike("email", email)
@@ -61,49 +62,50 @@ export async function POST(request: Request) {
     );
   }
 
-  const { data: open } = await auth.admin
+  // Drop any leftover dual-approval queue entry for this email so it cannot
+  // block a fresh invite or confuse the Approvals page.
+  await admin
     .from("approval_requests")
-    .select("id")
+    .update({
+      decided_at: new Date().toISOString(),
+      decided_by: auth.user.id,
+      decision_reason: "Admin invites no longer need second approval.",
+      status: "rejected",
+    })
     .eq("action_type", "admin_invite")
     .eq("status", "pending")
-    .filter("payload->>email", "eq", email)
-    .gt("expires_at", new Date().toISOString())
-    .maybeSingle();
-  if (open) {
-    return NextResponse.json(
-      { error: "An invitation for this email is already waiting for approval." },
-      { status: 409 },
-    );
-  }
+    .filter("payload->>email", "eq", email);
 
-  const approval = await createApprovalRequest({
-    actionType: "admin_invite",
-    amountPence: null,
-    entityId: null,
-    entityType: "admin_invitation",
-    payload: {
+  try {
+    const { emailSent, invitation, invitationUrl } = await createAdminInvitation({
       email,
       fullName,
       invitedBy: auth.user.id,
       invitedByName: auth.profile.full_name ?? null,
-      roles: grantedRoles,
-    },
-    reason: `Invite ${email} as ${grantedRoles.join(", ")}`,
-    requestedBy: auth.user.id,
-  });
+      roles: grantedRoles.length ? grantedRoles : ["operations"],
+    });
 
-  await logAdminAction({
-    action: "approval_requested",
-    adminId: auth.user.id,
-    approvalRequestId: approval.id,
-    entityId: approval.id,
-    entityType: "approval_request",
-    metadata: { actionType: "admin_invite", adminRoles: grantedRoles, email },
-    reason: approval.reason,
-  });
+    await logAdminAction({
+      action: "admin_invitation_created",
+      adminId: auth.user.id,
+      entityId: invitation.id,
+      entityType: "admin_invitation",
+      metadata: {
+        adminRoles: grantedRoles.length ? grantedRoles : ["operations"],
+        email,
+        emailSent,
+      },
+      reason: `Invite ${email} as ${(grantedRoles.length ? grantedRoles : ["operations"]).join(", ")}`,
+    });
 
-  return NextResponse.json(
-    { approval_request_id: approval.id, status: "pending_approval" },
-    { status: 202 },
-  );
+    return NextResponse.json({ emailSent, invitation, invitationUrl });
+  } catch (error) {
+    return NextResponse.json(
+      {
+        error:
+          error instanceof Error ? error.message : "Unable to send invitation.",
+      },
+      { status: 400 },
+    );
+  }
 }
