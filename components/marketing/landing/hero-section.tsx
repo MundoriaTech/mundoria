@@ -113,9 +113,9 @@ export function HeroSection({ bookingHref }: { bookingHref: string }) {
             <br />
             You’ve got other things to do.
           </h1>
-          <div className="mt-6 flex flex-col gap-3 sm:mt-8 sm:flex-row sm:items-center">
+          <div className="mt-6 flex w-full max-w-[22.5rem] flex-row gap-2.5 sm:mt-8 sm:max-w-none sm:gap-3">
             <CrmLink
-              className="inline-flex h-11 items-center justify-center rounded-full bg-[#c79c66] px-6 text-sm font-semibold text-[#1c133b] transition hover:brightness-95 touch-manipulation sm:h-12 sm:px-8 sm:text-[15px]"
+              className="inline-flex h-12 min-w-0 flex-1 items-center justify-center whitespace-nowrap rounded-full bg-[#c79c66] px-3 text-[13px] font-semibold leading-none text-[#1c133b] transition hover:brightness-95 touch-manipulation sm:h-12 sm:flex-none sm:px-8 sm:text-[15px]"
               crmEvent="booking_cta_click"
               crmPayload={{ action: "Book my clean" }}
               href={bookingHref}
@@ -123,7 +123,7 @@ export function HeroSection({ bookingHref }: { bookingHref: string }) {
               Book my clean
             </CrmLink>
             <CrmLink
-              className="inline-flex h-11 items-center justify-center rounded-full border border-white/70 px-6 text-sm font-semibold text-white transition hover:bg-white hover:text-[#1c133b] touch-manipulation sm:h-12 sm:px-8 sm:text-[15px]"
+              className="inline-flex h-12 min-w-0 flex-1 items-center justify-center whitespace-nowrap rounded-full border border-white/70 px-3 text-[13px] font-semibold leading-none text-white transition hover:bg-white hover:text-[#1c133b] touch-manipulation sm:h-12 sm:flex-none sm:px-8 sm:text-[15px]"
               crmEvent="booking_cta_click"
               crmPayload={{ action: "Get a quote" }}
               href={bookingHref}
