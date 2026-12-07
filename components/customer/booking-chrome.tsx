@@ -7,8 +7,7 @@ import { useEffect } from "react";
 
 import { LandingLogo } from "@/components/marketing/landing/landing-logo";
 import { SupportMessengerLauncher } from "@/components/support/support-messenger-launcher";
-import { appRouteOrSetup, hasSupabasePublicConfig } from "@/lib/supabase/config";
-import { cn } from "@/lib/utils";
+import { appRouteOrSetup } from "@/lib/supabase/config";import { cn } from "@/lib/utils";
 
 /** Matches booking sticky Next / Book bar (`lg:hidden`). */
 const BOOKING_STICKY_BAR_MQ = "(max-width: 1023px)";
@@ -42,7 +41,6 @@ export function BookingChrome({
   progressLabel?: string | null;
   signedIn: boolean;
 }) {
-  const configured = hasSupabasePublicConfig();
   const authHref = appRouteOrSetup("/booking/new?step=auth&auth=signin");
   const progressPct =
     progress == null

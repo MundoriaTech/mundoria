@@ -6,8 +6,7 @@ import { ContactSupportButton } from "@/components/shared/contact-support-button
 import { JsonLd } from "@/components/marketing/json-ld";
 import { absoluteUrl, buildPageMetadata } from "@/lib/seo/site";
 import { organizationRef } from "@/lib/seo/structured-data";
-import { appRouteOrSetup, hasSupabasePublicConfig } from "@/lib/supabase/config";
-
+import { appRouteOrSetup } from "@/lib/supabase/config";
 export const metadata: Metadata = buildPageMetadata({
   description:
     "Contact Mundoria: apply as a cleaner, reach the team for press, or open chat for help with booking and your account.",
@@ -16,7 +15,6 @@ export const metadata: Metadata = buildPageMetadata({
 });
 
 export default function ContactPage() {
-  const configured = hasSupabasePublicConfig();
   const applyHref = appRouteOrSetup("/signup/cleaner");
 
   return (

@@ -55,7 +55,6 @@ export async function MarketingShell({
   className?: string;
   loginHref?: string;
 }) {
-  const configured = hasSupabasePublicConfig();
   const bookingHref = appRouteOrSetup("/booking/new");
   const offerBookingHref = appRouteOrSetup("/booking/new?category=residential");
   const cleanerHref = appRouteOrSetup("/signup/cleaner");
@@ -71,7 +70,7 @@ export async function MarketingShell({
         viewer={null}
       />
       {children}
-      <LandingFooter cleanerHref={cleanerHref} configured={configured} />
+      <LandingFooter cleanerHref={cleanerHref} />
       <SupportMessengerLauncher />
       <Suspense fallback={null}>
         <FreeHourOfferPopup bookingHref={offerBookingHref} />

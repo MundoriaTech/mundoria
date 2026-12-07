@@ -453,7 +453,6 @@ export function standaloneDomesticPages() {
 /** Booking deep-link for a standalone page. */
 export function standaloneBookingHref(
   page: StandalonePageDef,
-  configured: boolean,
 ) {
   if (!canBrowseAppRoutes()) return "/setup";
   const returnTo = encodeURIComponent(page.path);

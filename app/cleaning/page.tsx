@@ -5,8 +5,7 @@ import { MarketingShell } from "@/components/marketing/marketing-shell";
 import { ServicesIndexPage } from "@/components/marketing/services/services-index-page";
 import { onpageCopyForPath } from "@/lib/seo/onpage-copy";
 import { absoluteUrl, buildPageMetadata } from "@/lib/seo/site";
-import { appRouteOrSetup, hasSupabasePublicConfig } from "@/lib/supabase/config";
-
+import { appRouteOrSetup } from "@/lib/supabase/config";
 /** Marketing page: cached and refreshed every 5 minutes (rate-card changes included). */
 export const revalidate = 300;
 
@@ -19,7 +18,6 @@ export const metadata: Metadata = buildPageMetadata({
 });
 
 export default function CleaningIndexPage() {
-  const configured = hasSupabasePublicConfig();
   const bookingHref = appRouteOrSetup("/booking/new");
 
   return (

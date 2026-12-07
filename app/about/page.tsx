@@ -24,8 +24,7 @@ import {
 } from "@/lib/seo/birmingham-directory";
 import { absoluteUrl, buildPageMetadata } from "@/lib/seo/site";
 import { organizationRef, organizationSchema } from "@/lib/seo/structured-data";
-import { appRouteOrSetup, hasSupabasePublicConfig } from "@/lib/supabase/config";
-
+import { appRouteOrSetup } from "@/lib/supabase/config";
 /** Marketing page: cached and refreshed every 5 minutes (rate-card changes included). */
 export const revalidate = 300;
 
@@ -64,7 +63,6 @@ const linkClass =
   "font-semibold text-[#6a45b8] underline-offset-2 hover:underline";
 
 export default async function AboutPage() {
-  const configured = hasSupabasePublicConfig();
   const bookingHref = appRouteOrSetup("/booking/new");
   const [from, liveReviews] = await Promise.all([
     loadServicePricing().then(houseCleaningFromLabel),

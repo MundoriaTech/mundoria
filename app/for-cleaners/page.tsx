@@ -12,8 +12,7 @@ import { MarketingFaqColumnsSection } from "@/components/marketing/marketing-faq
 import { MarketingShell } from "@/components/marketing/marketing-shell";
 import { FOR_CLEANERS_FAQS } from "@/lib/seo/marketing";
 import { buildPageMetadata } from "@/lib/seo/site";
-import { appRouteOrSetup, hasSupabasePublicConfig } from "@/lib/supabase/config";
-
+import { appRouteOrSetup } from "@/lib/supabase/config";
 export const metadata: Metadata = buildPageMetadata({
   description:
     "Become a Mundoria cleaner in Birmingham. Flexible jobs, clear checklists, in-app messaging and Stripe Connect payouts after onboarding and vetting.",
@@ -45,7 +44,6 @@ const benefits = [
 ];
 
 export default function ForCleanersPage() {
-  const configured = hasSupabasePublicConfig();
   const signupHref = appRouteOrSetup("/signup/cleaner");
 
   return (

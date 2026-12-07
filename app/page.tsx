@@ -12,8 +12,7 @@ import { loadPageDirectoryContent } from "@/lib/marketing/page-directory";
 import { getPublicMarketingServices } from "@/lib/seo/marketing";
 import { buildPageMetadata } from "@/lib/seo/site";
 import { homePageStructuredData } from "@/lib/seo/structured-data";
-import { appRouteOrSetup, hasSupabasePublicConfig } from "@/lib/supabase/config";
-
+import { appRouteOrSetup } from "@/lib/supabase/config";
 const PopularServicesSection = nextDynamic(() =>
   import("@/components/marketing/landing/popular-services-section").then(
     (module) => ({ default: module.PopularServicesSection }),
@@ -61,7 +60,6 @@ export async function generateMetadata(): Promise<Metadata> {
 export const revalidate = 300;
 
 export default async function HomePage() {
-  const configured = hasSupabasePublicConfig();
   const bookingHref = appRouteOrSetup("/booking/new");
   const customerHref = bookingHref;
   const cleanerHref = appRouteOrSetup("/signup/cleaner");

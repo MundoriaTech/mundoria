@@ -22,10 +22,8 @@ import {
 
 export function LandingFooter({
   cleanerHref,
-  configured,
 }: {
   cleanerHref: string;
-  configured: boolean;
 }) {
   const cleanerLoginHref = appRouteOrSetup("/login/cleaner");
   const popularSeoServices = popularMarketingServices(4);

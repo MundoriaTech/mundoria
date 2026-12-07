@@ -7,7 +7,6 @@ import { ServiceCategoryMarketingPage } from "@/components/marketing/service-cat
 import { loadPageDirectoryContent } from "@/lib/marketing/page-directory";
 import { organizationRef } from "@/lib/seo/structured-data";
 import { absoluteUrl, buildPageMetadata } from "@/lib/seo/site";
-import { hasSupabasePublicConfig } from "@/lib/supabase/config";
 import {
   STANDALONE_PAGES,
   standaloneBookingHref,
@@ -39,8 +38,7 @@ export async function renderStandalonePage(slug: string) {
   const page = standalonePageBySlug(slug);
   if (!page) notFound();
 
-  const configured = hasSupabasePublicConfig();
-  const bookingHref = standaloneBookingHref(page, configured);
+  const bookingHref = standaloneBookingHref(page);
   const { cleaners, reviews } = await loadPageDirectoryContent({
     category:
       page.addOnId === "linen_change" ||

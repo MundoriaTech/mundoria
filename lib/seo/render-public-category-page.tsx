@@ -71,8 +71,7 @@ import {
   organizationRef,
   serviceSchema,
 } from "@/lib/seo/structured-data";
-import { hasSupabasePublicConfig, appRouteOrSetup } from "@/lib/supabase/config";
-import type { ServiceCategory, ServiceType } from "@/types/customer";
+import { appRouteOrSetup } from "@/lib/supabase/config";import type { ServiceCategory, ServiceType } from "@/types/customer";
 
 type Cat = Exclude<ServiceCategory, "exterior">;
 
@@ -260,14 +259,12 @@ export async function renderPublicCategoryPage(
   const parsed = parseCategorySegments(category, segments);
   if (!parsed) notFound();
 
-  const configured = hasSupabasePublicConfig();
-
   if (!parsed.serviceType && !parsed.citySlug && !parsed.placeSlug) {
-    return renderCategoryHub(category, configured);
+    return renderCategoryHub(category);
   }
 
   if (parsed.serviceType && !parsed.citySlug) {
-    return renderServiceHub(category, parsed.serviceType, configured);
+    return renderServiceHub(category, parsed.serviceType);
   }
 
   if (
@@ -278,7 +275,7 @@ export async function renderPublicCategoryPage(
     if (category === "residential") {
       permanentRedirect(categoryRootPath("residential"));
     }
-    return renderCityHub(category, configured);
+    return renderCityHub(category);
   }
 
   if (
@@ -286,7 +283,7 @@ export async function renderPublicCategoryPage(
     parsed.citySlug === LAUNCH_CITY.slug &&
     !parsed.placeSlug
   ) {
-    return renderCityHub(category, configured, parsed.serviceType);
+    return renderCityHub(category, parsed.serviceType);
   }
 
   const placeSlug = parsed.placeSlug;
@@ -300,10 +297,10 @@ export async function renderPublicCategoryPage(
     redirectCanonicalPlace(category, placeSlug, parsed.serviceType);
   }
 
-  return renderPlacePage(category, parsed, configured);
+  return renderPlacePage(category, parsed);
 }
 
-async function renderCategoryHub(category: Cat, configured: boolean) {
+async function renderCategoryHub(category: Cat) {
   const path = categoryRootPath(category);
   const bookingHref = appRouteOrSetup(`/booking/new?category=${category}&returnTo=${encodeURIComponent(path)}`);
   const fromRateLabel = houseCleaningFromLabel(await loadServicePricing());
@@ -468,7 +465,6 @@ async function renderCategoryHub(category: Cat, configured: boolean) {
 async function renderServiceHub(
   category: Cat,
   serviceType: ServiceType,
-  configured: boolean,
 ) {
   const priced = await getMarketingServices();
   const service = priced.find((item) => item.value === serviceType);
@@ -497,7 +493,6 @@ async function renderServiceHub(
 
 async function renderCityHub(
   category: Cat,
-  configured: boolean,
   serviceType?: ServiceType,
 ) {
   const path = serviceType
@@ -584,7 +579,6 @@ async function renderCityHub(
 async function renderPlacePage(
   category: Cat,
   parsed: PublicPathParse,
-  configured: boolean,
 ) {
   const placeSlug = parsed.placeSlug!;
   const area = birminghamAreaBySlug(placeSlug);
@@ -608,7 +602,7 @@ async function renderPlacePage(
       ? servicePlacePath(category, parsed.serviceType, placeSlug)
       : categoryPlacePath(category, placeSlug)) + coverageFocusSearch(focus);
 
-  const bookingHref = bookingHrefForFocus(configured, focus);
+  const bookingHref = bookingHrefForFocus(focus);
 
   if (zoneHub && !area && !coverage) {
     const slug = coverageZoneHubSlug(zoneHub);

@@ -5,7 +5,7 @@ import { LandingNavbar } from "@/components/marketing/landing/landing-navbar";
 import { LANDING_NAV_BLOCK } from "@/components/marketing/landing/nav-metrics";
 import { SupportMessengerLauncher } from "@/components/support/support-messenger-launcher";
 import { faqNavMenus } from "@/lib/seo/site-faqs";
-import { appRouteOrSetup, hasSupabasePublicConfig } from "@/lib/supabase/config";
+import { appRouteOrSetup } from "@/lib/supabase/config";
 import { cn } from "@/lib/utils";
 
 /** FAQ page chrome, floating marketing nav with FAQ category dropdowns. */
@@ -16,7 +16,6 @@ export function FaqShell({
   children: ReactNode;
   className?: string;
 }) {
-  const configured = hasSupabasePublicConfig();
   const bookingHref = appRouteOrSetup("/booking/new");
   const cleanerHref = appRouteOrSetup("/signup/cleaner");
 
@@ -36,7 +35,7 @@ export function FaqShell({
         {children}
       </main>
 
-      <LandingFooter cleanerHref={cleanerHref} configured={configured} />
+      <LandingFooter cleanerHref={cleanerHref} />
       <SupportMessengerLauncher />
     </div>
   );

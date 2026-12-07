@@ -62,7 +62,7 @@ export function CategoryServiceCard({
       : service
         ? service.bookingHref
         : standalone
-          ? standaloneBookingHref(standalone, true)
+          ? standaloneBookingHref(standalone)
           : bookingHref;
   const [open, setOpen] = useState(false);
 

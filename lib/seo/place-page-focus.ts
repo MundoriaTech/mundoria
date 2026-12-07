@@ -118,7 +118,6 @@ export function surroundingTownsIntro({
 }
 
 export function bookingHrefForFocus(
-  configured: boolean,
   focus: PlacePageFocus,
 ) {
   if (!canBrowseAppRoutes()) return "/setup";

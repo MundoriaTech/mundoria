@@ -10,8 +10,7 @@ import {
   BLOG_CATEGORIES,
   listPublishedBlogPosts,
 } from "@/lib/content/editorial";
-import { appRouteOrSetup, hasSupabasePublicConfig } from "@/lib/supabase/config";
-import { cn } from "@/lib/utils";
+import { appRouteOrSetup } from "@/lib/supabase/config";import { cn } from "@/lib/utils";
 
 /** Standalone Mag chrome, landing-style pill nav + Mag footer. */
 export async function MagShell({
@@ -21,7 +20,6 @@ export async function MagShell({
   children: ReactNode;
   className?: string;
 }) {
-  const configured = hasSupabasePublicConfig();
   const bookingHref = appRouteOrSetup("/booking/new");
   const posts = await listPublishedBlogPosts();
 
