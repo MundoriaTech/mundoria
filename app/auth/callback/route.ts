@@ -177,9 +177,12 @@ export async function GET(request: Request) {
 
     // Booking Google sign-in stays in the wizard, collect phone at checkout
     // instead of bouncing through /complete-profile (email/password already did).
+    // Admins skip this too — invite acceptance does not collect a phone, and
+    // the next step is authenticator setup rather than marketplace contact.
     if (
       user &&
       isUserRole(profile?.role) &&
+      profile?.role !== "admin" &&
       !profile?.phone?.trim() &&
       next !== "/complete-profile" &&
       !isPasswordReset &&
