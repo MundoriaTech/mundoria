@@ -1427,8 +1427,7 @@ export function OnboardingWizard({
           ? "Open next check"
           : activeStep.id === "coverage"
             ? "Submit initial application"
-            : isChecklistTaskId(activeStep.id) &&
-                activeStep.id !== "agreements"
+            : isChecklistTaskId(activeStep.id)
               ? "Save & back to checklist"
               : submitsDocs
                 ? "Submit & continue"
