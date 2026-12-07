@@ -459,6 +459,19 @@ function isChecklistTaskId(
   return (CHECKLIST_TASK_IDS as readonly string[]).includes(stepId);
 }
 
+/** Soft panel motion when opening / leaving checklist tasks. */
+function panelMotionFor(
+  from: StepId | null,
+  to: StepId,
+): "forward" | "back" | "fade" {
+  if (!from || from === to) return "fade";
+  const fromTask = isChecklistTaskId(from);
+  const toTask = isChecklistTaskId(to);
+  if ((from === "ready" && toTask) || (fromTask && toTask)) return "forward";
+  if (fromTask && to === "ready") return "back";
+  return "fade";
+}
+
 /** Map removed step ids from older local drafts onto the consolidated flow. */
 function resolveOnboardingStepId(stepId: string): StepId {
   if (
@@ -652,6 +665,9 @@ export function OnboardingWizard({
     string | null
   >(null);
   const [savedNote, setSavedNote] = useState<string | null>(null);
+  const [stepMotion, setStepMotion] = useState<"forward" | "back" | "fade">(
+    "fade",
+  );
   const advanceTimer = useRef<number | null>(null);
   const [data, setData] = useState<OnboardingData>({
     accuracy_confirmed: Boolean(cleaner.info_accuracy_confirmed_at),
@@ -852,6 +868,7 @@ export function OnboardingWizard({
     setFieldIssue(null);
     setStepSuccess(null);
     setSavedNote(null);
+    setStepMotion(panelMotionFor(expanded, resolvedStepId));
     setExpanded(resolvedStepId);
     setMobileNavOpen(false);
   }
@@ -1278,6 +1295,10 @@ export function OnboardingWizard({
   const progressPercent = Math.round(
     (completedCount / NAV_STEP_IDS.length) * 100,
   );
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, [activeStep.id]);
 
   function continueFromStep(source: OnboardingData = data) {
     // Intro call can be booked any time. Leaving Meet the team empty is fine;
@@ -1790,125 +1811,135 @@ export function OnboardingWizard({
             </p>
           </div>
 
-          <header className="mb-1">
-            <div className="flex min-w-0 items-center gap-3 sm:gap-5">
-              <Image
-                alt=""
-                className="h-11 w-11 shrink-0 sm:h-16 sm:w-16"
-                height={64}
-                src={STEP_HEADER_ICONS[activeStep.id]}
-                width={64}
-              />
-              <div className="min-w-0 flex-1">
-                <h2 className="text-[1.65rem] font-semibold leading-tight tracking-[-0.03em] text-[#312c79] sm:text-[2.55rem] sm:leading-none">
-                  {activeStep.label}
-                </h2>
+          <div
+            key={activeStep.id}
+            className={cn(
+              "motion-safe:animate-in motion-safe:fade-in motion-safe:duration-200 motion-safe:fill-mode-both",
+              stepMotion === "forward" && "motion-safe:slide-in-from-right-3",
+              stepMotion === "back" && "motion-safe:slide-in-from-left-3",
+              stepMotion === "fade" && "motion-safe:slide-in-from-bottom-2",
+            )}
+          >
+            <header className="mb-1">
+              <div className="flex min-w-0 items-center gap-3 sm:gap-5">
+                <Image
+                  alt=""
+                  className="h-11 w-11 shrink-0 sm:h-16 sm:w-16"
+                  height={64}
+                  src={STEP_HEADER_ICONS[activeStep.id]}
+                  width={64}
+                />
+                <div className="min-w-0 flex-1">
+                  <h2 className="text-[1.65rem] font-semibold leading-tight tracking-[-0.03em] text-[#312c79] sm:text-[2.55rem] sm:leading-none">
+                    {activeStep.label}
+                  </h2>
+                </div>
+                {/* Admin messages about the application (more info needed,
+                    document feedback, call outcome) land here during onboarding. */}
+                {!preview ? (
+                  <div className="shrink-0 self-start">
+                    <NotificationBell userId={profile.id} />
+                  </div>
+                ) : null}
               </div>
-              {/* Admin messages about the application (more info needed,
-                  document feedback, call outcome) land here during onboarding. */}
-              {!preview ? (
-                <div className="shrink-0 self-start">
-                  <NotificationBell userId={profile.id} />
+              <p className="mt-2.5 max-w-xl text-sm leading-6 text-[#5a5470] sm:mt-3.5 sm:text-base sm:leading-7">
+                {STEP_WHY[activeStep.id]}
+              </p>
+              {appointmentActive ? (
+                <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium text-[#5a5470]">
+                  <span className="inline-flex items-center gap-2">
+                    <Clock3 className="h-4 w-4 text-[#1c133b]" strokeWidth={2} />
+                    {INTERVIEW_DURATION_MINUTES} min
+                  </span>
+                  <span className="inline-flex items-center gap-2">
+                    <Monitor className="h-4 w-4 text-[#1c133b]" strokeWidth={2} />
+                    Online video call
+                  </span>
+                  <span className="inline-flex items-center gap-2 text-[#6f6a82]">
+                    At least 48 hours from now, UK time
+                  </span>
                 </div>
               ) : null}
+            </header>
+
+            <div className="mt-5 sm:mt-7">
+              <StepBody
+                askForPhone={(profile.phone ?? "").trim().length < 7}
+                data={data}
+                docPreviews={docPreviews}
+                issue={fieldIssue}
+                onFile={(kind, file, side) =>
+                  void uploadDocument(kind, file, side)
+                }
+                onRemove={(kind, side) => void removeDocument(kind, side)}
+                onUpdate={update}
+                onDefer={deferStep}
+                onEditStep={toggleStep}
+                onSchedule={(startsAt) =>
+                  update("interview_scheduled_at", startsAt)
+                }
+                stepId={activeStep.id}
+                stepSuccess={stepSuccess}
+                takenSlots={takenSlots}
+                uploadProgress={uploadProgress}
+                uploadingSlot={uploadingSlot}
+              />
             </div>
-            <p className="mt-2.5 max-w-xl text-sm leading-6 text-[#5a5470] sm:mt-3.5 sm:text-base sm:leading-7">
-              {STEP_WHY[activeStep.id]}
-            </p>
-            {appointmentActive ? (
-              <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium text-[#5a5470]">
-                <span className="inline-flex items-center gap-2">
-                  <Clock3 className="h-4 w-4 text-[#1c133b]" strokeWidth={2} />
-                  {INTERVIEW_DURATION_MINUTES} min
-                </span>
-                <span className="inline-flex items-center gap-2">
-                  <Monitor className="h-4 w-4 text-[#1c133b]" strokeWidth={2} />
-                  Online video call
-                </span>
-                <span className="inline-flex items-center gap-2 text-[#6f6a82]">
-                  At least 48 hours from now, UK time
-                </span>
+
+            {notice ? (
+              <div className="mt-4">
+                <ActionError message={notice.message} title={notice.title} />
               </div>
             ) : null}
-          </header>
+            {previewNote ? (
+              <p className="mt-4 rounded-md bg-emerald-50 p-3 text-sm text-emerald-800">
+                {previewNote}
+              </p>
+            ) : null}
+            {savedNote ? (
+              <p
+                className="mt-4 hidden rounded-xl border-2 border-[#1c133b]/25 bg-[#f3eee4] p-3 text-sm text-[#1c133b] md:block"
+                role="status"
+              >
+                {savedNote}
+              </p>
+            ) : null}
 
-          <div className="mt-5 sm:mt-7">
-            <StepBody
-              askForPhone={(profile.phone ?? "").trim().length < 7}
-              data={data}
-              docPreviews={docPreviews}
-              issue={fieldIssue}
-              onFile={(kind, file, side) =>
-                void uploadDocument(kind, file, side)
-              }
-              onRemove={(kind, side) => void removeDocument(kind, side)}
-              onUpdate={update}
-              onDefer={deferStep}
-              onEditStep={toggleStep}
-              onSchedule={(startsAt) =>
-                update("interview_scheduled_at", startsAt)
-              }
-              stepId={activeStep.id}
-              stepSuccess={stepSuccess}
-              takenSlots={takenSlots}
-              uploadProgress={uploadProgress}
-              uploadingSlot={uploadingSlot}
-            />
-          </div>
-
-          {notice ? (
-            <div className="mt-4">
-              <ActionError message={notice.message} title={notice.title} />
-            </div>
-          ) : null}
-          {previewNote ? (
-            <p className="mt-4 rounded-md bg-emerald-50 p-3 text-sm text-emerald-800">
-              {previewNote}
-            </p>
-          ) : null}
-          {savedNote ? (
-            <p
-              className="mt-4 hidden rounded-xl border-2 border-[#1c133b]/25 bg-[#f3eee4] p-3 text-sm text-[#1c133b] md:block"
-              role="status"
-            >
-              {savedNote}
-            </p>
-          ) : null}
-
-          <div className="mt-8 hidden items-center justify-between gap-3 md:flex">
-            <button
-              className="text-sm font-medium text-[#6f6a82] hover:text-[#1c133b] disabled:opacity-40"
-              disabled={stepIndex <= 1}
-              onClick={goBack}
-              type="button"
-            >
-              Back
-            </button>
-            <div className="flex items-center gap-4">
+            <div className="mt-8 hidden items-center justify-between gap-3 md:flex">
               <button
-                className="text-sm font-semibold text-[#312c79] underline-offset-2 hover:underline disabled:opacity-40"
-                disabled={submitting}
-                onClick={saveAndFinishLater}
+                className="text-sm font-medium text-[#6f6a82] hover:text-[#1c133b] disabled:opacity-40"
+                disabled={stepIndex <= 1}
+                onClick={goBack}
                 type="button"
               >
-                Save &amp; finish later
+                Back
               </button>
-              <Button
-                className="rounded-xl bg-[#312c79] px-6 hover:bg-[#271f5c]"
-                disabled={submitting}
-                onClick={goContinue}
-                size="lg"
-              >
-                {continueLabel}
-              </Button>
+              <div className="flex items-center gap-4">
+                <button
+                  className="text-sm font-semibold text-[#312c79] underline-offset-2 hover:underline disabled:opacity-40"
+                  disabled={submitting}
+                  onClick={saveAndFinishLater}
+                  type="button"
+                >
+                  Save &amp; finish later
+                </button>
+                <Button
+                  className="rounded-xl bg-[#312c79] px-6 hover:bg-[#271f5c]"
+                  disabled={submitting}
+                  onClick={goContinue}
+                  size="lg"
+                >
+                  {continueLabel}
+                </Button>
+              </div>
             </div>
+            {isLastStep && !allComplete ? (
+              <p className="mt-3 hidden text-right text-xs text-[#6f6a82] md:block">
+                Complete every step before you submit. Incomplete steps are marked
+                in the step list.
+              </p>
+            ) : null}
           </div>
-          {isLastStep && !allComplete ? (
-            <p className="mt-3 hidden text-right text-xs text-[#6f6a82] md:block">
-              Complete every step before you submit. Incomplete steps are marked
-              in the step list.
-            </p>
-          ) : null}
         </div>
       </div>
 
