@@ -847,23 +847,7 @@ export function OnboardingWizard({
       advanceTimer.current = null;
     }
     const resolvedStepId = resolveOnboardingStepId(stepId);
-    // Soft-apply gate: checks unlock after the introduction call is booked.
-    if (
-      (resolvedStepId === "ready" || isChecklistTaskId(resolvedStepId)) &&
-      !isStepComplete("appointment", data)
-    ) {
-      setNotice({
-        message:
-          "Book your introduction call first. You can finish ID, DBS and the other checks afterwards.",
-        title: "Meet the team first",
-      });
-      setFieldIssue(null);
-      setStepSuccess(null);
-      setSavedNote(null);
-      setExpanded("appointment");
-      setMobileNavOpen(false);
-      return;
-    }
+    // Browse freely; submit still requires every step (including the call).
     setNotice(null);
     setFieldIssue(null);
     setStepSuccess(null);
@@ -1408,7 +1392,7 @@ export function OnboardingWizard({
     NAV_STEP_IDS.findIndex((item) => item === navActiveId) + 1;
   const appointmentActive = activeStep.id === "appointment";
   const isLastStep = activeStep.id === "agreements";
-  const allComplete = NAV_STEP_IDS.every((id) => isStepComplete(id, data));
+  const allComplete = STEPS.every((step) => isStepComplete(step.id, data));
   const submitsDocs =
     (activeStep.id === "utr" && data.utr_path === "have") ||
     (activeStep.id === "dbs" && data.dbs_path === "have") ||
@@ -1445,10 +1429,8 @@ export function OnboardingWizard({
       return;
     }
     if (isLastStep && !allComplete) {
-      const firstOpen =
-        CHECKLIST_TASK_IDS.find((id) => !isStepComplete(id, data)) ??
-        NAV_STEP_IDS.find((id) => !isStepComplete(id, data));
-      if (firstOpen) toggleStep(firstOpen);
+      const firstOpen = STEPS.find((step) => !isStepComplete(step.id, data));
+      if (firstOpen) toggleStep(firstOpen.id);
       return;
     }
     continueFromStep();
@@ -2113,7 +2095,22 @@ function StepBody({
               Change time
             </button>
           </div>
-        ) : null}
+        ) : (
+          <div className="rounded-2xl border-2 border-[#1c133b]/15 bg-[#f3eee4] px-4 py-3 text-sm text-[#5a5470]">
+            <p className="font-semibold text-[#1c133b]">Introduction call still needed</p>
+            <p className="mt-1">
+              You can work through these checks now. Book your call before you
+              submit for review.
+            </p>
+            <button
+              className="mt-2 text-sm font-semibold text-[#312c79] underline-offset-2 hover:underline"
+              onClick={() => onEditStep("appointment")}
+              type="button"
+            >
+              Book introduction call
+            </button>
+          </div>
+        )}
         <div className="flex items-center justify-between gap-3">
           <p className="text-sm font-semibold text-[#1c133b]">Your checklist</p>
           <p className="text-xs font-semibold text-[#6f6a82]">
@@ -4047,15 +4044,6 @@ function validateStep(stepId: StepId, value: OnboardingData): FieldIssue | null 
       return issue(
         "slot",
         "Choose a time at least 48 hours from now.",
-      );
-    }
-  }
-
-  if (stepId === "ready") {
-    if (!data.interview_scheduled_at) {
-      return issue(
-        "slot",
-        "Book your introduction call before opening the checklist.",
       );
     }
   }
