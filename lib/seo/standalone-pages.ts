@@ -1,3 +1,4 @@
+import { canBrowseAppRoutes } from "@/lib/supabase/config";
 /**
  * Root marketing pages outside the category hierarchy:
  * `/domestic-cleaning` and booking-flow extras (`/ironing`, `/fridge-cleaning`, …).
@@ -454,7 +455,7 @@ export function standaloneBookingHref(
   page: StandalonePageDef,
   configured: boolean,
 ) {
-  if (!configured) return "/setup";
+  if (!canBrowseAppRoutes()) return "/setup";
   const returnTo = encodeURIComponent(page.path);
   if (page.kind === "domestic") {
     if (page.bookService) {

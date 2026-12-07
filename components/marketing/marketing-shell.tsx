@@ -8,7 +8,7 @@ import { LANDING_NAV_BLOCK } from "@/components/marketing/landing/nav-metrics";
 import { ContactSupportButton } from "@/components/shared/contact-support-button";
 import { SupportMessengerLauncher } from "@/components/support/support-messenger-launcher";
 import { Button } from "@/components/ui/button";
-import { hasSupabasePublicConfig } from "@/lib/supabase/config";
+import { appRouteOrSetup, hasSupabasePublicConfig } from "@/lib/supabase/config";
 import { createServerClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
 import { isUserRole, type Profile } from "@/types/auth";
@@ -56,11 +56,9 @@ export async function MarketingShell({
   loginHref?: string;
 }) {
   const configured = hasSupabasePublicConfig();
-  const bookingHref = configured ? "/booking/new" : "/setup";
-  const offerBookingHref = configured
-    ? "/booking/new?category=residential"
-    : "/setup";
-  const cleanerHref = configured ? "/signup/cleaner" : "/setup";
+  const bookingHref = appRouteOrSetup("/booking/new");
+  const offerBookingHref = appRouteOrSetup("/booking/new?category=residential");
+  const cleanerHref = appRouteOrSetup("/signup/cleaner");
 
   // Intentionally skip server auth here. Reading cookies() would force every
   // SEO location page dynamic and stall static generation (~4500 routes).

@@ -3,7 +3,7 @@ import Link from "next/link";
 
 import { MarketingShell } from "@/components/marketing/marketing-shell";
 import { LANDING_NAV_BLOCK } from "@/components/marketing/landing/nav-metrics";
-import { hasSupabasePublicConfig } from "@/lib/supabase/config";
+import { appRouteOrSetup, hasSupabasePublicConfig } from "@/lib/supabase/config";
 
 export const metadata = {
   title: "Page not found",
@@ -11,7 +11,7 @@ export const metadata = {
 
 export default async function NotFoundPage() {
   const configured = hasSupabasePublicConfig();
-  const bookingHref = configured ? "/booking/new" : "/setup";
+  const bookingHref = appRouteOrSetup("/booking/new");
   const homeHref = "/";
 
   return (

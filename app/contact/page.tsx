@@ -6,7 +6,7 @@ import { ContactSupportButton } from "@/components/shared/contact-support-button
 import { JsonLd } from "@/components/marketing/json-ld";
 import { absoluteUrl, buildPageMetadata } from "@/lib/seo/site";
 import { organizationRef } from "@/lib/seo/structured-data";
-import { hasSupabasePublicConfig } from "@/lib/supabase/config";
+import { appRouteOrSetup, hasSupabasePublicConfig } from "@/lib/supabase/config";
 
 export const metadata: Metadata = buildPageMetadata({
   description:
@@ -17,7 +17,7 @@ export const metadata: Metadata = buildPageMetadata({
 
 export default function ContactPage() {
   const configured = hasSupabasePublicConfig();
-  const applyHref = configured ? "/signup/cleaner" : "/setup";
+  const applyHref = appRouteOrSetup("/signup/cleaner");
 
   return (
     <MarketingShell>

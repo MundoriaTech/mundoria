@@ -3,7 +3,10 @@ import { redirect } from "next/navigation";
 import { AuthShell } from "@/components/auth/auth-shell";
 import { CompleteProfileForm } from "@/components/auth/complete-profile-form";
 import { redirectForRole } from "@/lib/auth/redirects";
-import { hasSupabasePublicConfig } from "@/lib/supabase/config";
+import {
+  hasSupabasePublicConfig,
+  isVercelPreviewDeployment,
+} from "@/lib/supabase/config";
 import { createServerClient } from "@/lib/supabase/server";
 import { isUserRole } from "@/types/auth";
 
@@ -19,7 +22,7 @@ export default async function CompleteProfilePage({
   searchParams: { next?: string };
 }) {
   if (!hasSupabasePublicConfig()) {
-    redirect("/setup");
+    redirect(isVercelPreviewDeployment() ? "/" : "/setup");
   }
 
   const supabase = createServerClient();

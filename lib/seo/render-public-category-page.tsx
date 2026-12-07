@@ -71,7 +71,7 @@ import {
   organizationRef,
   serviceSchema,
 } from "@/lib/seo/structured-data";
-import { hasSupabasePublicConfig } from "@/lib/supabase/config";
+import { hasSupabasePublicConfig, appRouteOrSetup } from "@/lib/supabase/config";
 import type { ServiceCategory, ServiceType } from "@/types/customer";
 
 type Cat = Exclude<ServiceCategory, "exterior">;
@@ -305,9 +305,7 @@ export async function renderPublicCategoryPage(
 
 async function renderCategoryHub(category: Cat, configured: boolean) {
   const path = categoryRootPath(category);
-  const bookingHref = configured
-    ? `/booking/new?category=${category}&returnTo=${encodeURIComponent(path)}`
-    : "/setup";
+  const bookingHref = appRouteOrSetup(`/booking/new?category=${category}&returnTo=${encodeURIComponent(path)}`);
   const fromRateLabel = houseCleaningFromLabel(await loadServicePricing());
   const { cleaners, reviews } = await loadPageDirectoryContent({ category });
 
@@ -477,9 +475,7 @@ async function renderServiceHub(
   if (!service) notFound();
 
   const path = servicePublicPath(category, serviceType);
-  const bookingHref = configured
-    ? `${service.bookingHref}${service.bookingHref.includes("?") ? "&" : "?"}returnTo=${encodeURIComponent(path)}`
-    : "/setup";
+  const bookingHref = appRouteOrSetup(`${service.bookingHref}${service.bookingHref.includes("?") ? "&" : "?"}returnTo=${encodeURIComponent(path)}`);
   const { cleaners, reviews } = await loadPageDirectoryContent({
     serviceType: service.value,
   });
@@ -507,11 +503,11 @@ async function renderCityHub(
   const path = serviceType
     ? serviceCityPath(category, serviceType)
     : categoryCityPath(category);
-  const bookingHref = configured
-    ? serviceType
+  const bookingHref = appRouteOrSetup(
+    serviceType
       ? `/booking/new?service=${serviceType}&returnTo=${encodeURIComponent(path)}`
-      : `/booking/new?category=${category}&returnTo=${encodeURIComponent(path)}`
-    : "/setup";
+      : `/booking/new?category=${category}&returnTo=${encodeURIComponent(path)}`,
+  );
 
   const service = serviceType
     ? (await getMarketingServices()).find((item) => item.value === serviceType)

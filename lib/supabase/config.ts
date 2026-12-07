@@ -15,3 +15,22 @@ export function missingSupabasePublicConfig() {
     (name) => !process.env[name]?.trim(),
   );
 }
+
+/** Vercel Preview deployments — must stay shareable without setup walls. */
+export function isVercelPreviewDeployment() {
+  return process.env.VERCEL_ENV === "preview";
+}
+
+/**
+ * Guest CTAs (Book, Login, Apply) may use real app routes.
+ * On Preview we never send people to the Connect Supabase screen even when
+ * Preview env vars are incomplete.
+ */
+export function canBrowseAppRoutes() {
+  return hasSupabasePublicConfig() || isVercelPreviewDeployment();
+}
+
+/** Prefer the real route; only local unset env still lands on /setup. */
+export function appRouteOrSetup(href: string) {
+  return canBrowseAppRoutes() ? href : "/setup";
+}

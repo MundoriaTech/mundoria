@@ -16,7 +16,7 @@ import {
 } from "@/lib/content/editorial";
 import { JsonLd } from "@/components/marketing/json-ld";
 import { absoluteUrl, buildPageMetadata } from "@/lib/seo/site";
-import { hasSupabasePublicConfig } from "@/lib/supabase/config";
+import { appRouteOrSetup, hasSupabasePublicConfig } from "@/lib/supabase/config";
 
 const HELP_HERO_IMAGE = "/images/mag/welcome-mag.jpg";
 
@@ -31,7 +31,7 @@ export const revalidate = 60;
 
 export default async function HelpCentrePage() {
   const configured = hasSupabasePublicConfig();
-  const bookingHref = configured ? "/booking/new" : "/setup";
+  const bookingHref = appRouteOrSetup("/booking/new");
   const collections = await listHelpCollections();
 
   const withArticles = await Promise.all(

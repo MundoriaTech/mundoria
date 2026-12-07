@@ -5,7 +5,7 @@ import { LandingNavbar } from "@/components/marketing/landing/landing-navbar";
 import { LANDING_NAV_BLOCK } from "@/components/marketing/landing/nav-metrics";
 import { SupportMessengerLauncher } from "@/components/support/support-messenger-launcher";
 import { faqNavMenus } from "@/lib/seo/site-faqs";
-import { hasSupabasePublicConfig } from "@/lib/supabase/config";
+import { appRouteOrSetup, hasSupabasePublicConfig } from "@/lib/supabase/config";
 import { cn } from "@/lib/utils";
 
 /** FAQ page chrome, floating marketing nav with FAQ category dropdowns. */
@@ -17,8 +17,8 @@ export function FaqShell({
   className?: string;
 }) {
   const configured = hasSupabasePublicConfig();
-  const bookingHref = configured ? "/booking/new" : "/setup";
-  const cleanerHref = configured ? "/signup/cleaner" : "/setup";
+  const bookingHref = appRouteOrSetup("/booking/new");
+  const cleanerHref = appRouteOrSetup("/signup/cleaner");
 
   return (
     <div

@@ -5,7 +5,7 @@ import { LandingNavbar } from "@/components/marketing/landing/landing-navbar";
 import { LANDING_NAV_BLOCK } from "@/components/marketing/landing/nav-metrics";
 import { getMarketingViewer } from "@/components/marketing/marketing-shell";
 import { FEMALE_AVATAR_SRC } from "@/lib/avatars/default-pack";
-import { hasSupabasePublicConfig } from "@/lib/supabase/config";
+import { appRouteOrSetup, hasSupabasePublicConfig } from "@/lib/supabase/config";
 
 interface AuthShellProps {
   children: React.ReactNode;
@@ -24,8 +24,8 @@ export async function AuthShell({
   title,
 }: AuthShellProps) {
   const configured = hasSupabasePublicConfig();
-  const bookingHref = configured ? "/booking/new" : "/setup";
-  const cleanerHref = configured ? "/signup/cleaner" : "/setup";
+  const bookingHref = appRouteOrSetup("/booking/new");
+  const cleanerHref = appRouteOrSetup("/signup/cleaner");
   const viewer = await getMarketingViewer();
 
   return (

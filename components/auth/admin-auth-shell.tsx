@@ -3,7 +3,7 @@ import { LockKeyhole } from "lucide-react";
 import { LandingNavbar } from "@/components/marketing/landing/landing-navbar";
 import { LANDING_NAV_BLOCK } from "@/components/marketing/landing/nav-metrics";
 import { getMarketingViewer } from "@/components/marketing/marketing-shell";
-import { hasSupabasePublicConfig } from "@/lib/supabase/config";
+import { appRouteOrSetup, hasSupabasePublicConfig } from "@/lib/supabase/config";
 
 interface AdminAuthShellProps {
   children: React.ReactNode;
@@ -19,7 +19,7 @@ export async function AdminAuthShell({
   title,
 }: AdminAuthShellProps) {
   const configured = hasSupabasePublicConfig();
-  const bookingHref = configured ? "/booking/new" : "/setup";
+  const bookingHref = appRouteOrSetup("/booking/new");
   const viewer = await getMarketingViewer();
 
   return (

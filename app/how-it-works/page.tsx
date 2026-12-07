@@ -15,7 +15,7 @@ import {
   howItWorksSteps,
 } from "@/lib/seo/how-it-works";
 import { absoluteUrl, buildPageMetadata } from "@/lib/seo/site";
-import { hasSupabasePublicConfig } from "@/lib/supabase/config";
+import { appRouteOrSetup, hasSupabasePublicConfig } from "@/lib/supabase/config";
 
 /** Marketing page: cached and refreshed every 5 minutes (rate-card changes included). */
 export const revalidate = 300;
@@ -35,8 +35,8 @@ export default async function HowItWorksPage() {
   const planChanges = howItWorksPlanChanges();
   const returning = howItWorksReturning();
   const configured = hasSupabasePublicConfig();
-  const bookingHref = configured ? "/booking/new" : "/setup";
-  const cleanerHref = configured ? "/signup/cleaner" : "/setup";
+  const bookingHref = appRouteOrSetup("/booking/new");
+  const cleanerHref = appRouteOrSetup("/signup/cleaner");
 
   const url = absoluteUrl("/how-it-works");
 

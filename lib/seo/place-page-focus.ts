@@ -1,3 +1,4 @@
+import { canBrowseAppRoutes } from "@/lib/supabase/config";
 import type { CoverageLinkFocus } from "@/lib/seo/birmingham-coverage";
 import { marketingServiceBySlug } from "@/lib/seo/marketing";
 
@@ -120,7 +121,7 @@ export function bookingHrefForFocus(
   configured: boolean,
   focus: PlacePageFocus,
 ) {
-  if (!configured) return "/setup";
+  if (!canBrowseAppRoutes()) return "/setup";
   if (focus.serviceSlug) {
     const service = marketingServiceBySlug(focus.serviceSlug);
     if (service) return service.bookingHref;

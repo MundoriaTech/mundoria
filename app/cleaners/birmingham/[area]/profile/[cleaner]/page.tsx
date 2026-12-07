@@ -19,7 +19,7 @@ import {
 } from "@/lib/seo/birmingham-directory";
 import { LAUNCH_CITY, birminghamAreaBySlug } from "@/lib/seo/marketing";
 import { absoluteUrl, buildPageMetadata } from "@/lib/seo/site";
-import { hasSupabasePublicConfig } from "@/lib/supabase/config";
+import { appRouteOrSetup, hasSupabasePublicConfig } from "@/lib/supabase/config";
 import {
   clampPage,
   parsePage,
@@ -131,7 +131,7 @@ export default async function BirminghamCleanerPage({
     : [];
 
   const configured = hasSupabasePublicConfig();
-  const bookingHref = configured ? "/booking/new" : "/setup";
+  const bookingHref = appRouteOrSetup("/booking/new");
   const bookWithHref = bookingHrefWithDirectoryCleaner(bookingHref, cleaner);
   const areaHref = cleanerPlacePath(area.slug);
   const initials = cleaner.name

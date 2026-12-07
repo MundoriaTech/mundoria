@@ -2,7 +2,10 @@ import { type NextRequest, NextResponse } from "next/server";
 
 import { isCustomerBookingPath, safeRedirectPath } from "@/lib/auth/redirects";
 import { isRetiredPublicHost } from "@/lib/seo/site";
-import { hasSupabasePublicConfig } from "@/lib/supabase/config";
+import {
+  hasSupabasePublicConfig,
+  isVercelPreviewDeployment,
+} from "@/lib/supabase/config";
 import { updateSession } from "@/lib/supabase/middleware";
 import { ROLE_DASHBOARDS, type UserRole } from "@/types/auth";
 
@@ -170,6 +173,14 @@ export async function middleware(request: NextRequest) {
         },
         { status: 503 },
       );
+    }
+    // Preview deployments must stay shareable. Never dump reviewers onto the
+    // Connect Supabase wall when Preview env vars are incomplete.
+    if (isVercelPreviewDeployment()) {
+      if (pathname === "/setup" || pathname.startsWith("/setup/")) {
+        return NextResponse.redirect(new URL("/", request.url));
+      }
+      return NextResponse.next();
     }
     if (!isPublicMarketingPath(pathname)) {
       return NextResponse.redirect(new URL("/setup", request.url));

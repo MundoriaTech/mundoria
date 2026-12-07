@@ -29,7 +29,7 @@ import {
 } from "@/components/shared/account-menu";
 import { dashboardForRole } from "@/lib/auth/redirects";
 import type { FaqNavMenu } from "@/lib/seo/site-faqs";
-import { hasSupabasePublicConfig } from "@/lib/supabase/config";
+import { appRouteOrSetup, hasSupabasePublicConfig } from "@/lib/supabase/config";
 import { cn } from "@/lib/utils";
 import { isUserRole, type Profile } from "@/types/auth";
 
@@ -93,7 +93,7 @@ export function LandingNavbar({
   viewer?: MarketingViewer;
 }) {
   const configured = hasSupabasePublicConfig();
-  const loginHref = loginHrefProp ?? (configured ? "/login" : "/setup");
+  const loginHref = loginHrefProp ?? appRouteOrSetup("/login");
   const [viewer, setViewer] = useState<MarketingViewer>(initialViewer);
   const accountHref = viewer ? dashboardForRole(viewer.role) : loginHref;
   const isFaqNav = Boolean(faqNav?.length);

@@ -6,13 +6,16 @@ import { Button } from "@/components/ui/button";
 import { buildPrivateMetadata } from "@/lib/seo/site";
 import {
   hasSupabasePublicConfig,
+  isVercelPreviewDeployment,
   missingSupabasePublicConfig,
 } from "@/lib/supabase/config";
 
 export const metadata = buildPrivateMetadata("Project setup");
 
 export default function SetupPage() {
-  if (hasSupabasePublicConfig()) redirect("/login");
+  // Preview URLs are for reviewing the product, not wiring local env vars.
+  if (isVercelPreviewDeployment()) redirect("/");
+  if (hasSupabasePublicConfig()) redirect("/");
   const missing = missingSupabasePublicConfig();
 
   return (

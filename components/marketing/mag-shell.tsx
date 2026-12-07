@@ -10,7 +10,7 @@ import {
   BLOG_CATEGORIES,
   listPublishedBlogPosts,
 } from "@/lib/content/editorial";
-import { hasSupabasePublicConfig } from "@/lib/supabase/config";
+import { appRouteOrSetup, hasSupabasePublicConfig } from "@/lib/supabase/config";
 import { cn } from "@/lib/utils";
 
 /** Standalone Mag chrome, landing-style pill nav + Mag footer. */
@@ -22,7 +22,7 @@ export async function MagShell({
   className?: string;
 }) {
   const configured = hasSupabasePublicConfig();
-  const bookingHref = configured ? "/booking/new" : "/setup";
+  const bookingHref = appRouteOrSetup("/booking/new");
   const posts = await listPublishedBlogPosts();
 
   const categories: MagNavCategory[] = BLOG_CATEGORIES.filter(

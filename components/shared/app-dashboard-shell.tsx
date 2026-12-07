@@ -17,7 +17,7 @@ import {
   DashboardBackLink,
 } from "@/components/shared/dashboard-back-link";
 import { NotificationBell } from "@/components/shared/notification-bell";
-import { hasSupabasePublicConfig } from "@/lib/supabase/config";
+import { appRouteOrSetup } from "@/lib/supabase/config";
 import { cn } from "@/lib/utils";
 import type { UserRole } from "@/types/auth";
 
@@ -70,7 +70,7 @@ export function AppDashboardShell({
   const pathname = usePathname();
   const desktop = useIsDesktop();
   const cols = Math.min(Math.max(navItems.length, 3), 5);
-  const bookingHref = hasSupabasePublicConfig() ? "/booking/new" : "/setup";
+  const bookingHref = appRouteOrSetup("/booking/new");
   const backLink = appParentBackLink(pathname);
   const viewer = {
     avatar_url: profile.avatar_url ?? null,

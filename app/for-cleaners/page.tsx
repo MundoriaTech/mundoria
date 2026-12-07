@@ -12,7 +12,7 @@ import { MarketingFaqColumnsSection } from "@/components/marketing/marketing-faq
 import { MarketingShell } from "@/components/marketing/marketing-shell";
 import { FOR_CLEANERS_FAQS } from "@/lib/seo/marketing";
 import { buildPageMetadata } from "@/lib/seo/site";
-import { hasSupabasePublicConfig } from "@/lib/supabase/config";
+import { appRouteOrSetup, hasSupabasePublicConfig } from "@/lib/supabase/config";
 
 export const metadata: Metadata = buildPageMetadata({
   description:
@@ -46,10 +46,10 @@ const benefits = [
 
 export default function ForCleanersPage() {
   const configured = hasSupabasePublicConfig();
-  const signupHref = configured ? "/signup/cleaner" : "/setup";
+  const signupHref = appRouteOrSetup("/signup/cleaner");
 
   return (
-    <MarketingShell loginHref={configured ? "/login/cleaner" : "/setup"}>
+    <MarketingShell loginHref={appRouteOrSetup("/login/cleaner")}>
       <JsonLd
         data={{
           "@context": "https://schema.org",

@@ -24,7 +24,7 @@ import {
   totalPages,
 } from "@/lib/pagination";
 import { absoluteUrl, buildPageMetadata } from "@/lib/seo/site";
-import { hasSupabasePublicConfig } from "@/lib/supabase/config";
+import { appRouteOrSetup, hasSupabasePublicConfig } from "@/lib/supabase/config";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = buildPageMetadata({
@@ -202,7 +202,7 @@ export default async function BlogIndexPage({
   searchParams?: { category?: string; page?: string };
 }) {
   const configured = hasSupabasePublicConfig();
-  const bookingHref = configured ? "/booking/new" : "/setup";
+  const bookingHref = appRouteOrSetup("/booking/new");
   const posts = await listPublishedBlogPosts();
   const rawCategory = searchParams?.category ?? "All";
   const decodedCategory =

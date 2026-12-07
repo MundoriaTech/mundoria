@@ -25,7 +25,7 @@ import {
   fullDescription,
 } from "@/lib/seo/site";
 import { organizationRef } from "@/lib/seo/structured-data";
-import { hasSupabasePublicConfig } from "@/lib/supabase/config";
+import { appRouteOrSetup, hasSupabasePublicConfig } from "@/lib/supabase/config";
 import { cn } from "@/lib/utils";
 
 type PageProps = { params: { slug: string } };
@@ -70,7 +70,7 @@ export default async function BlogPostPage({ params }: PageProps) {
 
   const related = await listRelatedBlogPosts(post.category, post.slug);
   const configured = hasSupabasePublicConfig();
-  const bookingHref = configured ? "/booking/new" : "/setup";
+  const bookingHref = appRouteOrSetup("/booking/new");
   const blocks = renderEditorialBlocks(post.content);
   const theme = magThemeFor(post.category);
 

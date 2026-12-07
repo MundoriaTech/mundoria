@@ -1,3 +1,4 @@
+import { appRouteOrSetup } from "@/lib/supabase/config";
 import Link from "next/link";
 import {
   FacebookLogo,
@@ -26,7 +27,7 @@ export function LandingFooter({
   cleanerHref: string;
   configured: boolean;
 }) {
-  const cleanerLoginHref = configured ? "/login/cleaner" : "/setup";
+  const cleanerLoginHref = appRouteOrSetup("/login/cleaner");
   const popularSeoServices = popularMarketingServices(4);
 
   const linkClass =

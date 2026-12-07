@@ -12,7 +12,7 @@ import { loadPageDirectoryContent } from "@/lib/marketing/page-directory";
 import { getPublicMarketingServices } from "@/lib/seo/marketing";
 import { buildPageMetadata } from "@/lib/seo/site";
 import { homePageStructuredData } from "@/lib/seo/structured-data";
-import { hasSupabasePublicConfig } from "@/lib/supabase/config";
+import { appRouteOrSetup, hasSupabasePublicConfig } from "@/lib/supabase/config";
 
 const PopularServicesSection = nextDynamic(() =>
   import("@/components/marketing/landing/popular-services-section").then(
@@ -62,9 +62,9 @@ export const revalidate = 300;
 
 export default async function HomePage() {
   const configured = hasSupabasePublicConfig();
-  const bookingHref = configured ? "/booking/new" : "/setup";
+  const bookingHref = appRouteOrSetup("/booking/new");
   const customerHref = bookingHref;
-  const cleanerHref = configured ? "/signup/cleaner" : "/setup";
+  const cleanerHref = appRouteOrSetup("/signup/cleaner");
   const pricedServices = await getPublicMarketingServices();
   const { reviews } = await loadPageDirectoryContent({ reviewLimit: 40 });
 
