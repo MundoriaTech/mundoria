@@ -15,6 +15,50 @@ type Step =
 const NOT_ENABLED =
   "Authenticator sign-in isn't switched on for Mundoria yet. In Supabase, open Authentication → Multi-Factor and enable Authenticator app (TOTP), then reload this page.";
 
+const ENROLL_STORAGE_KEY = "mundoria-admin-totp-enroll";
+
+type StoredEnroll = {
+  factorId: string;
+  qrCode: string;
+  secret: string;
+  userId: string;
+};
+
+function readStoredEnroll(userId: string): StoredEnroll | null {
+  try {
+    const raw = sessionStorage.getItem(ENROLL_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as StoredEnroll;
+    if (
+      parsed?.userId === userId &&
+      parsed.factorId &&
+      parsed.qrCode &&
+      parsed.secret
+    ) {
+      return parsed;
+    }
+  } catch {
+    // Ignore bad storage and start a fresh enrol.
+  }
+  return null;
+}
+
+function writeStoredEnroll(value: StoredEnroll) {
+  try {
+    sessionStorage.setItem(ENROLL_STORAGE_KEY, JSON.stringify(value));
+  } catch {
+    // Private mode / blocked storage: enroll still works for this page load.
+  }
+}
+
+function clearStoredEnroll() {
+  try {
+    sessionStorage.removeItem(ENROLL_STORAGE_KEY);
+  } catch {
+    // no-op
+  }
+}
+
 /**
  * Admins set up an authenticator app the first time, then enter a code from
  * it at every sign-in. Supabase marks the session aal2 once a code is
@@ -37,6 +81,7 @@ export function AdminTwoFactor({ redirectTo }: { redirectTo: string }) {
       const supabase = createBrowserClient();
       const { data: assurance } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
       if (assurance?.currentLevel === "aal2") {
+        clearStoredEnroll();
         window.location.assign(redirectTo);
         return;
       }
@@ -47,15 +92,43 @@ export function AdminTwoFactor({ redirectTo }: { redirectTo: string }) {
       }
       const verified = factors?.totp?.[0];
       if (verified) {
+        clearStoredEnroll();
         if (!cancelled) setStep({ kind: "verify", factorId: verified.id });
         return;
       }
+
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      const userId = user?.id ?? "";
+      const cached = userId ? readStoredEnroll(userId) : null;
+      const stillPending = (factors?.all ?? []).some(
+        (factor) =>
+          factor.id === cached?.factorId &&
+          factor.factor_type === "totp" &&
+          factor.status !== "verified",
+      );
+      // Reuse the same QR across reloads. Re-enrolling every visit invalidated
+      // codes from an already-scanned authenticator entry.
+      if (cached && stillPending) {
+        if (!cancelled) {
+          setStep({
+            factorId: cached.factorId,
+            kind: "enroll",
+            qrCode: cached.qrCode,
+            secret: cached.secret,
+          });
+        }
+        return;
+      }
+
       // Clear half-finished setups so a fresh QR code can be made.
       for (const factor of factors?.all ?? []) {
         if (factor.factor_type === "totp" && factor.status !== "verified") {
           await supabase.auth.mfa.unenroll({ factorId: factor.id });
         }
       }
+      clearStoredEnroll();
       const { data: enrolled, error: enrollError } = await supabase.auth.mfa.enroll({
         factorType: "totp",
         friendlyName: `Mundoria admin ${new Date().toISOString().slice(0, 16)}`,
@@ -73,12 +146,21 @@ export function AdminTwoFactor({ redirectTo }: { redirectTo: string }) {
         });
         return;
       }
-      setStep({
+      const nextEnroll = {
         factorId: enrolled.id,
-        kind: "enroll",
+        kind: "enroll" as const,
         qrCode: enrolled.totp.qr_code,
         secret: enrolled.totp.secret,
-      });
+      };
+      if (userId) {
+        writeStoredEnroll({
+          factorId: nextEnroll.factorId,
+          qrCode: nextEnroll.qrCode,
+          secret: nextEnroll.secret,
+          userId,
+        });
+      }
+      setStep(nextEnroll);
     }
     void start();
     return () => {
@@ -99,12 +181,13 @@ export function AdminTwoFactor({ redirectTo }: { redirectTo: string }) {
     if (verifyError) {
       setError(
         /invalid|expired/i.test(verifyError.message)
-          ? "That code didn't work. Check the time on your phone is correct and try the newest code."
+          ? "That code didn't work. Delete any older Mundoria entries in your authenticator, use the code for the entry you just added, and check your phone's time is automatic."
           : verifyError.message,
       );
       setCode("");
       return;
     }
+    clearStoredEnroll();
     // Record the sign-in for the team page's login history (ADM-23.02).
     // Fire-and-forget: it must never block getting into the portal.
     void fetch("/api/admin/session", { keepalive: true, method: "POST" }).catch(
@@ -143,8 +226,11 @@ export function AdminTwoFactor({ redirectTo }: { redirectTo: string }) {
               Open an authenticator app on your phone, such as Google Authenticator, Microsoft Authenticator or
               1Password.
             </li>
-            <li>Add an account and scan this code.</li>
-            <li>Enter the 6-digit code the app shows.</li>
+            <li>
+              Remove any older Mundoria accounts in that app first, then add a
+              new one and scan this code.
+            </li>
+            <li>Enter the 6-digit code shown for that new entry.</li>
           </ol>
           {/* Supabase returns the QR code as an SVG data URL. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
