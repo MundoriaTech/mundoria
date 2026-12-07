@@ -42,7 +42,9 @@ export default async function CompleteProfilePage({
   const role = isUserRole(profile?.role) ? profile.role : "customer";
   const next = redirectForRole(role, searchParams.next ?? null);
 
-  if (profile?.phone?.trim()) {
+  // Admins skip the phone wall — invite acceptance already collected their
+  // name, and the next step is authenticator setup.
+  if (role === "admin" || profile?.phone?.trim()) {
     redirect(next);
   }
 

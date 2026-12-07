@@ -264,10 +264,13 @@ export async function middleware(request: NextRequest) {
     return redirectWithSession(new URL(destination, request.url), response);
   }
 
+  // Phone is for customer/cleaner booking contact. Invited admins often have
+  // none yet and must still reach authenticator setup — never trap them here.
   if (
     user &&
     protectedRole &&
     role &&
+    role !== "admin" &&
     !phone &&
     pathname !== "/complete-profile"
   ) {
