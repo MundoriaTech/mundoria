@@ -195,7 +195,7 @@ export async function getAvailableJobs(cleanerId: string) {
   ] = await Promise.all([
     admin
       .from("cleaner_profiles")
-      .select("tier,status")
+      .select("status")
       .eq("id", cleanerId)
       .single(),
     admin
@@ -224,8 +224,6 @@ export async function getAvailableJobs(cleanerId: string) {
   if (!cleaner || (cleaner.status !== "certified" && cleaner.status !== "active")) {
     return [];
   }
-
-  const cleanerTier = cleaner.tier;
 
   const [{ data: pending }, { data: teamJobs }] = await Promise.all([
     admin
@@ -261,42 +259,13 @@ export async function getAvailableJobs(cleanerId: string) {
   const alreadyOnTeam = new Set(
     (teamMemberships ?? []).map((row) => row.booking_id as string),
   );
-  const tierRank = { bronze: 0, silver: 1, gold: 2, rose_gold: 3, elite: 3 };
-  const minimumTier: Record<string, keyof typeof tierRank> = {
-    regular: "bronze",
-    one_off: "bronze",
-    same_day: "silver",
-    deep_clean: "silver",
-    end_of_tenancy: "gold",
-    move_in: "gold",
-    move_out: "gold",
-    airbnb_turnover: "silver",
-    holiday_let: "silver",
-    serviced_accommodation: "silver",
-    post_construction: "gold",
-    office: "bronze",
-    retail_hospitality: "bronze",
-    educational_facility: "silver",
-    communal_area: "silver",
-    window_cleaning: "bronze",
-    pregnancy_support: "silver",
-    postpartum: "gold",
-    illness_recovery: "gold",
-    post_injury: "gold",
-    hospital_discharge: "gold",
-    bereavement_support: "silver",
-  };
-
   function eligible(booking: CleanerJob) {
     const day = new Date(`${booking.scheduled_date}T12:00:00`).getDay();
     const slot = (availability ?? []).find((item) => item.day_of_week === day);
     if (!slot) return false;
     const postcode = booking.address?.postcode?.toUpperCase() ?? "";
-    const requiredTier = minimumTier[booking.service_type] ?? "bronze";
     return (
       serviceSet.has(booking.service_type) &&
-      tierRank[cleanerTier as keyof typeof tierRank] >=
-        tierRank[requiredTier] &&
       prefixes.some((prefix) => postcodeInArea(postcode, prefix)) &&
       booking.scheduled_start_time >= slot.start_time &&
       booking.scheduled_start_time <= slot.end_time &&

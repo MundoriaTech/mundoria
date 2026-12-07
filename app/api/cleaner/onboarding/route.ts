@@ -101,8 +101,11 @@ const schema = z
     bio: z
       .string()
       .trim()
-      .min(20, "Bio must be at least 20 characters")
-      .max(2000, "Bio is too long"),
+      .max(2000, "Bio is too long")
+      .refine(
+        (value) => value.length === 0 || value.length >= 20,
+        "Bio must be at least 20 characters, or left blank",
+      ),
     booking_preferences: optionalStringList,
     can_transport_equipment: z.string().trim().optional().default(""),
     cleaning_skills: optionalStringList,

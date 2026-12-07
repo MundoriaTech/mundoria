@@ -9,7 +9,7 @@ const profile: Profile = {
   avatar_url: null,
   created_at: "2026-10-01T00:00:00.000Z",
   email: "preview.cleaner@mundoria.local",
-  full_name: "",
+  full_name: "Preview Cleaner",
   id: "preview-cleaner",
   notification_preferences: { email: true, push: true, sms: false },
   onesignal_player_id: null,
