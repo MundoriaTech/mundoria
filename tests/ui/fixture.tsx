@@ -14,6 +14,7 @@ export function UiReviewFixture() {
   const [value, setValue] = useState("");
   const [selected, setSelected] = useState("");
   const [sheet, setSheet] = useState(false);
+  const [sheetAddress, setSheetAddress] = useState("");
   const [removed, setRemoved] = useState(false);
   const { toast } = useFeedback();
   return (
@@ -23,14 +24,14 @@ export function UiReviewFixture() {
       <AddressAutocompleteInput
         apiKey="fixture-only"
         id="review-address"
-        label="Search address"
+        label="Your full address"
         value={value}
         onQueryChange={setValue}
         onPlaceSelected={(place) =>
           setSelected(place.properties.formatted ?? "Selected")
         }
       />
-      <div className="grid grid-cols-1 gap-5 min-[380px]:grid-cols-2">
+      <div data-testid="room-controls" className="grid grid-cols-1 gap-5 min-[380px]:grid-cols-2">
         <RoomCountStepper
           label="Bedrooms"
           unitPlural="bedrooms"
@@ -81,6 +82,16 @@ export function UiReviewFixture() {
       </div>
       {sheet ? (
         <AppModal title="Review sheet" onClose={() => setSheet(false)}>
+          <AddressAutocompleteInput
+            apiKey="fixture-only"
+            id="sheet-address"
+            label="Sheet address"
+            value={sheetAddress}
+            onQueryChange={setSheetAddress}
+            onPlaceSelected={(place) =>
+              setSelected(place.properties.formatted ?? "Selected")
+            }
+          />
           <label className="block py-4">
             Name
             <input className="mt-2 w-full rounded border p-3 text-base" />
