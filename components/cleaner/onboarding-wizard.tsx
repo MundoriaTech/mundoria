@@ -340,91 +340,71 @@ const ONBOARDING_PAGE_BG = "bg-[#f9f6ef]";
 const ONBOARDING_FIELD_CLASS =
   "border-2 border-[#1c133b] bg-[#f9f6ef] focus-visible:bg-[#f9f6ef] focus-visible:ring-[#1c133b]";
 
-/**
- * Pack page headings in sentence case (not Title Case). Keep acronyms: UTR, DBS.
- * Order mirrors the recruitment prototype: apply → meet the team → checks.
- */
+/** Pack page headings in sentence case (not Title Case). Keep acronyms: UTR, DBS. */
 const STEPS = [
   {
     id: "about",
-    label: "Let's get to know you",
+    label: "Tell us about your cleaning experience",
     minutes: 2,
   },
-  { id: "work", label: "Work your way", minutes: 5 },
-  { id: "coverage", label: "Where would you like to work?", minutes: 2 },
-  { id: "appointment", label: "Meet the Mundoria team", minutes: 3 },
-  { id: "ready", label: "Your checklist", minutes: 1 },
   { id: "photo", label: "Your profile picture", minutes: 2 },
+  { id: "services", label: "Your services", minutes: 2 },
+  { id: "hours", label: "When would you like to work?", minutes: 3 },
+  { id: "coverage", label: "Where would you like to work?", minutes: 2 },
   { id: "identity", label: "Identity & right to work", minutes: 3 },
   { id: "utr", label: "Your UTR", minutes: 3 },
   { id: "dbs", label: "Your DBS check", minutes: 3 },
   { id: "insurance", label: "Your insurance", minutes: 3 },
-  { id: "quiz", label: "Getting started guide", minutes: 5 },
+  {
+    id: "equipment",
+    label: "Your cleaning equipment & supplies",
+    minutes: 3,
+  },
+  { id: "quiz", label: "Quiz", minutes: 5 },
   { id: "consent", label: "Location consent", minutes: 1 },
+  { id: "appointment", label: "Your appointment with Mundoria", minutes: 3 },
   { id: "emergency", label: "Your emergency contact", minutes: 2 },
-  { id: "agreements", label: "Final agreements", minutes: 2 },
+  { id: "agreements", label: "You're almost there!", minutes: 2 },
 ] as const;
-
-/** Open-order checks after the intro call (hub = `ready`). */
-const CHECKLIST_TASK_IDS = [
-  "photo",
-  "identity",
-  "utr",
-  "dbs",
-  "insurance",
-  "quiz",
-  "consent",
-  "emergency",
-  "agreements",
-] as const;
-
-/** Checks completed after the intro call (prototype “Get ready” checklist). */
-const GET_READY_STEP_IDS = ["ready", ...CHECKLIST_TASK_IDS] as const;
 
 // Labels used on the final review screen (sentence case; pack section names).
 const SUMMARY_LABELS: Partial<Record<StepId, string>> = {
-  about: "About you",
-  coverage: "Work location & coverage",
+  about: "Cleaning experience",
+  coverage: "Work location & availability (area)",
   dbs: "Basic DBS check",
   emergency: "Emergency contact",
+  equipment: "Cleaning equipment & supplies",
+  hours: "Work location & availability (hours)",
   identity: "Identity & right to work",
   photo: "Personal information & profile photo",
   utr: "UTR verification",
-  work: "Services, availability and kit",
 };
 
 const GROUPS: { ids: StepId[]; title: string; blurb: string }[] = [
   {
-    ids: ["about"],
-    title: "About you",
-    blurb: "A few details to start your application",
+    ids: ["about", "photo", "services", "hours", "coverage"],
+    title: "About your work",
+    blurb: "Experience, services, hours and coverage",
   },
   {
-    ids: ["work", "coverage"],
-    title: "Your work",
-    blurb: "Services, availability, kit and coverage",
+    ids: ["identity", "utr", "dbs", "insurance", "equipment", "quiz"],
+    title: "Checks and readiness",
+    blurb: "ID, tax, DBS, insurance, kit and training",
   },
   {
-    ids: ["appointment"],
-    title: "Meet the team",
-    blurb: "Book your introduction call",
-  },
-  {
-    // Checklist tasks open from the main-panel hub, not as sidebar rows.
-    ids: ["ready"],
-    title: "Get ready",
-    blurb: "Complete checks at your own pace",
+    ids: ["consent", "appointment", "emergency", "agreements"],
+    title: "Finish",
+    blurb: "Consent, appointment, safety and agreements",
   },
 ];
 
-/** Sidebar / phase progress (checklist tasks live in the Get ready hub). */
-const NAV_STEP_IDS = GROUPS.flatMap((group) => group.ids);
-
 const STEP_WHY: Record<StepId, string> = {
   about:
-    "A few details to get your application started. You don’t need every document yet.",
+    "Every cleaner brings something different. Tell us about your experience so we can match you well.",
   photo: "A clear face photo helps customers recognise you on the day.",
-  work: "Tell us what you’re experienced in, when you’re free, and what kit you have.",
+  services: "Only select services you have the experience and confidence to carry out.",
+  hours:
+    "Choose the days and times you’re usually available for Mundoria bookings.",
   coverage:
     "Work where it suits you. Tell us which areas you’d like to cover so we can match suitable bookings.",
   identity: "We verify identity before any jobs go live.",
@@ -432,59 +412,34 @@ const STEP_WHY: Record<StepId, string> = {
   dbs: "To help keep customers and cleaners safe, we require a Basic DBS check as part of joining Mundoria.",
   insurance:
     "Public Liability Insurance helps protect you if someone is injured or property is damaged because of your cleaning work, subject to the policy.",
-  quiz: "Review essential booking, communication and safety standards, then complete the knowledge check.",
+  equipment:
+    "Don’t worry if you don’t have everything. We’ll use your answers to determine which bookings are suitable for you.",
+  quiz: "A quick check that you know how Mundoria jobs work.",
   consent: "GPS is only used when you check in and check out of an active job.",
-  appointment:
-    "Book a 30-minute online call. We’ll discuss your experience, answer questions and explain how Mundoria works — before you finish the remaining checks.",
-  ready:
-    "Complete your checks at your own pace. We’ll review your evidence before activating your account.",
+  appointment: "A short online chat so we can approve your account.",
   emergency:
     "Provide someone we can contact in an emergency while you’re on a Mundoria booking.",
   agreements:
-    "Review the cleaner agreement, standards, privacy notice and booking/payment policy, then submit for review.",
+    "You’ve made it to the final stage. Review your application and accept the agreements before submitting.",
 };
 
 const STEP_HEADER_ICONS: Record<StepId, string> = {
   about: "/images/marketing/icons/onboarding-mark.svg",
   photo: "/images/marketing/icons/profile-mark.svg",
-  work: "/images/marketing/icons/services-mark.svg",
+  services: "/images/marketing/icons/services-mark.svg",
+  hours: "/images/marketing/icons/hours-mark.svg",
   coverage: "/images/marketing/icons/coverage-mark.svg",
   identity: "/images/marketing/icons/identity-mark.svg",
   utr: "/images/marketing/icons/utr-mark.svg",
   dbs: "/images/marketing/icons/dbs-mark.svg",
   insurance: "/images/marketing/icons/dbs-mark.svg",
+  equipment: "/images/marketing/icons/services-mark.svg",
   quiz: "/images/marketing/icons/quiz-mark.svg",
   consent: "/images/marketing/icons/consent-mark.svg",
   appointment: "/images/marketing/icons/appointment-mark.svg",
-  ready: "/images/marketing/icons/onboarding-mark.svg",
   emergency: "/images/marketing/icons/consent-mark.svg",
   agreements: "/images/marketing/icons/onboarding-mark.svg",
 };
-
-const DAY_CHIP_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
-const SIMPLE_AVAILABILITY_START = "09:00";
-const SIMPLE_AVAILABILITY_END = "17:00";
-
-function isChecklistTaskId(
-  stepId: StepId,
-): stepId is (typeof CHECKLIST_TASK_IDS)[number] {
-  return (CHECKLIST_TASK_IDS as readonly string[]).includes(stepId);
-}
-
-/** Map removed step ids from older local drafts onto the consolidated flow. */
-function resolveOnboardingStepId(stepId: string): StepId {
-  if (
-    stepId === "services" ||
-    stepId === "hours" ||
-    stepId === "equipment"
-  ) {
-    return "work";
-  }
-  if ((STEPS as readonly { id: string }[]).some((step) => step.id === stepId)) {
-    return stepId as StepId;
-  }
-  return "about";
-}
 
 function guideTipGridClass(count: number) {
   return cn(
@@ -535,10 +490,6 @@ type AvailabilityDay = {
 
 type OnboardingData = {
   accuracy_confirmed: boolean;
-  eligibility_age: boolean;
-  eligibility_bank: boolean;
-  eligibility_right_to_work: boolean;
-  eligibility_self_employed: boolean;
   cleaning_skills_other: string;
   emergency_relationship_other: string;
   equipment_other: string;
@@ -667,10 +618,6 @@ export function OnboardingWizard({
   const advanceTimer = useRef<number | null>(null);
   const [data, setData] = useState<OnboardingData>({
     accuracy_confirmed: Boolean(cleaner.info_accuracy_confirmed_at),
-    eligibility_age: false,
-    eligibility_bank: false,
-    eligibility_right_to_work: false,
-    eligibility_self_employed: false,
     cleaning_skills_other: cleaner.cleaning_skills_other ?? "",
     emergency_relationship_other:
       cleaner.emergency_contact?.relationship_other ?? "",
@@ -858,29 +805,11 @@ export function OnboardingWizard({
       window.clearTimeout(advanceTimer.current);
       advanceTimer.current = null;
     }
-    const resolvedStepId = resolveOnboardingStepId(stepId);
-    // Soft-apply gate: checks unlock after the introduction call is booked.
-    if (
-      (resolvedStepId === "ready" || isChecklistTaskId(resolvedStepId)) &&
-      !isStepComplete("appointment", data)
-    ) {
-      setNotice({
-        message:
-          "Book your introduction call first. You can finish ID, DBS and the other checks afterwards.",
-        title: "Meet the team first",
-      });
-      setFieldIssue(null);
-      setStepSuccess(null);
-      setSavedNote(null);
-      setExpanded("appointment");
-      setMobileNavOpen(false);
-      return;
-    }
     setNotice(null);
     setFieldIssue(null);
     setStepSuccess(null);
     setSavedNote(null);
-    setExpanded(resolvedStepId);
+    setExpanded(stepId);
     setMobileNavOpen(false);
   }
 
@@ -1295,17 +1224,12 @@ export function OnboardingWizard({
     }
   }
 
+  const completedCount = STEPS.filter((step) =>
+    isStepComplete(step.id, data),
+  ).length;
   const activeStep =
     STEPS.find((step) => step.id === expanded) ?? STEPS[0];
-  const navActiveId: StepId = isChecklistTaskId(activeStep.id)
-    ? "ready"
-    : activeStep.id;
-  const completedCount = NAV_STEP_IDS.filter((id) =>
-    isStepComplete(id, data),
-  ).length;
-  const progressPercent = Math.round(
-    (completedCount / NAV_STEP_IDS.length) * 100,
-  );
+  const progressPercent = Math.round((completedCount / STEPS.length) * 100);
 
   function continueFromStep(source: OnboardingData = data) {
     const validationError = validateStep(activeStep.id, source);
@@ -1320,45 +1244,6 @@ export function OnboardingWizard({
     const index = STEPS.findIndex((step) => step.id === activeStep.id);
     const next = STEPS[index + 1];
     const successMessage = stepSuccessMessage(activeStep.id, source);
-
-    // Checklist tasks (except final agreements) return to the hub so people
-    // can finish checks in any order after the intro call.
-    if (
-      isChecklistTaskId(activeStep.id) &&
-      activeStep.id !== "agreements"
-    ) {
-      const remaining = CHECKLIST_TASK_IDS.filter(
-        (id) => id !== activeStep.id && !isStepComplete(id, source),
-      );
-      const destination: StepId =
-        remaining.length === 0
-          ? "agreements"
-          : remaining[0] === "agreements" && remaining.length === 1
-            ? "agreements"
-            : "ready";
-      if (successMessage) {
-        setStepSuccess(successMessage);
-        if (advanceTimer.current != null) {
-          window.clearTimeout(advanceTimer.current);
-        }
-        advanceTimer.current = window.setTimeout(() => {
-          advanceTimer.current = null;
-          toggleStep(destination);
-        }, 900);
-        return;
-      }
-      toggleStep(destination);
-      return;
-    }
-
-    if (activeStep.id === "ready") {
-      const firstOpen = CHECKLIST_TASK_IDS.find(
-        (id) => !isStepComplete(id, source),
-      );
-      toggleStep(firstOpen ?? "agreements");
-      return;
-    }
-
     if (next && successMessage) {
       // Show the confirmation banner briefly, then advance.
       setStepSuccess(successMessage);
@@ -1416,11 +1301,10 @@ export function OnboardingWizard({
     router.refresh();
   }
 
-  const stepIndex =
-    NAV_STEP_IDS.findIndex((item) => item === navActiveId) + 1;
+  const stepIndex = STEPS.findIndex((item) => item.id === activeStep.id) + 1;
   const appointmentActive = activeStep.id === "appointment";
-  const isLastStep = activeStep.id === "agreements";
-  const allComplete = NAV_STEP_IDS.every((id) => isStepComplete(id, data));
+  const isLastStep = stepIndex >= STEPS.length;
+  const allComplete = completedCount >= STEPS.length;
   const submitsDocs =
     (activeStep.id === "utr" && data.utr_path === "have") ||
     (activeStep.id === "dbs" && data.dbs_path === "have") ||
@@ -1428,28 +1312,14 @@ export function OnboardingWizard({
   const continueLabel = submitting
     ? "Submitting…"
     : isLastStep
-      ? "Submit for review"
-      : activeStep.id === "appointment"
-        ? "Continue to checklist"
-        : activeStep.id === "ready"
-          ? "Open next check"
-          : activeStep.id === "coverage"
-            ? "Submit initial application"
-            : isChecklistTaskId(activeStep.id) &&
-                activeStep.id !== "agreements"
-              ? "Save & back to checklist"
-              : submitsDocs
-                ? "Submit & continue"
-                : "Save and continue";
+      ? "Submit my application"
+      : submitsDocs
+        ? "Submit & continue"
+        : "Save and continue";
 
   function goBack() {
-    if (isChecklistTaskId(activeStep.id)) {
-      toggleStep("ready");
-      return;
-    }
-    const navIndex = NAV_STEP_IDS.findIndex((id) => id === activeStep.id);
-    const previous = NAV_STEP_IDS[navIndex - 1];
-    if (previous) toggleStep(previous);
+    const previous = STEPS[stepIndex - 2];
+    if (previous) toggleStep(previous.id);
   }
 
   function goContinue() {
@@ -1458,10 +1328,8 @@ export function OnboardingWizard({
       return;
     }
     if (isLastStep && !allComplete) {
-      const firstOpen =
-        CHECKLIST_TASK_IDS.find((id) => !isStepComplete(id, data)) ??
-        NAV_STEP_IDS.find((id) => !isStepComplete(id, data));
-      if (firstOpen) toggleStep(firstOpen);
+      const firstOpen = STEPS.find((step) => !isStepComplete(step.id, data));
+      if (firstOpen) toggleStep(firstOpen.id);
       return;
     }
     continueFromStep();
@@ -1622,7 +1490,7 @@ export function OnboardingWizard({
             {desktopNavCollapsed ? (
               <div className="flex flex-1 flex-col items-center gap-3 overflow-y-auto overscroll-contain px-2 py-4">
                 <p className="text-center text-[10px] font-semibold tabular-nums text-[#6f6a82]">
-                  {completedCount}/{NAV_STEP_IDS.length}
+                  {completedCount}/{STEPS.length}
                 </p>
                 <div
                   aria-hidden
@@ -1633,11 +1501,9 @@ export function OnboardingWizard({
                     style={{ height: `${progressPercent}%` }}
                   />
                 </div>
-                {NAV_STEP_IDS.map((stepId, index) => {
-                  const step = STEPS.find((item) => item.id === stepId);
-                  if (!step) return null;
+                {STEPS.map((step, index) => {
                   const complete = isStepComplete(step.id, data);
-                  const isOpen = navActiveId === step.id;
+                  const isOpen = expanded === step.id;
                   return (
                     <button
                       aria-current={isOpen ? "step" : undefined}
@@ -1673,7 +1539,7 @@ export function OnboardingWizard({
                   <div className="mt-4">
                     <div className="flex items-center justify-between text-[11px] font-semibold text-[#6f6a82]">
                       <span>
-                        {completedCount} of {NAV_STEP_IDS.length} done
+                        {completedCount} of {STEPS.length} done
                       </span>
                     </div>
                     <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#e8e0d0]">
@@ -1690,7 +1556,7 @@ export function OnboardingWizard({
                   tabIndex={0}
                 >
                   <OnboardingStepList
-                    activeId={navActiveId}
+                    activeId={expanded}
                     data={data}
                     onSelect={toggleStep}
                   />
@@ -1738,7 +1604,7 @@ export function OnboardingWizard({
           <div className="mb-5 md:hidden">
             <div className="flex items-center justify-between text-[11px] font-semibold text-[#6f6a82]">
               <span>
-                {completedCount} of {NAV_STEP_IDS.length} done
+                {completedCount} of {STEPS.length} done
               </span>
             </div>
             <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#e8e0d0]">
@@ -1758,7 +1624,7 @@ export function OnboardingWizard({
               >
                 <span className="min-w-0 flex-1">
                   <span className="block text-[11px] font-semibold uppercase tracking-[0.14em] text-[#6f6a82]">
-                    Steps · {stepIndex} of {NAV_STEP_IDS.length}
+                    Steps · {stepIndex} of {STEPS.length}
                   </span>
                   <span className="mt-0.5 block truncate text-sm font-semibold text-[#1c133b]">
                     {activeStep.label}
@@ -1779,7 +1645,7 @@ export function OnboardingWizard({
                   id="mobile-onboarding-steps"
                 >
                   <OnboardingStepList
-                    activeId={navActiveId}
+                    activeId={expanded}
                     data={data}
                     onSelect={toggleStep}
                   />
@@ -1971,7 +1837,7 @@ export function OnboardingWizard({
         ) : null}
         {isLastStep && !allComplete ? (
           <p className="mx-auto mt-2 max-w-[1200px] text-center text-[11px] leading-4 text-[#6f6a82]">
-            Finish every checklist item before you submit for review.
+            Complete every step before you submit.
           </p>
         ) : null}
       </div>
@@ -1990,29 +1856,19 @@ function OnboardingStepList({
 }) {
   return (
     <div className="space-y-7">
-      {GROUPS.map((group, groupIndex) => {
+      {GROUPS.map((group) => {
         const steps = group.ids
           .map((id) => STEPS.find((step) => step.id === id))
           .filter((step): step is (typeof STEPS)[number] => Boolean(step));
         const groupDone = steps.every((step) =>
           isStepComplete(step.id, data),
         );
-        const isChecklist = group.title === "Get ready";
-        const checklistDone = CHECKLIST_TASK_IDS.filter((id) =>
-          isStepComplete(id, data),
-        ).length;
         return (
           <section key={group.title}>
             <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-[#6f6a82]">
-              {groupIndex + 1}. {group.title}
+              {group.title}
               {groupDone ? " · Done" : ""}
             </h2>
-            <p className="mt-1 text-[12px] leading-4 text-[#a39fb0]">
-              {group.blurb}
-              {isChecklist
-                ? ` · ${checklistDone} of ${CHECKLIST_TASK_IDS.length}`
-                : ""}
-            </p>
             <ol className="mt-3.5 space-y-0.5">
               {steps.map((step) => {
                 const complete = isStepComplete(step.id, data);
@@ -2116,143 +1972,26 @@ function StepBody({
     );
   }
 
-  if (stepId === "ready") {
-    const doneCount = CHECKLIST_TASK_IDS.filter((id) =>
-      isStepComplete(id, data),
-    ).length;
+  if (stepId === "services") {
     return (
-      <div className="space-y-4">
-        {data.interview_scheduled_at ? (
-          <div className="rounded-2xl border-2 border-[#1c133b]/20 bg-[#efe8fa] px-4 py-3 text-sm text-[#1c133b]">
-            <p className="font-semibold">Your introduction call</p>
-            <p className="mt-1 text-[#5a5470]">
-              {formatAppointmentSummary(data.interview_scheduled_at)}
-            </p>
-            <button
-              className="mt-2 text-sm font-semibold text-[#312c79] underline-offset-2 hover:underline"
-              onClick={() => onEditStep("appointment")}
-              type="button"
-            >
-              Change time
-            </button>
-          </div>
-        ) : null}
-        <div className="flex items-center justify-between gap-3">
-          <p className="text-sm font-semibold text-[#1c133b]">Your checklist</p>
-          <p className="text-xs font-semibold text-[#6f6a82]">
-            {doneCount} of {CHECKLIST_TASK_IDS.length} complete
-          </p>
-        </div>
-        <div className="h-1.5 overflow-hidden rounded-full bg-[#e8e0d0]">
-          <div
-            className="h-full rounded-full bg-[#1c133b] transition-all duration-300"
-            style={{
-              width: `${Math.round((doneCount / CHECKLIST_TASK_IDS.length) * 100)}%`,
-            }}
-          />
-        </div>
-        <ul className="space-y-2">
-          {CHECKLIST_TASK_IDS.map((id) => {
-            const step = STEPS.find((item) => item.id === id);
-            if (!step) return null;
-            const complete = isStepComplete(id, data);
-            return (
-              <li key={id}>
-                <button
-                  className={cn(
-                    "flex w-full items-center gap-3 rounded-2xl border-2 px-4 py-3 text-left transition touch-manipulation",
-                    complete
-                      ? "border-[#1c133b]/25 bg-[#f3eee4]"
-                      : "border-[#1c133b] bg-[#f9f6ef] hover:bg-[#f3eee4]",
-                  )}
-                  onClick={() => onEditStep(id)}
-                  type="button"
-                >
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-semibold text-[#1c133b]">
-                      {step.label}
-                    </span>
-                    <span className="mt-0.5 block text-xs text-[#6f6a82]">
-                      {STEP_WHY[id]}
-                    </span>
-                  </span>
-                  <span
-                    className={cn(
-                      "shrink-0 text-xs font-semibold",
-                      complete ? "text-[#247657]" : "text-[#6f6a82]",
-                    )}
-                  >
-                    {complete ? "Complete ✓" : "To do ›"}
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-        <p className="text-xs leading-5 text-[#6f6a82]">
-          You can defer UTR, DBS or insurance and finish them from your
-          dashboard later. Location permission is only for check-in and
-          check-out on jobs.
-        </p>
-      </div>
+      <ServicesPicker
+        error={issueFor("services")}
+        onChange={(next) => onUpdate("services", next)}
+        selected={data.services}
+      />
     );
   }
 
-  if (stepId === "work") {
+  if (stepId === "hours") {
     return (
-      <div className="space-y-10">
-        <div className="space-y-3">
-          <h3 className="text-lg font-bold tracking-[-0.02em] text-[#1c133b]">
-            Professional cleaning experience
-          </h3>
-          <div className="flex justify-center sm:justify-start">
-            <div className="space-y-2 text-sm font-medium">
-              <span className="block">Years of experience</span>
-              <ExperienceStepper
-                onChange={(years) => onUpdate("years_experience", years)}
-                value={data.years_experience}
-              />
-            </div>
-          </div>
-        </div>
-        <div className="space-y-3">
-          <h3 className="text-lg font-bold tracking-[-0.02em] text-[#1c133b]">
-            What can you help with?
-          </h3>
-          <ServicesPicker
-            error={issueFor("services")}
-            onChange={(next) => onUpdate("services", next)}
-            selected={data.services}
-          />
-        </div>
-        <SimpleAvailabilityPicker
+      <div>
+        <HoursPicker
           error={issueFor("hours") ?? issueFor("preferred_hours")}
           onChange={(next) => onUpdate("availability", next)}
           onPreferredHours={(next) => onUpdate("preferred_hours_band", next)}
           preferredHoursBand={data.preferred_hours_band}
           value={data.availability}
         />
-        <div className="space-y-3">
-          <h3 className="text-lg font-bold tracking-[-0.02em] text-[#1c133b]">
-            Cleaning products &amp; equipment
-          </h3>
-          <EquipmentComplianceStep
-            equipmentOther={data.equipment_other}
-            equipmentOwned={data.equipment_owned}
-            equipmentOwnership={data.equipment_ownership}
-            onEquipmentOther={(next) => onUpdate("equipment_other", next)}
-            onEquipmentOwned={(next) => onUpdate("equipment_owned", next)}
-            onEquipmentOwnership={(next) =>
-              onUpdate("equipment_ownership", next)
-            }
-            onProductsOther={(next) => onUpdate("products_other", next)}
-            onProductsOwned={(next) => onUpdate("products_owned", next)}
-            onProductsOwnership={(next) => onUpdate("products_ownership", next)}
-            productsOther={data.products_other}
-            productsOwned={data.products_owned}
-            productsOwnership={data.products_ownership}
-          />
-        </div>
         <InfoCallout>
           Going on holiday or need time off? Once you’re approved you can block
           dates in your Diary so you won’t be offered jobs on those days.
@@ -2464,6 +2203,25 @@ function StepBody({
     );
   }
 
+  if (stepId === "equipment") {
+    return (
+      <EquipmentComplianceStep
+        equipmentOther={data.equipment_other}
+        equipmentOwned={data.equipment_owned}
+        equipmentOwnership={data.equipment_ownership}
+        onEquipmentOther={(next) => onUpdate("equipment_other", next)}
+        onEquipmentOwned={(next) => onUpdate("equipment_owned", next)}
+        onEquipmentOwnership={(next) => onUpdate("equipment_ownership", next)}
+        onProductsOther={(next) => onUpdate("products_other", next)}
+        onProductsOwned={(next) => onUpdate("products_owned", next)}
+        onProductsOwnership={(next) => onUpdate("products_ownership", next)}
+        productsOther={data.products_other}
+        productsOwned={data.products_owned}
+        productsOwnership={data.products_ownership}
+      />
+    );
+  }
+
   if (stepId === "emergency") {
     return (
       <EmergencyContactStep
@@ -2509,9 +2267,8 @@ function StepBody({
           else set.delete(key);
           onUpdate("agreement_keys", Array.from(set));
         }}
-        summaryRows={STEPS.filter(
-          (step) => step.id !== "agreements" && step.id !== "ready",
-        ).map((step) => ({
+        summaryRows={STEPS.filter((step) => step.id !== "agreements").map(
+          (step) => ({
             label: SUMMARY_LABELS[step.id as StepId] ?? step.label,
             status: isStepComplete(step.id, data)
               ? "Complete"
@@ -2539,7 +2296,7 @@ function StepBody({
 
   if (stepId === "about") {
     return (
-      <div className="space-y-5">
+      <div className="space-y-4">
         <div className="space-y-1.5">
           <p className="text-sm font-medium text-[#1c133b]">Full name</p>
           <p
@@ -2554,40 +2311,53 @@ function StepBody({
             <FieldError message={issueFor("full_name")!} />
           ) : null}
         </div>
-        <div className="w-full max-w-sm">
-          {askForPhone ? (
-            <AuthPhoneField
-              className={cn(ONBOARDING_FIELD_CLASS, "min-h-11 w-full")}
-              error={
-                issueFor("phone")
-                  ? { type: "manual", message: issueFor("phone") }
-                  : undefined
-              }
-              htmlFor="onboarding-phone"
-              nationalNumber={nationalFromPhone(data.phone)}
-              onNationalNumberChange={(value) => {
-                const national = nationalFromPhone(value)
-                  .replace(/[^\d\s]/g, "")
-                  .replace(/^\s+/, "")
-                  .replace(/\s{2,}/g, " ");
-                onUpdate("phone", storedPhone(national));
-              }}
-              required
-            />
-          ) : (
-            <div className="space-y-1.5">
-              <p className="text-sm font-medium text-[#1c133b]">Phone number</p>
-              <p
-                className={cn(
-                  "flex min-h-11 w-full items-center gap-2 rounded-xl px-3.5 text-[15px] text-[#291845]",
-                  ONBOARDING_FIELD_CLASS,
-                )}
-              >
-                <UkFlag className="h-4 w-6 shrink-0 overflow-hidden rounded-[2px]" />
-                <span>{data.phone || "-"}</span>
-              </p>
+        <div className="flex flex-col gap-6 sm:flex-row sm:items-start">
+          <div className="w-full shrink-0 sm:w-[17.5rem]">
+            {askForPhone ? (
+              <AuthPhoneField
+                className={cn(ONBOARDING_FIELD_CLASS, "min-h-11 w-full")}
+                error={
+                  issueFor("phone")
+                    ? { type: "manual", message: issueFor("phone") }
+                    : undefined
+                }
+                htmlFor="onboarding-phone"
+                nationalNumber={nationalFromPhone(data.phone)}
+                onNationalNumberChange={(value) => {
+                  const national = nationalFromPhone(value)
+                    .replace(/[^\d\s]/g, "")
+                    .replace(/^\s+/, "")
+                    .replace(/\s{2,}/g, " ");
+                  onUpdate("phone", storedPhone(national));
+                }}
+                required
+              />
+            ) : (
+              <div className="space-y-1.5">
+                <p className="text-sm font-medium text-[#1c133b]">
+                  Phone number
+                </p>
+                <p
+                  className={cn(
+                    "flex min-h-11 w-full items-center gap-2 rounded-xl px-3.5 text-[15px] text-[#291845]",
+                    ONBOARDING_FIELD_CLASS,
+                  )}
+                >
+                  <UkFlag className="h-4 w-6 shrink-0 overflow-hidden rounded-[2px]" />
+                  <span>{data.phone || "-"}</span>
+                </p>
+              </div>
+            )}
+          </div>
+          <div className="flex flex-1 justify-center sm:px-4">
+            <div className="space-y-2 text-sm font-medium">
+              <span className="block">Years of experience</span>
+              <ExperienceStepper
+                onChange={(years) => onUpdate("years_experience", years)}
+                value={data.years_experience}
+              />
             </div>
-          )}
+          </div>
         </div>
         <p className="text-xs leading-5 text-[#6f6a82]">
           {askForPhone
@@ -2604,7 +2374,7 @@ function StepBody({
         <div className="space-y-1.5">
           <FormField
             htmlFor="onboarding-bio"
-            label="Tell us about yourself (optional)"
+            label="Tell us about yourself"
             multiline
             plain
           >
@@ -2619,57 +2389,6 @@ function StepBody({
           {issueFor("bio") ? (
             <FieldError message={issueFor("bio")!} />
           ) : null}
-        </div>
-        <div className="space-y-3 border-t border-[#e8e0d0] pt-5">
-          <h3 className="text-base font-semibold text-[#1c133b]">
-            A quick eligibility check
-          </h3>
-          {(
-            [
-              [
-                "eligibility_age",
-                "I am aged 18 or over.",
-              ],
-              [
-                "eligibility_right_to_work",
-                "I have permission to work in the UK as a self-employed cleaner.",
-              ],
-              [
-                "eligibility_bank",
-                "I have or can arrange a UK bank account.",
-              ],
-              [
-                "eligibility_self_employed",
-                "I understand this is a self-employed opportunity.",
-              ],
-            ] as const
-          ).map(([key, label]) => (
-            <label
-              className="flex items-start gap-3 text-sm leading-6 text-[#1c133b]"
-              key={key}
-            >
-              <input
-                checked={data[key]}
-                className="mt-1 h-4 w-4 shrink-0 accent-[#312c79]"
-                onChange={(event) => onUpdate(key, event.target.checked)}
-                type="checkbox"
-              />
-              <span>{label}</span>
-            </label>
-          ))}
-          {issueFor("eligibility") ? (
-            <FieldError message={issueFor("eligibility")!} />
-          ) : null}
-          <p className="text-xs leading-5 text-[#6f6a82]">
-            We will verify eligibility before activation. See our{" "}
-            <a
-              className="font-medium text-[#6a45b8] hover:underline"
-              href="/privacy"
-            >
-              privacy information
-            </a>
-            .
-          </p>
         </div>
       </div>
     );
@@ -3595,87 +3314,6 @@ function sameMinute(left: string | null, right: string | null) {
 
 const EXPERIENCE_MAX = 60;
 
-/** Prototype-style availability: day chips + weekly hours band (default day window). */
-function SimpleAvailabilityPicker({
-  error,
-  onChange,
-  onPreferredHours,
-  preferredHoursBand,
-  value,
-}: {
-  error?: string;
-  onChange: (next: AvailabilityDay[]) => void;
-  onPreferredHours: (next: string) => void;
-  preferredHoursBand: string;
-  value: AvailabilityDay[];
-}) {
-  function toggleDay(dayOfWeek: number) {
-    onChange(
-      value.map((day) => {
-        if (day.day_of_week !== dayOfWeek) return day;
-        const nextOn = !day.is_available;
-        return {
-          ...day,
-          end_time: nextOn
-            ? day.end_time || SIMPLE_AVAILABILITY_END
-            : day.end_time,
-          is_available: nextOn,
-          start_time: nextOn
-            ? day.start_time || SIMPLE_AVAILABILITY_START
-            : day.start_time,
-        };
-      }),
-    );
-  }
-
-  return (
-    <div className="space-y-6">
-      <div className="space-y-3">
-        <h3 className="text-lg font-bold tracking-[-0.02em] text-[#1c133b]">
-          Which days suit you?
-        </h3>
-        <p className="text-sm leading-6 text-[#5a5470]">
-          Pick the days you’re usually free. You can refine exact times later in
-          your Diary.
-        </p>
-        <div className="flex flex-wrap gap-2">
-          {DAY_CHIP_LABELS.map((label, dayOfWeek) => {
-            const day = value.find((item) => item.day_of_week === dayOfWeek);
-            const selected = Boolean(day?.is_available);
-            return (
-              <button
-                className={cn(
-                  "min-h-11 rounded-xl border-2 px-3.5 text-sm font-semibold transition touch-manipulation",
-                  selected
-                    ? "border-[#1c133b] bg-[#1c133b] text-white"
-                    : "border-[#1c133b]/35 bg-[#f9f6ef] text-[#1c133b] hover:border-[#1c133b]",
-                )}
-                key={label}
-                onClick={() => toggleDay(dayOfWeek)}
-                type="button"
-              >
-                {label}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-      <div className="space-y-3">
-        <h3 className="text-lg font-bold tracking-[-0.02em] text-[#1c133b]">
-          Preferred weekly hours
-        </h3>
-        <ChoicePills
-          label="Preferred hours per week"
-          onChange={onPreferredHours}
-          options={[...PREFERRED_HOURS_BANDS]}
-          value={preferredHoursBand || null}
-        />
-      </div>
-      {error ? <FieldError message={error} /> : null}
-    </div>
-  );
-}
-
 function ExperienceStepper({
   onChange,
   value,
@@ -4258,27 +3896,14 @@ function sanitizeOnboardingData(value: OnboardingData): OnboardingData {
     training_completed: stringList(value.training_completed),
     training_path: trainingPath,
     interview_scheduled_at: toIso(value.interview_scheduled_at),
-    availability: (value.availability ?? []).map((day) => {
-      const isAvailable = Boolean(day.is_available);
-      const start = String(day.start_time ?? "").trim();
-      const end = String(day.end_time ?? "").trim();
-      return {
-        day_of_week: Number(day.day_of_week),
-        end_time: isAvailable
-          ? end || SIMPLE_AVAILABILITY_END
-          : end,
-        end_time_2: String(day.end_time_2 ?? "").trim(),
-        is_available: isAvailable,
-        start_time: isAvailable
-          ? start || SIMPLE_AVAILABILITY_START
-          : start,
-        start_time_2: String(day.start_time_2 ?? "").trim(),
-      };
-    }),
-    eligibility_age: Boolean(value.eligibility_age),
-    eligibility_bank: Boolean(value.eligibility_bank),
-    eligibility_right_to_work: Boolean(value.eligibility_right_to_work),
-    eligibility_self_employed: Boolean(value.eligibility_self_employed),
+    availability: (value.availability ?? []).map((day) => ({
+      day_of_week: Number(day.day_of_week),
+      end_time: String(day.end_time ?? "").trim(),
+      end_time_2: String(day.end_time_2 ?? "").trim(),
+      is_available: Boolean(day.is_available),
+      start_time: String(day.start_time ?? "").trim(),
+      start_time_2: String(day.start_time_2 ?? "").trim(),
+    })),
     bio: String(value.bio ?? "").trim(),
     booking_preferences: stringList(value.booking_preferences),
     can_transport_equipment: (() => {
@@ -4416,19 +4041,11 @@ function validateStep(stepId: StepId, value: OnboardingData): FieldIssue | null 
     }
   }
 
-  if (stepId === "ready") {
-    if (!data.interview_scheduled_at) {
-      return issue(
-        "slot",
-        "Book your introduction call before opening the checklist.",
-      );
-    }
+  if (stepId === "services" && data.services.length === 0) {
+    return issue("services", "Select at least one service you offer.");
   }
 
-  if (stepId === "work") {
-    if (data.services.length === 0) {
-      return issue("services", "Select at least one service you offer.");
-    }
+  if (stepId === "hours") {
     const availableDays = data.availability.filter((day) => day.is_available);
     if (availableDays.length === 0) {
       return issue("hours", "Choose at least one day you are available.");
@@ -4439,11 +4056,47 @@ function validateStep(stepId: StepId, value: OnboardingData): FieldIssue | null 
         "Choose how many hours you’d prefer to work per week.",
       );
     }
-    if (!data.equipment_ownership) {
-      return issue("equipment", "Tell us whether you have cleaning equipment.");
+    if (availableDays.some((day) => !day.start_time || !day.end_time)) {
+      return issue("hours", "Set a start and end time for each available day.");
     }
-    if (!data.products_ownership) {
-      return issue("equipment", "Tell us whether you have cleaning products.");
+    if (availableDays.some((day) => day.start_time >= day.end_time)) {
+      return issue(
+        "hours",
+        "Availability end time must be later than start time.",
+      );
+    }
+    if (
+      availableDays.some(
+        (day) => !isWithinWorkingWindow(day.start_time, day.end_time),
+      )
+    ) {
+      return issue(
+        "hours",
+        `Set hours between ${WORKING_HOURS_MIN} and ${WORKING_HOURS_MAX}.`,
+      );
+    }
+    for (const day of availableDays) {
+      const start2 = day.start_time_2 ?? "";
+      const end2 = day.end_time_2 ?? "";
+      if (!start2 && !end2) continue;
+      if (!start2 || !end2) {
+        return issue(
+          "hours",
+          "Finish or remove the second time window on each day.",
+        );
+      }
+      if (!isWithinWorkingWindow(start2, end2)) {
+        return issue(
+          "hours",
+          `Set second windows between ${WORKING_HOURS_MIN} and ${WORKING_HOURS_MAX}, with the end after the start.`,
+        );
+      }
+      if (start2 < day.end_time) {
+        return issue(
+          "hours",
+          "A second time window must start after your first one ends.",
+        );
+      }
     }
   }
 
@@ -4612,6 +4265,15 @@ function validateStep(stepId: StepId, value: OnboardingData): FieldIssue | null 
     }
   }
 
+  if (stepId === "equipment") {
+    if (!data.equipment_ownership) {
+      return issue("equipment", "Tell us whether you have cleaning equipment.");
+    }
+    if (!data.products_ownership) {
+      return issue("equipment", "Tell us whether you have cleaning products.");
+    }
+  }
+
   if (stepId === "emergency") {
     if (data.emergency_name.length < 2) {
       return issue("emergency", "Enter your emergency contact’s full name.");
@@ -4668,21 +4330,10 @@ function validateStep(stepId: StepId, value: OnboardingData): FieldIssue | null 
     if (data.phone.length < 7) {
       return issue("phone", "Enter a valid phone number.");
     }
-    if (data.bio.length > 0 && data.bio.length < 20) {
+    if (data.bio.length < 20) {
       return issue(
         "bio",
-        "Write a little more about yourself (at least 20 characters), or leave it blank for now.",
-      );
-    }
-    if (
-      !data.eligibility_age ||
-      !data.eligibility_right_to_work ||
-      !data.eligibility_bank ||
-      !data.eligibility_self_employed
-    ) {
-      return issue(
-        "eligibility",
-        "Please confirm the eligibility statements. If you cannot confirm them, contact the team for guidance.",
+        "Write a little more about yourself (at least 20 characters).",
       );
     }
   }
@@ -4696,22 +4347,6 @@ function validateStep(stepId: StepId, value: OnboardingData): FieldIssue | null 
 
 /** Banner shown briefly when a step is saved and the cleaner moves on. */
 function stepSuccessMessage(stepId: StepId, value: OnboardingData) {
-  if (stepId === "coverage") {
-    return "Initial application ready — next, book your introduction call.";
-  }
-  if (stepId === "appointment" && value.interview_scheduled_at) {
-    return "Call booked — open your checklist when you’re ready.";
-  }
-  if (
-    isChecklistTaskId(stepId) &&
-    stepId !== "agreements" &&
-    stepId !== "utr" &&
-    stepId !== "dbs" &&
-    stepId !== "insurance" &&
-    stepId !== "emergency"
-  ) {
-    return "Saved — back to your checklist.";
-  }
   if (stepId === "utr" && value.utr_path === "have") {
     return "UTR submitted successfully!";
   }
@@ -4726,12 +4361,6 @@ function stepSuccessMessage(stepId: StepId, value: OnboardingData) {
 }
 
 function isStepComplete(stepId: StepId, value: OnboardingData) {
-  if (stepId === "ready") {
-    // Hub is “done” only when every checklist task is finished.
-    return CHECKLIST_TASK_IDS.every(
-      (id) => validateStep(id, value) === null,
-    );
-  }
   return validateStep(stepId, value) === null;
 }
 

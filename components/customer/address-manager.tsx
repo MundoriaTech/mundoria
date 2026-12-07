@@ -901,34 +901,18 @@ export function AddressAutocompleteInput({
     onPlaceSelected(place, typed);
     inputRef.current?.blur();
   }
-
-  function keepFieldVisible() {
-    // Pull the field toward the top of the visible area so the under-field
-    // list has room above the soft keyboard (Wecasa-style).
-    window.requestAnimationFrame(() => {
-      inputRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
-    });
-  }
-
-  const showMenu = Boolean(open && menuBox);
+  const showMenu = open && menuBox && menuBox.maxHeight > 0;
   return <div className="relative" ref={rootRef}>
     <FormField htmlFor={id} label={label} plain>
       <Input autoComplete="off" autoCapitalize="words" spellCheck={false} id={id} ref={inputRef} required value={value} placeholder=" "
         role="combobox" aria-autocomplete="list" aria-expanded={Boolean(showMenu)} aria-controls={listId}
         aria-activedescendant={showMenu && active >= 0 ? `${listId}-${active}` : undefined}
-        onFocus={() => {
-          setFocused(true);
-          keepFieldVisible();
-        }}
+        onFocus={() => setFocused(true)}
         onBlur={(event) => {
           if (menuPointer.current || menuRef.current?.contains(event.relatedTarget as Node)) return;
           setFocused(false); setOpen(false);
         }}
-        onChange={(event) => {
-          setQuery(event.target.value);
-          setFocused(true);
-          onQueryChange(event.target.value);
-        }}
+        onChange={(event) => { setQuery(event.target.value); setFocused(true); onQueryChange(event.target.value); }}
         onKeyDown={(event) => {
           if (event.nativeEvent.isComposing) return;
           if (event.key === "Escape") { setOpen(false); event.preventDefault(); event.stopPropagation(); }
@@ -946,9 +930,9 @@ export function AddressAutocompleteInput({
         }}
       />
     </FormField>
-    {showMenu && menuBox ? createPortal(<ul id={listId} aria-label="Address suggestions" aria-busy={loading} role="listbox" ref={menuRef}
+    {showMenu ? createPortal(<ul id={listId} aria-label="Address suggestions" aria-busy={loading} role="listbox" ref={menuRef}
       className="fixed z-[220] overflow-y-auto overscroll-contain rounded-xl border border-[#d9ccef] bg-white p-1 shadow-[0_16px_40px_rgba(28,19,59,0.18)]"
-      style={{ left: menuBox.left, top: menuBox.top, width: menuBox.width, maxHeight: menuBox.maxHeight }}>
+      style={{ left: menuBox.left, top: menuBox.top, width: menuBox.width, maxHeight: menuBox.maxHeight, transform: menuBox.upward ? "translateY(-100%)" : undefined }}>
       {loading ? <li role="presentation" className="space-y-2 px-3 py-3"><span className="sr-only" role="status">Searching addresses…</span><div aria-hidden className="h-4 w-4/5 animate-pulse rounded bg-muted" /><div aria-hidden className="h-3 w-1/2 animate-pulse rounded bg-muted" /></li> : null}
       {fetchError && !loading ? <li role="presentation" className="px-3 py-3 text-sm text-amber-800">{fetchError}</li> : null}
       {!loading && !fetchError && !suggestions.length ? <li role="presentation" className="px-3 py-3 text-sm text-muted-foreground">No addresses found. Try your postcode and street.</li> : null}

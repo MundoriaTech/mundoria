@@ -14,9 +14,6 @@ const TWO_FACTOR_EXEMPT = [
   "/auth",
   "/complete-profile",
   "/update-password",
-  // Local preview pages (e.g. cleaner onboarding) must stay reachable
-  // while an admin session is waiting on the authenticator code.
-  "/dev",
 ];
 const AUTH_ROUTES = ["/login", "/admin/login", "/signup", "/forgot-password"];
 

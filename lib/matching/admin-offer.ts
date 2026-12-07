@@ -62,12 +62,7 @@ export async function offerAdminAssignedJob(bookingId: string, cleanerId: string
 
   const serviceName = bookingServiceName(booking);
   const address = Array.isArray(booking.address) ? booking.address[0] : booking.address;
-  // Outbound cleaner links must never point at a local dev host.
-  const configuredAppUrl = (process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "");
-  const appUrl =
-    !configuredAppUrl || /localhost|127\.0\.0\.1/i.test(configuredAppUrl)
-      ? "https://www.mundoria.co.uk"
-      : configuredAppUrl;
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "";
   const wantsEmail =
     (cleaner?.notification_preferences as { email?: boolean } | null)?.email !== false;
 
