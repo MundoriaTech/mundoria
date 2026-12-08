@@ -34,7 +34,9 @@ export function buildAppAuthLink({
   redirectTo: string;
   type: AuthLinkType;
 }) {
-  const url = new URL("/auth/callback", appUrl);
+  // /auth/confirm asks for a click before the token is used, so mail
+  // scanners that open links ahead of the recipient can't burn it.
+  const url = new URL("/auth/confirm", appUrl);
   url.searchParams.set("token_hash", hashedToken);
   url.searchParams.set("type", type);
 

@@ -35,15 +35,35 @@ const OTP_TYPES = new Set<string>([
 
 export async function GET(request: Request) {
   const requestUrl = new URL(request.url);
-  const code = requestUrl.searchParams.get("code");
-  const tokenHash = requestUrl.searchParams.get("token_hash");
-  const otpTypeRaw = requestUrl.searchParams.get("type");
+  return completeAuth(requestUrl, requestUrl.searchParams);
+}
+
+/**
+ * Email links land on /auth/confirm, which posts here when the person presses
+ * Continue. Mail scanners (Outlook Safe Links and similar) open GET links
+ * before the recipient does and would burn the one-time token otherwise.
+ */
+export async function POST(request: Request) {
+  const requestUrl = new URL(request.url);
+  const form = await request.formData().catch(() => null);
+  const params = new URLSearchParams();
+  for (const key of ["token_hash", "type", "next"]) {
+    const value = form?.get(key);
+    if (typeof value === "string" && value) params.set(key, value);
+  }
+  return completeAuth(requestUrl, params);
+}
+
+async function completeAuth(requestUrl: URL, params: URLSearchParams) {
+  const code = params.get("code");
+  const tokenHash = params.get("token_hash");
+  const otpTypeRaw = params.get("type");
   const jar = cookies();
   const requestedNext =
-    requestUrl.searchParams.get("next") ??
+    params.get("next") ??
     parseOAuthNext(jar.get(OAUTH_NEXT_COOKIE)?.value);
   const requestedRole =
-    parseOAuthRole(requestUrl.searchParams.get("role")) ??
+    parseOAuthRole(params.get("role")) ??
     parseOAuthRole(jar.get(OAUTH_ROLE_COOKIE)?.value);
 
   const supabase = createRouteHandlerClient({ cookies });
@@ -60,9 +80,7 @@ export async function GET(request: Request) {
     sessionError = error;
   } else {
     return clearOAuthIntent(
-      NextResponse.redirect(
-        new URL("/login?error=Unable%20to%20complete%20sign-in", requestUrl.origin),
-      ),
+      redirect(new URL("/login?error=Unable%20to%20complete%20sign-in", requestUrl.origin)),
       requestUrl.protocol === "https:",
     );
   }
@@ -105,7 +123,7 @@ export async function GET(request: Request) {
       }
     }
 
-    const authLinkType = requestUrl.searchParams.get("type");
+    const authLinkType = params.get("type");
     const pendingAccountValidation =
       user?.user_metadata?.send_welcome_on_email_link === true;
     const showAccountValidated =
@@ -201,12 +219,20 @@ export async function GET(request: Request) {
     );
   }
 
+  // A used or expired reset link: offer a fresh one rather than a dead end.
+  const failure =
+    otpTypeRaw === "recovery"
+      ? "/forgot-password?expired=1"
+      : "/login?error=That%20link%20has%20expired%20or%20was%20already%20used.%20Please%20sign%20in%20or%20request%20a%20new%20one.";
   return clearOAuthIntent(
-    NextResponse.redirect(
-      new URL("/login?error=Unable%20to%20complete%20sign-in", requestUrl.origin),
-    ),
+    redirect(new URL(failure, requestUrl.origin)),
     requestUrl.protocol === "https:",
   );
+}
+
+/** 303 so a POST from /auth/confirm continues as a GET. */
+function redirect(url: URL) {
+  return NextResponse.redirect(url, 303);
 }
 
 function finishAuthRedirect(requestUrl: URL, destination: URL, emailConfirmed: boolean) {
@@ -214,7 +240,7 @@ function finishAuthRedirect(requestUrl: URL, destination: URL, emailConfirmed: b
     ? confirmedEmailUrl(requestUrl.origin, `${destination.pathname}${destination.search}`)
     : destination;
   return clearOAuthIntent(
-    NextResponse.redirect(target),
+    redirect(target),
     requestUrl.protocol === "https:",
   );
 }

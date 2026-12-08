@@ -13,7 +13,7 @@ export const metadata = {
 export default function ForgotPasswordPage({
   searchParams,
 }: {
-  searchParams: { from?: string; redirectTo?: string };
+  searchParams: { expired?: string; from?: string; redirectTo?: string };
 }) {
   const isAdmin = searchParams.from === "admin";
   const isCleaner = searchParams.from === "cleaner";
@@ -37,9 +37,12 @@ export default function ForgotPasswordPage({
       : bookingSignIn
         ? "Back to booking"
         : "Back to sign in";
-  const description = isAdmin
-    ? "Enter your admin email and we’ll send you a secure reset link."
-    : "Enter your email and we’ll send you a secure reset link.";
+  const expired = searchParams.expired === "1";
+  const description = expired
+    ? "That link has expired or was already used. Enter your email and we’ll send you a new one."
+    : isAdmin
+      ? "Enter your admin email and we’ll send you a secure reset link."
+      : "Enter your email and we’ll send you a secure reset link.";
 
   const form = (
     <ForgotPasswordForm
