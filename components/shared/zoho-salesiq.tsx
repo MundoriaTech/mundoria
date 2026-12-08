@@ -133,12 +133,24 @@ function closeButton() {
 }
 
 let chatWasOpen = false;
+let followTimer = 0;
+
+/** The window slides in after it opens: keep the close button on its corner. */
+function followChatWindow(on: boolean) {
+  if (on && !followTimer) {
+    followTimer = window.setInterval(() => syncChatWindow(), 300);
+  } else if (!on && followTimer) {
+    window.clearInterval(followTimer);
+    followTimer = 0;
+  }
+}
 
 function syncChatWindow() {
   const wrap = chatWindow();
   const button = document.getElementById(CLOSE_BUTTON_ID);
   if (!wrap) {
     chatWasOpen = false;
+    followChatWindow(false);
     if (button) button.style.display = "none";
     return;
   }
@@ -151,6 +163,7 @@ function syncChatWindow() {
       return;
     }
     chatWasOpen = true;
+    followChatWindow(true);
   }
   const rect = wrap.getBoundingClientRect();
   const target = closeButton();
