@@ -19,6 +19,8 @@ import {
   serviceDefinition,
 } from "@/lib/customer/services";
 import { createRecurringFollowOnBookings } from "@/lib/bookings/recurring";
+import { completeBookingDraft, getBookingDraftByToken } from "@/lib/bookings/drafts";
+import { bookingNoticeError, isPreparedScheduleForCustomer } from "@/lib/bookings/prepared-booking";
 import { attributeBooking } from "@/lib/sales/attribution";
 import {
   resolveFirstVisitOffer,
@@ -75,6 +77,17 @@ export async function POST(request: Request) {
   }
 
   const admin = createAdminClient();
+  const confirmedDraftToken = parsed.data.resumeToken;
+  const customerId = user.id;
+  async function closeConfirmedDraft(bookingId: string) {
+    if (!confirmedDraftToken) return;
+    try {
+      await completeBookingDraft({ bookingId, resumeToken: confirmedDraftToken, userId: customerId });
+    } catch (error) {
+      // The booking already exists; draft cleanup must not report it as failed.
+      Sentry.captureException(error);
+    }
+  }
   const { data: roleProfile } = await admin
     .from("profiles")
     .select("role,restricted_at,closed_at")
@@ -195,12 +208,35 @@ export async function POST(request: Request) {
     .eq("customer_id", user.id)
     .maybeSingle();
   if (existingBooking) {
+    await closeConfirmedDraft(existingBooking.id);
     return NextResponse.json({
       bookingId: existingBooking.id,
       matching: { matched: false },
       reused: true,
     });
   }
+
+  // Repeated successful confirmation returns above, even after the draft closes.
+  // A new booking must still match the schedule/length for which the card was saved.
+  const quotedHours = Number(metadata.requested_hours ??
+    (Number(metadata.work_hours) - Number(metadata.offer_free_hours ?? 0)));
+  if (
+    metadata.scheduled_date !== parsed.data.scheduledDate ||
+    metadata.scheduled_time !== parsed.data.scheduledTime ||
+    !Number.isFinite(quotedHours) ||
+    Math.abs(quotedHours - parsed.data.estimatedDurationHours) > 0.001
+  ) {
+    return NextResponse.json(
+      { error: "Your booking details changed. Review them and confirm your card again." },
+      { status: 400 },
+    );
+  }
+  const resumedDraft = parsed.data.resumeToken
+    ? await getBookingDraftByToken(parsed.data.resumeToken).catch(() => null)
+    : null;
+  const preparedExempt = isPreparedScheduleForCustomer(resumedDraft, user.id, parsed.data);
+  const noticeError = bookingNoticeError(parsed.data, preparedExempt);
+  if (noticeError) return NextResponse.json({ error: noticeError }, { status: 400 });
 
   const metadataOfferHours = Number(metadata.offer_free_hours ?? 0);
   const metadataWorkHours = Number(metadata.work_hours ?? 0);
@@ -370,6 +406,10 @@ export async function POST(request: Request) {
       );
     }
   }
+
+  // Close the draft before optional integrations. A lost response must not leave
+  // a successfully created booking looking unfinished.
+  await closeConfirmedDraft(booking.id as string);
 
   // After the add-ons are saved, so each follow-on copies them.
   // Self-serve or rep-assisted, and which rep gets the credit.

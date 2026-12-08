@@ -5,7 +5,13 @@ export function dashboardForRole(role: UserRole) {
 }
 
 export function safeRedirectPath(value: string | null, fallback: string) {
-  return value?.startsWith("/") && !value.startsWith("//") ? value : fallback;
+  if (!value?.startsWith("/") || value.startsWith("//") || /[\\\u0000-\u0020\u007f]/.test(value)) return fallback;
+  try {
+    return new URL(value, "https://mundoria.invalid").origin === "https://mundoria.invalid"
+      ? value : fallback;
+  } catch {
+    return fallback;
+  }
 }
 
 /** Customer booking / account paths cleaners must not land on after auth. */

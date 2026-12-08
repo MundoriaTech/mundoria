@@ -4,6 +4,7 @@ import { alertAdmins } from "@/lib/notifications/admin";
 import { outreachEnabled } from "@/lib/outreach/config";
 import type { BookingDraft } from "@/types/customer";
 import { randomBytes } from "crypto";
+import { preservePreparedSchedule } from "@/lib/bookings/prepared-booking";
 
 const FIRST_REMINDER_AFTER_MS = 45 * 60 * 1000;
 const SECOND_REMINDER_AFTER_MS = 24 * 60 * 60 * 1000;
@@ -67,22 +68,31 @@ export async function upsertBookingDraftLead(input: {
   if (resumeToken) {
     const { data: existing } = await admin
       .from("booking_drafts")
-      .select("id,completed_at,resume_token")
+      .select("id,completed_at,resume_token,user_id,email,prepared_by,draft")
       .eq("resume_token", resumeToken)
       .maybeSingle();
     if (existing && !existing.completed_at) {
-      const { data, error } = await admin
+      if (existing.user_id && input.userId && existing.user_id !== input.userId) {
+        throw new Error("Sign in with the customer account this booking was prepared for.");
+      }
+      let query = admin
         .from("booking_drafts")
         .update({
           current_step: input.currentStep ?? null,
-          draft: input.draft,
-          email,
+          draft: preservePreparedSchedule(input.draft, existing),
+          email: existing.prepared_by ? existing.email : email,
           // Only change the marketing choice when we actually know it.
           ...(input.marketingOptIn === undefined ? {} : { marketing_opt_in: input.marketingOptIn }),
           updated_at: now,
           ...(input.userId ? { user_id: input.userId } : {}),
         })
         .eq("id", existing.id)
+        .is("completed_at", null);
+      // Do not reassign a draft if another request claimed it meanwhile.
+      query = existing.user_id
+        ? query.eq("user_id", existing.user_id)
+        : query.is("user_id", null);
+      const { data, error } = await query
         .select("id,resume_token")
         .single();
       if (error) throw new Error(error.message);
@@ -95,7 +105,7 @@ export async function upsertBookingDraftLead(input: {
     .from("booking_drafts")
     .insert({
       current_step: input.currentStep ?? null,
-      draft: input.draft,
+      draft: preservePreparedSchedule(input.draft),
       email,
       marketing_opt_in: Boolean(input.marketingOptIn),
       resume_token: resumeToken,
@@ -126,6 +136,9 @@ export async function claimBookingDraftForUser(
   userId: string,
 ) {
   const admin = createAdminClient();
+  const row = await getBookingDraftByToken(token);
+  if (!row || row.completed_at || (row.user_id && row.user_id !== userId)) return null;
+  if (row.user_id === userId) return row;
   const { data, error } = await admin
     .from("booking_drafts")
     .update({
@@ -133,6 +146,7 @@ export async function claimBookingDraftForUser(
       user_id: userId,
     })
     .eq("resume_token", token)
+    .is("user_id", null)
     .is("completed_at", null)
     .select("id,resume_token,email")
     .maybeSingle();
@@ -143,12 +157,20 @@ export async function claimBookingDraftForUser(
 export async function completeBookingDraft(input: {
   bookingId: string;
   resumeToken?: string | null;
-  userId?: string | null;
+  userId: string;
 }) {
   const admin = createAdminClient();
+  const { data: booking, error: bookingError } = await admin
+    .from("bookings")
+    .select("id")
+    .eq("id", input.bookingId)
+    .eq("customer_id", input.userId)
+    .maybeSingle();
+  if (bookingError) throw new Error(bookingError.message);
+  if (!booking) throw new Error("Booking not found for this customer.");
   const now = new Date().toISOString();
   if (input.resumeToken) {
-    await admin
+    const { error } = await admin
       .from("booking_drafts")
       .update({
         completed_at: now,
@@ -156,7 +178,9 @@ export async function completeBookingDraft(input: {
         updated_at: now,
       })
       .eq("resume_token", input.resumeToken)
+      .eq("user_id", input.userId)
       .is("completed_at", null);
+    if (error) throw new Error(error.message);
   }
   if (input.userId) {
     // Their other open attempts close, but only the draft above becomes this

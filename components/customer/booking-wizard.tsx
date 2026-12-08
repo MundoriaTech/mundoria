@@ -80,6 +80,7 @@ import {
   slotsFinishingByWindowEnd,
 } from "@/components/shared/time-slot-picker";
 import { Button } from "@/components/ui/button";
+import { hoursFromNow } from "@/lib/bookings/lead-time";
 import { trackCrmEvent } from "@/lib/analytics/crm-events";
 import {
   trackMetaAddPaymentInfo,
@@ -395,6 +396,7 @@ export function BookingWizard({
   requestedPro = null,
   requestedProCoverage = [],
   resumePrepared = false,
+  resumeToken = null,
   returnTo = null,
   suggestFromHistory = true,
   userId,
@@ -420,6 +422,8 @@ export function BookingWizard({
   requestedProCoverage?: string[];
   /** The resumed draft was prepared by an admin (short-notice rules apply). */
   resumePrepared?: boolean;
+  /** Server-validated continuation token, retained across auth and refresh. */
+  resumeToken?: string | null;
   returnTo?: string | null;
   suggestFromHistory?: boolean;
   userId: string | null;
@@ -457,10 +461,11 @@ export function BookingWizard({
   /** Resumed draft was prepared by an admin on the customer's behalf. */
   const [preparedResume, setPreparedResume] = useState(resumePrepared);
   const [hydrated, setHydrated] = useState(false);
-  const [draftResumeToken, setDraftResumeToken] = useState<string | null>(null);
+  const [draftResumeToken, setDraftResumeToken] = useState<string | null>(resumeToken);
   const draftSyncTimerRef = useRef<number | null>(null);
   const [authMode, setAuthMode] = useState<BookingAuthMode>("ask");
   const [authVerifyPending, setAuthVerifyPending] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
   const [promoFeedback, setPromoFeedback] = useState<string | null>(null);
   const [promoAmount, setPromoAmount] = useState<number | null>(null);
   const [pricing, setPricing] = useState<ServicePricingConfig>(
@@ -684,6 +689,26 @@ export function BookingWizard({
   useEffect(() => {
     allowBookingPersist = true;
     persistBookingRef.current = true;
+    // A server-resolved continuation is authoritative over another local draft.
+    // This also works when storage is blocked or the link opens on a new device.
+    if (!fresh && resumeToken && initialDraft) {
+      const params = new URLSearchParams(window.location.search);
+      const steps = getFlowSteps({ ...blankDraft, ...initialDraft }, {
+        entryLock,
+        includeCleanerChoice: knownCleaners.length > 0,
+        signedIn: Boolean(userId),
+      });
+      setDraft({ ...blankDraft, ...initialDraft });
+      setPreparedResume(resumePrepared);
+      setDraftResumeToken(resumeToken);
+      setStepIndex(resolveFlowStepIndex(steps, params.get("step") ?? "checkout"));
+      if (params.get("auth") === "signin" || params.get("error")) setAuthMode("signin");
+      setAuthVerifyPending(params.get("verify") === "1");
+      setAuthError(params.get("error"));
+      writeDraftResumeToken(resumeToken);
+      setHydrated(true);
+      return;
+    }
     try {
       if (fresh) {
         const keptAddress = readStoredAddressFields();
@@ -739,6 +764,7 @@ export function BookingWizard({
         : storedStepRaw;
       const urlAuth = urlParams.get("auth");
       const urlVerify = urlParams.get("verify") === "1";
+      setAuthError(urlParams.get("error"));
       if (urlAuth === "signin" || urlVerify) {
         setAuthMode("signin");
         if (urlVerify) setAuthVerifyPending(true);
@@ -1021,18 +1047,18 @@ export function BookingWizard({
             current.contactEmail ||
             "",
         }));
-        if (
-          result.currentStep &&
-          isBookingFlowStepId(result.currentStep)
-        ) {
+        const requestedStep = params.get("step") ?? result.currentStep;
+        if (requestedStep && isBookingFlowStepId(requestedStep)) {
           const nextIndex = resolveFlowStepIndex(
             flowStepsRef.current,
-            result.currentStep,
+            requestedStep,
           );
           historyWriteModeRef.current = "replace";
           setStepIndex(nextIndex);
         }
-        params.delete("draft");
+        // The server needs this token after refresh / OAuth / password setup.
+        // Keeping it also avoids relying on storage in a different browser.
+        params.set("draft", result.resumeToken ?? token);
         const cleaned = params.toString();
         window.history.replaceState(
           window.history.state,
@@ -1072,7 +1098,11 @@ export function BookingWizard({
 
   useEffect(() => {
     if (!hydrated || !allowBookingPersist || !persistBookingRef.current) return;
-    window.localStorage.setItem(BOOKING_DRAFT_KEY, JSON.stringify(draft));
+    try {
+      window.localStorage.setItem(BOOKING_DRAFT_KEY, JSON.stringify(draft));
+    } catch {
+      // The continuation URL and server draft still work with storage blocked.
+    }
   }, [draft, hydrated]);
 
   // Persist lead email server-side once valid so abandoned reminders can fire.
@@ -1162,7 +1192,11 @@ export function BookingWizard({
 
   useEffect(() => {
     if (!hydrated || !allowBookingPersist || !persistBookingRef.current) return;
-    window.localStorage.setItem(BOOKING_STEP_KEY, stepId);
+    try {
+      window.localStorage.setItem(BOOKING_STEP_KEY, stepId);
+    } catch {
+      // URL history still preserves the step.
+    }
   }, [hydrated, stepId]);
 
   useEffect(() => {
@@ -2251,6 +2285,8 @@ export function BookingWizard({
         ) : (
           <CheckoutAuthGate
             authMode={authMode}
+            initialError={authError}
+            resumeToken={draftResumeToken}
             initialEmail={draft.contactEmail}
             initialVerifyPending={authVerifyPending}
             onModeChange={(mode) => {
@@ -2573,11 +2609,15 @@ export function BookingWizard({
 
 function CheckoutAuthGate({
   authMode,
+  initialError,
+  resumeToken,
   initialEmail = "",
   initialVerifyPending = false,
   onModeChange,
 }: {
   authMode: BookingAuthMode;
+  initialError?: string | null;
+  resumeToken?: string | null;
   initialEmail?: string;
   initialVerifyPending?: boolean;
   onModeChange: (mode: BookingAuthMode) => void;
@@ -2615,6 +2655,8 @@ function CheckoutAuthGate({
           hideTitle
           initialEmail={initialEmail}
           initialVerifyPending={initialVerifyPending}
+          initialError={initialError}
+          resumeToken={resumeToken}
           mode={authMode}
           onModeChange={onModeChange}
         />
@@ -4178,6 +4220,7 @@ function DateStep({
           <TimeSection
             draft={draft}
             durationHours={durationHours}
+            minLeadHours={minLeadHours}
             update={update}
           />
         </div>
@@ -4198,10 +4241,12 @@ function DateStep({
 function TimeSection({
   draft,
   durationHours,
+  minLeadHours,
   update,
 }: {
   draft: BookingDraft;
   durationHours: number;
+  minLeadHours: number;
   update: <K extends keyof BookingDraft>(
     key: K,
     value: BookingDraft[K],
@@ -4212,10 +4257,13 @@ function TimeSection({
   const flexPromptSeenRef = useRef(false);
   const maxTimeSlots = 7; // 1 preferred + up to 6 alternates (schema limit)
 
-  // Minimum lead time is enforced on the calendar date; all daytime slots are open.
+  // The first permitted day can still contain past / under-notice slots.
   const allowedSlots = useMemo(
-    () => slotsFinishingByWindowEnd(durationHours),
-    [durationHours],
+    () => slotsFinishingByWindowEnd(durationHours).filter((slot) => {
+      const hours = hoursFromNow(draft.scheduledDate, slot);
+      return hours > 0 && hours >= minLeadHours;
+    }),
+    [durationHours, draft.scheduledDate, minLeadHours],
   );
   const allowed = useMemo(() => new Set(allowedSlots), [allowedSlots]);
 
@@ -4436,6 +4484,9 @@ function CheckoutStep({
   const [error, setError] = useState<string | null>(null);
   const [processing, setProcessing] = useState(false);
   const payingRef = useRef(false);
+  // Keep the same confirmed card attempt when the booking response is lost.
+  // A retry must not create a fresh SetupIntent and a second booking.
+  const pendingConfirmationRef = useRef<({ setupIntentId: string } & Record<string, unknown>) | null>(null);
   const [paymentPhase, setPaymentPhase] = useState<
     "idle" | "saving" | "saving_card" | "confirming"
   >("idle");
@@ -4455,8 +4506,10 @@ function CheckoutStep({
     null,
   );
   const draftRef = useRef(draft);
+  const draftResumeTokenRef = useRef(draftResumeToken);
   const resolvedAddressRef = useRef(resolvedAddress);
   draftRef.current = draft;
+  draftResumeTokenRef.current = draftResumeToken;
   resolvedAddressRef.current = resolvedAddress;
   const usingNewCard = selectedPaymentMethodId === "new" || !savedCards.length;
   const selectedSavedCard =
@@ -4539,7 +4592,7 @@ function CheckoutStep({
   }, [userId]);
 
   useEffect(() => {
-    onProcessingChange?.(processing);
+    onProcessingChange?.(processing || Boolean(pendingConfirmationRef.current));
   }, [onProcessingChange, processing]);
 
   async function ensureSavedAddress(
@@ -4647,11 +4700,14 @@ function CheckoutStep({
 
   async function finishBooking(setupIntentId: string, payload: object) {
     setPaymentPhase("confirming");
+    const attempt = pendingConfirmationRef.current ?? {
+      ...payload,
+      resumeToken: draftResumeTokenRef.current ?? undefined,
+      setupIntentId,
+    };
+    pendingConfirmationRef.current = attempt;
     const bookingResponse = await fetch("/api/bookings", {
-      body: JSON.stringify({
-        ...payload,
-        setupIntentId,
-      }),
+      body: JSON.stringify(attempt),
       headers: { "Content-Type": "application/json" },
       method: "POST",
     });
@@ -4661,6 +4717,12 @@ function CheckoutStep({
       recurringError?: string | null;
     };
     if (!bookingResponse.ok || !booking.bookingId) {
+      // A definite validation rejection permits editing and a new attempt.
+      // Network errors, timeouts and server errors have an uncertain outcome.
+      if (bookingResponse.status >= 400 && bookingResponse.status < 500 &&
+          bookingResponse.status !== 408 && bookingResponse.status !== 429) {
+        pendingConfirmationRef.current = null;
+      }
       throw new Error(booking.error ?? "Unable to create booking.");
     }
 
@@ -4687,8 +4749,8 @@ function CheckoutStep({
       service_location: locationParts.length ? locationParts.join(", ") : null,
     });
 
-    if (draftResumeToken) {
-      void fetch(`/api/booking-drafts/${draftResumeToken}/complete`, {
+    if (draftResumeTokenRef.current) {
+      void fetch(`/api/booking-drafts/${draftResumeTokenRef.current}/complete`, {
         body: JSON.stringify({ bookingId: booking.bookingId }),
         headers: { "Content-Type": "application/json" },
         method: "POST",
@@ -4738,11 +4800,17 @@ function CheckoutStep({
       setProcessing(true);
       setPaymentPhase("saving");
       try {
+        const pending = pendingConfirmationRef.current;
+        if (pending) {
+          await finishBooking(pending.setupIntentId, pending);
+          event.complete("success");
+          return;
+        }
         const savedAddress = await ensureSavedAddress();
         const payload = bookingPayload(savedAddress);
         setPaymentPhase("saving_card");
         const setupResponse = await fetch("/api/bookings/payment-intent", {
-          body: JSON.stringify({ ...payload, resumeToken: draftResumeToken ?? undefined }),
+          body: JSON.stringify({ ...payload, resumeToken: draftResumeTokenRef.current ?? undefined }),
           headers: { "Content-Type": "application/json" },
           method: "POST",
         });
@@ -4820,12 +4888,13 @@ function CheckoutStep({
     event.preventDefault();
     setError(null);
     if (payingRef.current || processing) return;
-    if (!stripe) return;
+    const pending = pendingConfirmationRef.current;
+    if (!pending && !stripe) return;
 
     const reuseSavedCard =
       Boolean(selectedSavedCard) && selectedPaymentMethodId !== "new";
 
-    if (!reuseSavedCard) {
+    if (!pending && !reuseSavedCard) {
       if (!elements) return;
       const card = elements.getElement(CardElement);
       if (!card) {
@@ -4845,6 +4914,11 @@ function CheckoutStep({
       metadata: { savedCard: reuseSavedCard },
     });
     try {
+      if (pending) {
+        paymentStage = "booking";
+        await finishBooking(pending.setupIntentId, pending);
+        return;
+      }
       const savedAddress = await ensureSavedAddress();
       const payload = bookingPayload(savedAddress);
 
@@ -4891,7 +4965,7 @@ function CheckoutStep({
         }
 
         const { error: stripeError, setupIntent } =
-          await stripe.confirmCardSetup(setup.clientSecret, {
+          await stripe!.confirmCardSetup(setup.clientSecret, {
             payment_method: {
               card,
               billing_details: {
@@ -4956,6 +5030,7 @@ function CheckoutStep({
           plain
         >
           <textarea
+            disabled={Boolean(pendingConfirmationRef.current)}
             id="checkout-special-requirements"
             maxLength={SPECIAL_INSTRUCTIONS_MAX}
             onChange={(event) =>
@@ -4972,7 +5047,7 @@ function CheckoutStep({
 
       <div className="mt-6">
         <p className="font-semibold text-[#1c133b]">Your payment method</p>
-        {paymentRequest && !processing ? (
+        {paymentRequest && !processing && !pendingConfirmationRef.current ? (
           <div className="mt-3 space-y-3">
             <PaymentRequestButtonElement
               options={{
@@ -5009,6 +5084,7 @@ function CheckoutStep({
                       : "border-[#e4daf5] hover:border-[#c9b8ef]",
                   )}
                   key={card.id}
+                  disabled={Boolean(pendingConfirmationRef.current)}
                   onClick={() => setSelectedPaymentMethodId(card.id)}
                   type="button"
                 >
@@ -5208,12 +5284,15 @@ function CheckoutStep({
       {error ? (
         <div className="mt-4">
           <ActionError message={error} title="Couldn’t complete booking" />
+          {pendingConfirmationRef.current ? (
+            <p className="mt-2 text-sm">Your confirmation may already have gone through. Choose “Check booking” to check the same request before making any changes.</p>
+          ) : null}
         </div>
       ) : null}
 
       <Button
         className="mt-6 hidden min-h-12 w-full rounded-full bg-[#6a45b8] text-base touch-manipulation hover:bg-[#5a38a3] lg:inline-flex"
-        disabled={!stripe || processing || cardsLoading}
+        disabled={(!stripe && !pendingConfirmationRef.current) || processing || cardsLoading}
         size="lg"
         type="submit"
       >
@@ -5229,14 +5308,14 @@ function CheckoutStep({
                 : "Confirming booking…"}
           </span>
         ) : (
-          "Book my cleaning"
+          pendingConfirmationRef.current ? "Check booking" : "Book my cleaning"
         )}
       </Button>
 
       <div data-booking-footer className="fixed inset-x-0 bottom-0 z-[70] border-t border-[#e8e0d0]/80 bg-[#f9f6ef]/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur-sm lg:hidden">
         <Button
           className="min-h-12 w-full rounded-full bg-[#6a45b8] text-base touch-manipulation hover:bg-[#5a38a3]"
-          disabled={!stripe || processing || cardsLoading}
+          disabled={(!stripe && !pendingConfirmationRef.current) || processing || cardsLoading}
           size="lg"
           type="submit"
         >
@@ -5252,7 +5331,7 @@ function CheckoutStep({
                   : "Confirming booking…"}
             </span>
           ) : (
-            "Book my cleaning"
+            pendingConfirmationRef.current ? "Check booking" : "Book my cleaning"
           )}
         </Button>
       </div>

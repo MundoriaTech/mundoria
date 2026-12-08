@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { bookingDurationSchema } from "@/lib/bookings/duration";
 
 const serviceType = z.enum([
   "regular",
@@ -85,12 +86,12 @@ export const bookingDraftSchema = z.object({
     .max(8, "Please choose up to 8 pet types.")
     .default([]),
   scheduledDate: z.string().date(),
-  scheduledTime: z.string().regex(/^\d{2}:\d{2}$/),
+  scheduledTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
   alternateTimes: z
-    .array(z.string().regex(/^\d{2}:\d{2}$/))
+    .array(z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/))
     .max(6, "Please choose up to 7 time slots (one preferred, plus alternatives).")
     .default([]),
-  estimatedDurationHours: z.number().min(1).max(12),
+  estimatedDurationHours: bookingDurationSchema,
   /** Draft room counts from the rooms step, preferred over saved address for pricing. */
   numBedrooms: z.number().int().min(0).nullable().optional(),
   numBathrooms: z.number().int().min(0).nullable().optional(),
