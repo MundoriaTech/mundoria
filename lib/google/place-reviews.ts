@@ -73,6 +73,19 @@ function mapPlace(place: PlacePayload): GooglePlaceReviews | null {
   };
 }
 
+/** Why the listing couldn't be loaded (safe to show: no secrets, no Google text). */
+export type GoogleReviewsStatus =
+  | "ok"
+  | "no_api_key"
+  | "place_search_failed"
+  | "place_not_found"
+  | "details_failed"
+  | "not_mundoria_or_no_rating"
+  | "error";
+
+let lastStatus: GoogleReviewsStatus = "ok";
+let lastHttp: number | null = null;
+
 async function placeDetails(id: string, key: string) {
   const response = await fetch(
     `https://places.googleapis.com/v1/places/${encodeURIComponent(id)}`,
@@ -85,8 +98,14 @@ async function placeDetails(id: string, key: string) {
       next: { revalidate: 3600 },
     },
   );
-  if (!response.ok) return null;
-  return mapPlace((await response.json()) as PlacePayload);
+  if (!response.ok) {
+    lastStatus = "details_failed";
+    lastHttp = response.status;
+    return null;
+  }
+  const mapped = mapPlace((await response.json()) as PlacePayload);
+  if (!mapped) lastStatus = "not_mundoria_or_no_rating";
+  return mapped;
 }
 
 async function findPlaceId(key: string) {
@@ -109,7 +128,11 @@ async function findPlaceId(key: string) {
       next: { revalidate: 3600 },
     },
   );
-  if (!response.ok) return null;
+  if (!response.ok) {
+    lastStatus = "place_search_failed";
+    lastHttp = response.status;
+    return null;
+  }
   const payload = (await response.json()) as {
     places?: Array<{ displayName?: { text?: string }; id?: string }>;
   };
@@ -118,17 +141,29 @@ async function findPlaceId(key: string) {
   const match = payload.places?.find((place) =>
     /mundoria/i.test(place.displayName?.text ?? ""),
   );
+  if (!match?.id) lastStatus = "place_not_found";
   return match?.id ?? null;
 }
 
 export async function getGooglePlaceReviews(): Promise<GooglePlaceReviews | null> {
+  return (await getGooglePlaceReviewsWithStatus()).reviews;
+}
+
+/** Listing plus a coarse reason code when it couldn't be loaded. */
+export async function getGooglePlaceReviewsWithStatus(): Promise<{
+  http: number | null;
+  reviews: GooglePlaceReviews | null;
+  status: GoogleReviewsStatus;
+}> {
+  lastStatus = "ok";
+  lastHttp = null;
   const key = apiKey();
-  if (!key) return null;
+  if (!key) return { http: null, reviews: null, status: "no_api_key" };
   try {
     const id = await findPlaceId(key);
-    if (!id) return null;
-    return await placeDetails(id, key);
+    const reviews = id ? await placeDetails(id, key) : null;
+    return { http: lastHttp, reviews, status: reviews ? "ok" : lastStatus };
   } catch {
-    return null;
+    return { http: null, reviews: null, status: "error" };
   }
 }

@@ -23,6 +23,7 @@ export function directoryReviewsToLandingReviews(
       name,
       quote: review.body,
       rating: review.score,
+      source: "mundoria" as const,
     };
   });
 }

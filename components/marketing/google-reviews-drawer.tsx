@@ -10,7 +10,7 @@ import {
 } from "@/lib/google/place-reviews";
 import { cn } from "@/lib/utils";
 
-function GoogleMark({ className }: { className?: string }) {
+export function GoogleMark({ className }: { className?: string }) {
   return (
     <svg aria-hidden className={className} viewBox="0 0 24 24">
       <path

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { getGooglePlaceReviews } from "@/lib/google/place-reviews";
+import { getGooglePlaceReviewsWithStatus } from "@/lib/google/place-reviews";
 
 /**
  * Refresh hourly. Without this the route is frozen at build time, so a deploy
@@ -9,9 +9,11 @@ import { getGooglePlaceReviews } from "@/lib/google/place-reviews";
 export const revalidate = 3600;
 
 export async function GET() {
-  const reviews = await getGooglePlaceReviews();
+  const { http, reviews, status } = await getGooglePlaceReviewsWithStatus();
   if (!reviews) {
-    return NextResponse.json({ reviews: null });
+    // A coarse reason code (no keys or Google messages) so a missing listing
+    // can be diagnosed from the live site.
+    return NextResponse.json({ http, reviews: null, status });
   }
   return NextResponse.json({ reviews });
 }

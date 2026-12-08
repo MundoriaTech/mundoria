@@ -1,9 +1,10 @@
 "use client";
 
-import { Star } from "lucide-react";
+import { BadgeCheck, Star } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import {
+  GoogleMark,
   GoogleReviewsButton,
   useGoogleReviews,
 } from "@/components/marketing/google-reviews-drawer";
@@ -91,17 +92,57 @@ function ReviewStars({ score }: { score: number | null | undefined }) {
   );
 }
 
+/** Where a review came from: a verified Mundoria booking or Google. */
+function SourceBadge({ review }: { review: LandingReview }) {
+  if (review.source === "google") {
+    return (
+      <span className="inline-flex items-center gap-1.5 rounded-full border border-[#e8eaed] bg-white px-2.5 py-1 text-xs font-medium text-[#3c4043]">
+        <GoogleMark className="h-3.5 w-3.5" />
+        Google review
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded-full bg-[#f3eef8] px-2.5 py-1 text-xs font-medium text-[#524096]">
+      <BadgeCheck aria-hidden className="h-3.5 w-3.5" strokeWidth={2} />
+      Verified Mundoria booking
+    </span>
+  );
+}
+
+/** Google requires the reviewer's name (linked when Google gives a link). */
+function ReviewAuthor({ className, review }: { className: string; review: LandingReview }) {
+  const name =
+    review.source === "google" && review.authorUrl ? (
+      <a className="hover:underline" href={review.authorUrl} rel="noopener noreferrer nofollow" target="_blank">
+        {review.name}
+      </a>
+    ) : (
+      review.name
+    );
+  return (
+    <p className={cn("flex items-center gap-2", className)}>
+      {review.source === "google" && review.photoUrl ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img alt="" className="h-6 w-6 rounded-full" height={24} referrerPolicy="no-referrer" src={review.photoUrl} width={24} />
+      ) : null}
+      <span>{name}</span>
+    </p>
+  );
+}
+
 function FeaturedReview({ review }: { review: LandingReview }) {
   return (
     <div className="max-w-xl">
       <QuoteMark className="h-10 w-14 sm:h-12 sm:w-[4.25rem]" />
-      <div className="mt-5">
+      <div className="mt-5 flex flex-wrap items-center gap-3">
         <ReviewStars score={review.rating} />
+        <SourceBadge review={review} />
       </div>
       <p className="mt-3 text-[1.15rem] font-medium leading-[1.45] tracking-[-0.015em] text-[#1c133b] sm:text-[1.35rem] sm:leading-[1.4]">
         “{review.quote}”
       </p>
-      <p className="mt-8 text-base font-semibold text-[#1c133b]">{review.name}</p>
+      <ReviewAuthor className="mt-8 text-base font-semibold text-[#1c133b]" review={review} />
       {review.detail ? (
         <p className="mt-1 text-sm text-[#6b6578]">{review.detail}</p>
       ) : null}
@@ -118,11 +159,14 @@ function StackedReview({
 }) {
   return (
     <article className={cn(showRule && "border-t border-[#e6e1ee] pt-6")}>
-      <ReviewStars score={review.rating} />
+      <div className="flex flex-wrap items-center gap-2.5">
+        <ReviewStars score={review.rating} />
+        <SourceBadge review={review} />
+      </div>
       <p className="mt-2 text-[0.98rem] leading-7 text-[#1c133b] sm:text-[1.05rem] sm:leading-7">
         “{review.quote}”
       </p>
-      <p className="mt-4 text-sm font-semibold text-[#1c133b]">{review.name}</p>
+      <ReviewAuthor className="mt-4 text-sm font-semibold text-[#1c133b]" review={review} />
       {review.detail ? (
         <p className="mt-0.5 text-sm text-[#6b6578]">{review.detail}</p>
       ) : null}
@@ -220,22 +264,32 @@ export function ReviewsSection({
   heading?: string;
   reviews?: LandingReview[];
 }) {
-  // Reviews from completed bookings come first. Until there are some, show
-  // the real reviews from the Mundoria Google listing, credited to Google.
+  // Both sources, alternating (verified bookings first), each labelled.
+  // Google reviews are shown word for word and credited to their author.
   const { data: google } = useGoogleReviews();
-  const reviews = ownReviews.length
-    ? ownReviews
-    : (google?.reviews ?? [])
-        .filter((review) => review.text)
-        .map((review) => ({
-          detail: review.relativeTime
-            ? `Google review · ${review.relativeTime}`
-            : "Google review",
-          id: review.id,
-          name: review.author,
-          quote: review.text,
-          rating: review.rating,
-        }));
+  const fromGoogle: LandingReview[] = (google?.reviews ?? [])
+    .filter((review) => review.text)
+    .map((review) => ({
+      authorUrl: review.authorUrl,
+      detail: review.relativeTime,
+      id: `google-${review.id}`,
+      name: review.author,
+      photoUrl: review.photoUrl,
+      quote: review.text,
+      rating: review.rating,
+      source: "google" as const,
+    }));
+  const fromBookings = ownReviews.map((review) => ({ ...review, source: "mundoria" as const }));
+  const reviews: LandingReview[] = [];
+  for (let i = 0; i < Math.max(fromBookings.length, fromGoogle.length); i += 1) {
+    if (fromBookings[i]) reviews.push(fromBookings[i]);
+    if (fromGoogle[i]) reviews.push(fromGoogle[i]);
+  }
+  // Our own score, kept separate from Google's (never merged into one figure).
+  const rated = fromBookings.filter((review) => (review.rating ?? 0) > 0);
+  const ownAverage = rated.length
+    ? rated.reduce((sum, review) => sum + Number(review.rating), 0) / rated.length
+    : null;
 
   const unique = uniqueReviews(reviews);
   const canRotate = unique.length > 1;
@@ -287,8 +341,25 @@ export function ReviewsSection({
               {description}
             </p>
           ) : null}
-          <div className={cn("flex justify-center", description ? "mt-6" : "mt-5")}>
+          <div className={cn("flex flex-wrap justify-center gap-3", description ? "mt-6" : "mt-5")}>
             <GoogleReviewsButton />
+            {ownAverage != null ? (
+              <span
+                aria-label={`${ownAverage.toFixed(1)} out of 5 from ${rated.length} verified Mundoria bookings`}
+                className="inline-flex items-center gap-3 rounded-full border border-[#e8e0f4] bg-white px-3.5 py-2 text-left shadow-[0_1px_2px_rgba(60,64,67,0.08),0_8px_24px_rgba(60,64,67,0.08)]"
+              >
+                <BadgeCheck aria-hidden className="h-6 w-6 shrink-0 text-[#524096]" strokeWidth={1.8} />
+                <span className="flex flex-col">
+                  <span className="flex items-center gap-1.5">
+                    <span className="text-sm font-semibold tracking-[-0.02em] text-[#202124]">{ownAverage.toFixed(1)}</span>
+                    <ReviewStars score={ownAverage} />
+                  </span>
+                  <span className="text-[11px] font-medium leading-4 text-[#5f6368]">
+                    {rated.length} verified booking{rated.length === 1 ? "" : "s"}
+                  </span>
+                </span>
+              </span>
+            ) : null}
           </div>
         </div>
 
