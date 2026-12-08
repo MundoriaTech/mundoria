@@ -9,12 +9,13 @@ import { getGooglePlaceReviewsWithStatus } from "@/lib/google/place-reviews";
 export const revalidate = 3600;
 
 export async function GET() {
-  const { http, listingName, reviews, status } = await getGooglePlaceReviewsWithStatus();
+  const { correctPlaceId, http, listingName, reviews, status } = await getGooglePlaceReviewsWithStatus();
   if (!reviews) {
     // A coarse reason code (no keys or Google messages) so a missing listing
     // can be diagnosed from the live site. listingName is the public business
     // name Google returned when it isn't Mundoria.
     return NextResponse.json({ http, listingName: listingName ?? undefined, reviews: null, status });
   }
-  return NextResponse.json({ reviews });
+  // Place IDs are public; this flags a mis-set GOOGLE_PLACE_ID to fix in Vercel.
+  return NextResponse.json(correctPlaceId ? { correctPlaceId, reviews } : { reviews });
 }

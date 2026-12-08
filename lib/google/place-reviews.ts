@@ -116,10 +116,7 @@ async function placeDetails(id: string, key: string) {
   return mapped;
 }
 
-async function findPlaceId(key: string) {
-  const configured = process.env.GOOGLE_PLACE_ID?.trim();
-  if (configured) return configured;
-
+async function searchMundoriaPlaceId(key: string) {
   const response = await fetch(
     "https://places.googleapis.com/v1/places:searchText",
     {
@@ -159,6 +156,8 @@ export async function getGooglePlaceReviews(): Promise<GooglePlaceReviews | null
 
 /** Listing plus a coarse reason code when it couldn't be loaded. */
 export async function getGooglePlaceReviewsWithStatus(): Promise<{
+  /** The Mundoria listing's Place ID, when GOOGLE_PLACE_ID is set to something else. */
+  correctPlaceId?: string;
   http: number | null;
   listingName?: string | null;
   reviews: GooglePlaceReviews | null;
@@ -170,9 +169,24 @@ export async function getGooglePlaceReviewsWithStatus(): Promise<{
   const key = apiKey();
   if (!key) return { http: null, reviews: null, status: "no_api_key" };
   try {
-    const id = await findPlaceId(key);
-    const reviews = id ? await placeDetails(id, key) : null;
-    return { http: lastHttp, listingName: lastWrongName, reviews, status: reviews ? "ok" : lastStatus };
+    const configured = process.env.GOOGLE_PLACE_ID?.trim() || null;
+    if (configured) {
+      const reviews = await placeDetails(configured, key);
+      if (reviews) return { http: null, reviews, status: "ok" };
+    }
+    // No ID set, or the set ID isn't the Mundoria listing (it pointed at
+    // "8 Mill Ln"): find the listing by name, and report its ID so
+    // GOOGLE_PLACE_ID can be corrected.
+    const wrongName = lastWrongName;
+    const found = await searchMundoriaPlaceId(key);
+    const reviews = found ? await placeDetails(found, key) : null;
+    return {
+      correctPlaceId: configured && found && found !== configured ? found : undefined,
+      http: lastHttp,
+      listingName: wrongName,
+      reviews,
+      status: reviews ? "ok" : lastStatus,
+    };
   } catch {
     return { http: null, reviews: null, status: "error" };
   }
