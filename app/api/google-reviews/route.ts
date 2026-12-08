@@ -9,11 +9,12 @@ import { getGooglePlaceReviewsWithStatus } from "@/lib/google/place-reviews";
 export const revalidate = 3600;
 
 export async function GET() {
-  const { http, reviews, status } = await getGooglePlaceReviewsWithStatus();
+  const { http, listingName, reviews, status } = await getGooglePlaceReviewsWithStatus();
   if (!reviews) {
     // A coarse reason code (no keys or Google messages) so a missing listing
-    // can be diagnosed from the live site.
-    return NextResponse.json({ http, reviews: null, status });
+    // can be diagnosed from the live site. listingName is the public business
+    // name Google returned when it isn't Mundoria.
+    return NextResponse.json({ http, listingName: listingName ?? undefined, reviews: null, status });
   }
   return NextResponse.json({ reviews });
 }

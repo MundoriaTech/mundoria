@@ -86,6 +86,8 @@ export type GoogleReviewsStatus =
 
 let lastStatus: GoogleReviewsStatus = "ok";
 let lastHttp: number | null = null;
+/** Public name of a listing that isn't ours (to spot a mis-set GOOGLE_PLACE_ID). */
+let lastWrongName: string | null = null;
 
 async function placeDetails(id: string, key: string) {
   const response = await fetch(
@@ -107,10 +109,9 @@ async function placeDetails(id: string, key: string) {
   const place = (await response.json()) as PlacePayload;
   const mapped = mapPlace(place);
   if (!mapped) {
-    lastStatus =
-      place.displayName?.text && !/mundoria/i.test(place.displayName.text)
-        ? "not_mundoria"
-        : "no_rating";
+    const wrong = Boolean(place.displayName?.text && !/mundoria/i.test(place.displayName.text));
+    lastStatus = wrong ? "not_mundoria" : "no_rating";
+    if (wrong) lastWrongName = place.displayName?.text ?? null;
   }
   return mapped;
 }
@@ -159,17 +160,19 @@ export async function getGooglePlaceReviews(): Promise<GooglePlaceReviews | null
 /** Listing plus a coarse reason code when it couldn't be loaded. */
 export async function getGooglePlaceReviewsWithStatus(): Promise<{
   http: number | null;
+  listingName?: string | null;
   reviews: GooglePlaceReviews | null;
   status: GoogleReviewsStatus;
 }> {
   lastStatus = "ok";
   lastHttp = null;
+  lastWrongName = null;
   const key = apiKey();
   if (!key) return { http: null, reviews: null, status: "no_api_key" };
   try {
     const id = await findPlaceId(key);
     const reviews = id ? await placeDetails(id, key) : null;
-    return { http: lastHttp, reviews, status: reviews ? "ok" : lastStatus };
+    return { http: lastHttp, listingName: lastWrongName, reviews, status: reviews ? "ok" : lastStatus };
   } catch {
     return { http: null, reviews: null, status: "error" };
   }
