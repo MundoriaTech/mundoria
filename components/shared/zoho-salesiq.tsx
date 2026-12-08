@@ -42,7 +42,14 @@ const FLOAT_SELECTOR = [
   ".zsiq-newtheme",
 ].join(",");
 
+const CHAT_OPEN_SELECTOR = "#zsiq_chat_wrap.chat-iframe-open";
+const CLOSE_BUTTON_ID = "mundoria-siq-close";
+const STYLE_ID = "mundoria-siq-style";
+/** A chat window that opens this long after the visitor's last click was not asked for. */
+const USER_OPEN_GRACE_MS = 4_000;
+
 const widgetSrc = process.env.NEXT_PUBLIC_ZOHO_SALESIQ_WIDGET_SRC;
+let lastUserOpenAt = 0;
 let loading: Promise<void> | undefined;
 let closeHooksBound = false;
 let pageChromeBound = false;
@@ -70,6 +77,117 @@ function approvedScriptUrl() {
 
 export function zohoSalesIqConfigured() {
   return Boolean(approvedScriptUrl());
+}
+
+function markUserOpen() {
+  lastUserOpenAt = Date.now();
+}
+
+/** SalesIQ's greeting bubble ("Hey there! How can we help you?") pops up by itself: never show it. */
+function injectSalesIqStyle() {
+  if (document.getElementById(STYLE_ID)) return;
+  const style = document.createElement("style");
+  style.id = STYLE_ID;
+  style.textContent = [
+    "#zs-fl-tip, .zsiq-float-tooltip, .zsiq_flt_rel .zsiq-tultip { display: none !important; }",
+    `#${CLOSE_BUTTON_ID} { position: fixed; z-index: 2147483647; display: none; align-items: center; justify-content: center; width: 40px; height: 40px; border: 0; border-radius: 9999px; background: rgba(255,255,255,0.18); color: #fff; cursor: pointer; -webkit-tap-highlight-color: transparent; }`,
+    `#${CLOSE_BUTTON_ID}:hover { background: rgba(255,255,255,0.28); }`,
+    `#${CLOSE_BUTTON_ID}:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }`,
+  ].join("\n");
+  document.head.appendChild(style);
+}
+
+function chatWindow() {
+  return document.querySelector<HTMLElement>(CHAT_OPEN_SELECTOR);
+}
+
+function hideChatWindow() {
+  const widget = window.$zoho?.salesiq;
+  try {
+    // chatwindow only: hiding floatwindow also removes the launcher.
+    (widget?.chatwindow ?? widget?.floatwindow)?.visible?.("hide");
+  } catch {
+    // Provider may be mid-boot.
+  }
+  setSalesIqOpen(false);
+  syncZohoSalesIqLauncher();
+}
+
+/** Our own close button over the chat window's top-right corner (mobile has none of its own). */
+function closeButton() {
+  let button = document.getElementById(CLOSE_BUTTON_ID) as HTMLButtonElement | null;
+  if (button) return button;
+  button = document.createElement("button");
+  button.id = CLOSE_BUTTON_ID;
+  button.type = "button";
+  button.setAttribute("aria-label", "Close chat");
+  button.innerHTML =
+    '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+  button.addEventListener("click", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    hideChatWindow();
+  });
+  document.body.appendChild(button);
+  return button;
+}
+
+let chatWasOpen = false;
+
+function syncChatWindow() {
+  const wrap = chatWindow();
+  const button = document.getElementById(CLOSE_BUTTON_ID);
+  if (!wrap) {
+    chatWasOpen = false;
+    if (button) button.style.display = "none";
+    return;
+  }
+  if (!chatWasOpen) {
+    // Decide once, as it opens: SalesIQ opening itself (proactive trigger,
+    // restored session) without a click from the visitor gets closed.
+    if (Date.now() - lastUserOpenAt > USER_OPEN_GRACE_MS) {
+      hideChatWindow();
+      if (button) button.style.display = "none";
+      return;
+    }
+    chatWasOpen = true;
+  }
+  const rect = wrap.getBoundingClientRect();
+  const target = closeButton();
+  target.style.display = "flex";
+  target.style.top = `${Math.max(8, rect.top + 10)}px`;
+  target.style.left = `${Math.max(8, rect.right - 50)}px`;
+}
+
+let chatWatchBound = false;
+/** Watch for the chat window opening/closing and clicks on SalesIQ's launcher. */
+function bindChatWindowWatch() {
+  if (chatWatchBound) return;
+  chatWatchBound = true;
+  injectSalesIqStyle();
+  document.addEventListener(
+    "click",
+    (event) => {
+      const target = event.target as Element | null;
+      if (target?.closest?.(FLOAT_SELECTOR)) markUserOpen();
+    },
+    true,
+  );
+  let frame = 0;
+  const schedule = () => {
+    if (frame) return;
+    frame = window.requestAnimationFrame(() => {
+      frame = 0;
+      syncChatWindow();
+    });
+  };
+  new MutationObserver(schedule).observe(document.body, {
+    attributeFilter: ["class", "style"],
+    attributes: true,
+    childList: true,
+    subtree: true,
+  });
+  window.addEventListener("resize", schedule);
 }
 
 function setSalesIqOpen(open: boolean) {
@@ -201,6 +319,7 @@ function loadWidget(src: string) {
         const widget = window.$zoho?.salesiq;
         widget?.tracking?.off?.();
         if (widget) bindCloseHooks(widget);
+        bindChatWindowWatch();
         syncZohoSalesIqLauncher();
       } catch {
         // SalesIQ still owns the launcher once the script has loaded.
@@ -227,6 +346,7 @@ export function closeZohoSupportChat() {
     widget?.tracking?.off?.();
     widget?.floatbutton?.visible?.("hide");
     (widget?.chatwindow ?? widget?.floatwindow)?.visible?.("hide");
+    document.getElementById(CLOSE_BUTTON_ID)?.style.setProperty("display", "none");
   } catch {
     // The provider may still be loading, or already closed.
   }
@@ -238,6 +358,7 @@ export function closeZohoSupportChat() {
 export async function mountZohoSupportChat() {
   const src = approvedScriptUrl();
   if (!src || !readConsent()?.analytics) return false;
+  bindChatWindowWatch();
   try {
     await loadWidget(src);
     if (!readConsent()?.analytics) {
@@ -266,6 +387,7 @@ export async function openZohoSupportChat() {
     const widget = window.$zoho?.salesiq;
     const chat = widget?.chatwindow ?? widget?.floatwindow;
     if (!chat?.visible) return false;
+    markUserOpen();
     setSalesIqOpen(true);
     syncZohoSalesIqLauncher();
     chat.visible("show");

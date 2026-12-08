@@ -181,7 +181,7 @@ export function BookingOverview({ booking }: { booking: Booking }) {
                 ) : null}
                 {setupFee > 0 ? (
                   <div className="flex justify-between gap-3">
-                    <span>Setup fee (first booking at this address)</span>
+                    <span>Setup fee</span>
                     <span className="whitespace-nowrap tabular-nums">{formatMoney(setupFee)}</span>
                   </div>
                 ) : null}

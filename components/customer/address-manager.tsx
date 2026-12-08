@@ -524,8 +524,8 @@ export function AddressForm({
         <ActionError message={error} title={localOnly ? "Check your address" : "Couldn’t save this address"} />
       ) : null}
 
-      {/* Asked first: a guest's address is saved as soon as they pick it. */}
-      {!bare ? (
+      {/* Not asked during booking (compact); still editable under Addresses. */}
+      {!bare && !compact ? (
         <PropertyTypeField
           onChange={(type) => update("property_type", type)}
           value={values.property_type}

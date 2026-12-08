@@ -340,32 +340,12 @@ class _AddressStepState extends State<_AddressStep> {
   @override
   Widget build(BuildContext context) {
     final draft = widget.draft;
-    final types = draft.service.isCommercial
-        ? const [('office', 'Office', Icons.business_outlined), ('other', 'Other', Icons.storefront_outlined)]
-        : const [('house', 'House', Icons.house_outlined), ('flat', 'Flat', Icons.apartment_outlined)];
+    // Property type is no longer asked during booking (same as the website).
     return _StepScaffold(
       onNext: _continue,
       canContinue: _valid,
       children: [
         const MHeading('Where should we come?'),
-        const Text('Property type', style: MT.label),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            for (final (value, label, icon) in types) ...[
-              Expanded(
-                child: MOptionCard(
-                  title: label,
-                  leading: Icon(icon, color: MC.purple),
-                  selected: draft.propertyType == value,
-                  onTap: () => setState(() => draft.propertyType = value),
-                ),
-              ),
-              if (value != types.last.$1) const SizedBox(width: 10),
-            ],
-          ],
-        ),
-        const SizedBox(height: 12),
         if (widget.saved.isNotEmpty && !_typing) ...[
           const Text('Use a saved address', style: MT.label),
           const SizedBox(height: 8),
@@ -877,6 +857,7 @@ class _ReviewStepState extends State<_ReviewStep> {
   String? _method; // card id, 'new' or 'link'
   int? _total;
   int _discount = 0;
+  int _setupFee = 0;
   String? _quoteError;
   bool _busy = false;
   String? _error;
@@ -930,6 +911,7 @@ class _ReviewStepState extends State<_ReviewStep> {
     setState(() {
       _total = asInt(quote['amount']);
       _discount = asInt(quote['discount']);
+      _setupFee = asInt(quote['setupFeePence']);
       _quoteError = null;
     });
   }
@@ -1110,6 +1092,15 @@ class _ReviewStepState extends State<_ReviewStep> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (_setupFee > 0) ...[
+                Row(
+                  children: [
+                    const Expanded(child: Text('Setup fee', style: MT.body)),
+                    Text(money(_setupFee), style: MT.body),
+                  ],
+                ),
+                const SizedBox(height: 6),
+              ],
               Row(
                 children: [
                   const Expanded(child: Text('Booking total', style: MT.cardTitle)),

@@ -4,7 +4,7 @@ type AdminClient = ReturnType<typeof createAdminClient>;
 
 /** Charged once per address, on the first booking there (one-off or regular). */
 export const SETUP_FEE_PENCE = 375;
-export const SETUP_FEE_LABEL = "Setup fee (first booking at this address)";
+export const SETUP_FEE_LABEL = "Setup fee";
 
 /**
  * One key per real address, so re-adding the same address as a new row

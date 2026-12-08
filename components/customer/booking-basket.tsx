@@ -385,7 +385,7 @@ function BasketPanel({
   if (setupFeePence > 0) {
     serviceLines.push({
       key: "setup-fee",
-      label: "Setup fee (first booking at this address)",
+      label: "Setup fee",
       price: formatMoney(setupFeePence),
     });
   }
