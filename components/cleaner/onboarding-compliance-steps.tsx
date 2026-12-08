@@ -8,19 +8,12 @@ import { MAX_DBS_DOCUMENT_PAGES, MAX_DOCUMENT_FILES } from "@/lib/cleaner/docume
 import {
   CLEANER_AGREEMENT_DOCS,
   DBS_APPLY_URL,
-  DBS_FAQS,
-  EMERGENCY_FAQS,
-  EQUIPMENT_FAQS,
   EQUIPMENT_ITEMS,
-  FINAL_REVIEW_FAQS,
   HMRC_FIND_UTR_URL,
   HMRC_REGISTER_URL,
   INSURANCE_COVER_MODEL_COPY,
-  INSURANCE_FAQS,
-  LOCATION_FAQS,
   PRODUCT_ITEMS,
   SAFETY_GUIDELINES,
-  UTR_FAQS,
   UTR_PROOF_TYPES,
   TRANSPORT_MODE_OPTIONS,
   digitsOnly,
@@ -50,7 +43,6 @@ import {
   DocumentUpload,
   type DocumentUploadFileRow,
   ExternalCta,
-  FaqAccordion,
   InfoCallout,
   OnboardingCheckbox,
   OnboardingDateField,
@@ -458,7 +450,6 @@ export function UtrComplianceStep({
       ) : null}
 
       {error ? <FieldError message={error} /> : null}
-      <FaqAccordion items={UTR_FAQS} />
     </div>
   );
 }
@@ -642,7 +633,6 @@ export function DbsComplianceStep({
       ) : null}
 
       {error ? <FieldError message={error} /> : null}
-      <FaqAccordion items={DBS_FAQS} />
     </div>
   );
 }
@@ -953,7 +943,6 @@ export function InsuranceComplianceStep({
       ) : null}
 
       {error ? <FieldError message={error} /> : null}
-      <FaqAccordion items={INSURANCE_FAQS} />
     </div>
   );
 }
@@ -1026,8 +1015,6 @@ export function LocationExtras({
             : null
         }
       />
-
-      <FaqAccordion items={LOCATION_FAQS} />
     </div>
   );
 }
@@ -1172,8 +1159,6 @@ export function EquipmentComplianceStep({
           ) : null}
         </div>
       ) : null}
-
-      <FaqAccordion items={EQUIPMENT_FAQS} />
     </div>
   );
 }
@@ -1378,7 +1363,6 @@ export function EmergencyContactStep({
         </span>
       </label>
       {error ? <FieldError message={error} /> : null}
-      <FaqAccordion items={EMERGENCY_FAQS} />
     </div>
   );
 }
@@ -1493,7 +1477,6 @@ export function AgreementsReviewStep({
         insurance) to be verified.
       </InfoCallout>
       {error ? <FieldError message={error} /> : null}
-      <FaqAccordion items={FINAL_REVIEW_FAQS} />
     </div>
   );
 }
