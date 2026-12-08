@@ -612,3 +612,10 @@
     font-size: max(16px, 1em);
   }
 }
+
+/* Admin: inputs that sit inside a styled pill ask to be transparent; the
+   site-wide cream input fill otherwise draws a box inside the pill. */
+[data-admin-shell] input.bg-transparent,
+[data-admin-shell] textarea.bg-transparent {
+  background-color: transparent !important;
+}

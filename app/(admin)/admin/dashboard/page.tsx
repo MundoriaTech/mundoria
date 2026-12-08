@@ -290,7 +290,7 @@ export default async function AdminDashboardPage({
     <div className="space-y-5">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div
-          className="relative flex h-[70px] flex-1 items-center overflow-hidden rounded-[14px] px-6"
+          className="relative flex min-h-[70px] flex-1 items-center overflow-hidden rounded-[14px] px-5 py-3 sm:px-6"
           style={{ background: "linear-gradient(90deg,#7F71B1 0%,#6A5BA6 55%,#524096 100%)" }}
         >
           <div
@@ -332,10 +332,10 @@ export default async function AdminDashboardPage({
         zone={metrics.filters.zone ?? ""}
       />
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
         {opsTiles.map(({ Icon, href, label, value }) => (
           <Link
-            className="flex items-start gap-4 rounded-[1.25rem] border border-[#EDEAF5] bg-white p-5 shadow-[0_4px_12px_rgba(82,64,150,0.05)] transition hover:border-[#524096]"
+            className="flex min-w-0 flex-col gap-2 rounded-[1.25rem] border border-[#EDEAF5] bg-white p-4 shadow-[0_4px_12px_rgba(82,64,150,0.05)] transition hover:border-[#524096] sm:flex-row sm:items-start sm:gap-4 sm:p-5"
             href={href}
             key={label}
           >
@@ -351,10 +351,10 @@ export default async function AdminDashboardPage({
       </div>
 
       {financeTiles.length ? (
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-2 gap-3">
           {financeTiles.map((tile) => (
             <Link
-              className="rounded-[1.25rem] border border-[#EDEAF5] bg-white p-5 shadow-[0_4px_12px_rgba(82,64,150,0.05)] transition hover:border-[#524096]"
+              className="min-w-0 rounded-[1.25rem] border border-[#EDEAF5] bg-white p-4 shadow-[0_4px_12px_rgba(82,64,150,0.05)] transition hover:border-[#524096] sm:p-5"
               href={tile.href}
               key={tile.label}
             >
@@ -370,7 +370,7 @@ export default async function AdminDashboardPage({
         </div>
       ) : null}
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
         {[
           { href: "/admin/callback-leads", label: "Callbacks to ring", value: callbacksToCall ?? 0 },
           { href: "/admin/leads", label: "New leads (7 days)", value: newLeadsWeek ?? 0 },
@@ -379,7 +379,7 @@ export default async function AdminDashboardPage({
           { href: "/admin/safety", label: "Open safety alerts", value: openSafety ?? 0 },
         ].map((tile) => (
           <Link
-            className="rounded-[1.25rem] border border-[#EDEAF5] bg-white p-5 shadow-[0_4px_12px_rgba(82,64,150,0.05)] transition hover:border-[#524096]"
+            className="min-w-0 rounded-[1.25rem] border border-[#EDEAF5] bg-white p-4 shadow-[0_4px_12px_rgba(82,64,150,0.05)] transition hover:border-[#524096] sm:p-5"
             href={tile.href}
             key={tile.label}
           >

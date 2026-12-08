@@ -107,7 +107,7 @@ export function BookingsTable({
   }
 
   return (
-    <div className="flex flex-col gap-4 rounded-[18px] bg-white p-5">
+    <div className="flex flex-col gap-4 rounded-[18px] bg-white p-3 sm:p-5">
       {/* Banner */}
       <div
         className="relative flex min-h-[70px] flex-wrap items-center justify-between gap-4 overflow-hidden rounded-[14px] px-6"
@@ -142,7 +142,7 @@ export function BookingsTable({
           />
         </label>
 
-        <div className="flex h-[46px] shrink-0 items-center gap-1 rounded-full bg-[#E7E7EF] px-[5px]">
+        <div className="flex h-[46px] min-w-0 max-w-full items-center gap-1 overflow-x-auto rounded-full bg-[#E7E7EF] px-[5px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {STATUS_TABS.map((t) => (
             <button
               className="whitespace-nowrap rounded-full text-[14.5px] font-semibold transition-colors"

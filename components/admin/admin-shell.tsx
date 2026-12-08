@@ -639,6 +639,7 @@ export function AdminShell({
   return (
     <div
       className="min-h-dvh bg-white text-[#000]"
+      data-admin-shell=""
       style={{ fontFamily: "'Instrument Sans', system-ui, sans-serif" }}
     >
       <CommandScope items={ALL_ITEMS.filter((item) => (!item.area || access[item.area]) && (!item.roles || item.roles.some((role) => adminRolesOf(admin).includes(role))))} />
@@ -804,9 +805,7 @@ export function AdminShell({
 
       {/* Mobile content */}
       <div className="lg:hidden px-3 py-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-7">
-        {!isMagEditor && backLink ? (
-          <AdminBackLink className="mb-4" href={backLink.href} label={backLink.label} />
-        ) : null}
+        {/* The sticky header already shows the back link on phones. */}
         {children}
       </div>
     </div>

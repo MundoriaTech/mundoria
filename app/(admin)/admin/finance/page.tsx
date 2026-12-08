@@ -32,7 +32,7 @@ export default async function AdminFinancePage({ searchParams }: { searchParams:
         <p className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p>
       ) : (
         <>
-          <div className="grid gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
             <StatCard
               label="Charged to customers"
               value={formatMoney(summary.charged)}

@@ -42,7 +42,7 @@ export default async function AdminPayoutsPage({ searchParams }: { searchParams:
         </div>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <StatCard hint={`${dueNow.length} payout${dueNow.length === 1 ? "" : "s"} past their period end`} label="Due now" value={formatMoney(sum(dueNow))} />
         <StatCard hint={`${pending.length} building up`} label="All pending" value={formatMoney(sum(pending))} />
         <StatCard

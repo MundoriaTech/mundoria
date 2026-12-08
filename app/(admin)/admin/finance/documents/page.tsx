@@ -59,7 +59,7 @@ export default async function AdminDocumentsPage() {
         </p>
         <IssueDocumentsButton />
       </div>
-      <div className="grid gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <StatCard hint="Customer invoices this month" label="Invoiced" value={formatMoney(sum("invoice"))} />
         <StatCard hint="Credit notes this month" label="Credited" value={formatMoney(sum("credit_note"))} />
         <StatCard hint="Commission invoices this month" label="Commission" value={formatMoney(sum("commission"))} />

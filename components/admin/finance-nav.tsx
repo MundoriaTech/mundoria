@@ -81,9 +81,9 @@ export function StatCard({
           ? "text-amber-800"
           : "text-[#6f6a82]";
   return (
-    <div className="rounded-[1.25rem] border border-[#EDEAF5] bg-white p-4 shadow-[0_4px_12px_rgba(82,64,150,0.05)] sm:p-5">
+    <div className="min-w-0 rounded-[1.25rem] border border-[#EDEAF5] bg-white p-4 shadow-[0_4px_12px_rgba(82,64,150,0.05)] sm:p-5">
       <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-[#6f6a82]">{label}</p>
-      <p className="mt-2 text-2xl font-semibold tracking-[-0.03em] text-[#1E1848] tabular-nums">{value}</p>
+      <p className="mt-2 break-words text-xl font-semibold sm:text-2xl tracking-[-0.03em] text-[#1E1848] tabular-nums">{value}</p>
       {change || hint ? (
         <p className={`mt-1 text-xs ${toneClass}`}>{change ?? hint}</p>
       ) : null}

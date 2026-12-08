@@ -77,7 +77,7 @@ export function CustomersTable({ customers }: { customers: AdminCustomerRow[] })
   const { page, pageItems, setPage, totalItems } = usePagedItems(sorted, PAGE_SIZES.admin, `${search}|${sort}`);
 
   return (
-    <div className="flex flex-col gap-4 rounded-[18px] bg-white p-5">
+    <div className="flex flex-col gap-4 rounded-[18px] bg-white p-3 sm:p-5">
       {/* Banner */}
       <div
         className="relative flex min-h-[70px] flex-wrap items-center justify-between gap-4 overflow-hidden rounded-[14px] px-6"

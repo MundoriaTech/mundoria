@@ -166,7 +166,7 @@ export function CallbackLeadDesk({
     .join(" / ");
 
   return (
-    <div className="rounded-[18px] bg-white p-5">
+    <div className="rounded-[18px] bg-white p-3 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="m-0 text-[22px] font-semibold text-[#1c133b]">

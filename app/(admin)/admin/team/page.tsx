@@ -92,7 +92,7 @@ export default async function AdminTeamPage() {
             const deactivated = Boolean(member.deactivated_at);
             return (
               <li
-                className={`flex items-center gap-4 py-4 first:pt-0 last:pb-0 ${deactivated ? "opacity-60" : ""}`}
+                className={`flex flex-wrap items-center gap-x-4 gap-y-3 py-4 first:pt-0 last:pb-0 sm:flex-nowrap ${deactivated ? "opacity-60" : ""}`}
                 key={member.id}
               >
                 <UserAvatar
@@ -115,8 +115,8 @@ export default async function AdminTeamPage() {
                     {member.phone ? ` · ${member.phone}` : ""}
                   </p>
                 </div>
-                <div className="flex shrink-0 flex-col items-end gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-                  <span className="flex flex-wrap justify-end gap-1">
+                <div className="flex w-full flex-wrap items-center gap-1.5 sm:w-auto sm:shrink-0 sm:flex-nowrap sm:gap-3">
+                  <span className="flex flex-wrap gap-1 sm:justify-end">
                     {adminRolesOf(member).map((role) => (
                       <span
                         className="rounded-full bg-[#f3f0fa] px-2 py-0.5 text-xs font-medium text-[#5a5470]"
