@@ -113,8 +113,8 @@ export function FreeHourOfferPopup({ bookingHref }: { bookingHref: string }) {
       className="max-w-lg"
       description={
         submitted
-          ? "Book 2 hours of house cleaning with this email or phone. The extra hour is added at checkout — no promo code."
-          : "Book 2 hours at £17.50/h and get 1 extra hour free. Leave your email and phone to claim it."
+          ? "Book 2 hours of regular house cleaning (weekly, fortnightly or monthly) with this email or phone. The extra hour is added to your first visit at checkout — no promo code."
+          : "Book 2 hours of regular cleaning at £17.50/h and get 1 extra hour free on your first visit. Leave your email and phone to claim it."
       }
       onClose={close}
       title={

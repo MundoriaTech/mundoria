@@ -34,12 +34,12 @@ export type CallbackOfferCopy = {
 const BOOK_2_GET_1_FREE: CallbackOfferCopy = {
   intro: [
     "House cleaning from £17.50 an hour.",
-    "Book your first 2 hours and we'll give you 1 extra hour of cleaning FREE. When you book online with the same email or phone, the extra hour is added automatically at checkout.",
+    "Book regular cleaning (weekly, fortnightly or monthly) for 2 hours and we'll give you 1 extra hour FREE on your first visit. When you book online with the same email or phone, the extra hour is added automatically at checkout.",
   ],
   item: "book-2-get-1-free",
   source: "book-2-get-1-free",
   thanks:
-    "Book 2 hours of house cleaning with this email or phone and the extra hour is added at checkout — no promo code.",
+    "Book 2 hours of regular house cleaning (weekly, fortnightly or monthly) with this email or phone and the extra hour is added to your first visit at checkout — no promo code.",
   title: "Book 2 hours. Get 1 hour FREE.",
 };
 

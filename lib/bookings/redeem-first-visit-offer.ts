@@ -20,6 +20,7 @@ export async function resolveFirstVisitOffer({
   customerId,
   durationHours,
   email,
+  isRecurring,
   phone,
   serviceType,
 }: {
@@ -27,9 +28,12 @@ export async function resolveFirstVisitOffer({
   customerId: string;
   durationHours: number | null | undefined;
   email: string | null | undefined;
+  /** The free hour is for regular cleaning only, never one-off visits. */
+  isRecurring: boolean;
   phone: string | null | undefined;
   serviceType: string;
 }): Promise<FirstVisitOfferMatch | null> {
+  if (!isRecurring) return null;
   if (!firstVisitOfferAppliesToService(serviceType)) return null;
   if (!firstVisitOfferSessionEligible(durationHours)) return null;
   if (await customerHasPriorBooking(admin, customerId)) return null;

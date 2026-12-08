@@ -55,7 +55,7 @@ export const JOURNEYS: Record<JourneyId, { description: string; label: string; s
           percentLead(ctx)
             ? `${hi(ctx)}, it's Mundoria. Thanks for asking about 20% off your first clean. It's saved for you: book at ${bookUrl()} with this email or phone and it comes off automatically, or reply here and we'll book it for you.`
             : offerLead(ctx)
-            ? `${hi(ctx)}, it's Mundoria. Thanks for asking about the free hour on a 2-hour clean. It's saved for you: book at ${bookUrl()} or reply here and we'll book it for you.`
+            ? `${hi(ctx)}, it's Mundoria. Thanks for asking about the free hour on a 2-hour regular clean. It's saved for you: book at ${bookUrl()} or reply here and we'll book it for you.`
             : `${hi(ctx)}, it's Mundoria. Thanks for asking us to call. Book online at ${bookUrl()} or reply here with a good time and we'll ring you.`,
         delayMinutes: 10,
         name: "Confirmation text",
@@ -69,7 +69,7 @@ export const JOURNEYS: Record<JourneyId, { description: string; label: string; s
             percentLead(ctx)
               ? "Thanks for your interest in our offer: 20% off the total of your first clean. We've saved it for you. Book with this email or phone number and the 20% comes off automatically at checkout, no code needed."
               : offerLead(ctx)
-              ? "Thanks for your interest in our offer: book 2 hours of house cleaning and get 1 hour free. We've saved it for you, and our team adds the free hour to your booking."
+              ? "Thanks for your interest in our offer: book 2 hours of regular house cleaning (weekly, fortnightly or monthly) and get 1 hour free on your first visit. We've saved it for you, and our team adds the free hour to your booking."
               : "Thanks for asking us to get in touch. We'd love to help with your cleaning.",
             "Booking takes a couple of minutes. You choose the date and time, we match a vetted, insured cleaner, and your card is only saved at booking. Payment is taken the day after your clean.",
             "Prefer to talk? Just reply to this email with a good time to call, or a question, and we'll get back to you.",
@@ -105,7 +105,7 @@ export const JOURNEYS: Record<JourneyId, { description: string; label: string; s
             percentLead(ctx)
               ? "A quick reminder that your 20% off is still saved. Book your first clean with this email or phone number and it comes off automatically."
               : offerLead(ctx)
-              ? "A quick reminder that your free hour is still saved. Book a 2-hour house clean and our team adds the third hour free."
+              ? "A quick reminder that your free hour is still saved. Book a 2-hour regular house clean (weekly, fortnightly or monthly) and our team adds a third hour free to your first visit."
               : "A quick reminder that we're ready when you are.",
             "Cancelling is free up to 24 hours before your clean, so there's no risk in getting a date in the diary.",
             "Any questions? Reply to this email and we'll answer straight away.",

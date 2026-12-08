@@ -598,8 +598,10 @@ export function BookingWizard({
         ? true
         : draft.numBedrooms != null && draft.numBathrooms != null);
   const pricedServiceType = pricingServiceTypeFor(draft);
+  // The free hour is for regular cleaning only, never one-off visits.
   const appliedOfferHours =
     firstVisitOfferEligible &&
+    draft.isRecurring &&
     pricedServiceType &&
     firstVisitOfferAppliesToService(pricedServiceType) &&
     firstVisitOfferSessionEligible(draft.estimatedDurationHours)
@@ -2190,6 +2192,11 @@ export function BookingWizard({
           draft={draft}
           durationHours={
             draft.estimatedDurationHours ?? duration?.hours ?? 2
+          }
+          freeHourOffer={
+            firstVisitOfferEligible &&
+            Boolean(draft.serviceType) &&
+            firstVisitOfferAppliesToService(draft.serviceType!)
           }
           minLeadHours={preparedResume ? 0 : BOOKING_MIN_LEAD_HOURS}
           update={update}
@@ -3843,9 +3850,11 @@ function RecoveryPreferencesStep({
 
 function FrequencySection({
   draft,
+  freeHourOffer = false,
   update,
 }: {
   draft: BookingDraft;
+  freeHourOffer?: boolean;
   update: <K extends keyof BookingDraft>(
     key: K,
     value: BookingDraft[K],
@@ -3901,6 +3910,12 @@ function FrequencySection({
           ? "Choose how often this clean should repeat."
           : "One visit, or a regular weekly, fortnightly, or monthly rhythm."}
       </p>
+      {freeHourOffer && allowsOneOff ? (
+        <p className="mt-3 rounded-xl bg-[#f8f5ff] px-4 py-3 text-sm leading-6 text-[#1c133b]">
+          Your free hour is for regular cleaning. Choose weekly, fortnightly or
+          monthly and your first visit gets 1 extra hour free.
+        </p>
+      ) : null}
       <div className="mt-8 grid gap-3">
         {options.map((option) => {
           const active = selectedValue === option.value;
@@ -4010,12 +4025,15 @@ function DateStep({
   collectEmail = true,
   draft,
   durationHours,
+  freeHourOffer = false,
   minLeadHours = BOOKING_MIN_LEAD_HOURS,
   update,
 }: {
   collectEmail?: boolean;
   draft: BookingDraft;
   durationHours: number;
+  /** Customer has a saved free-hour offer (regular cleaning only). */
+  freeHourOffer?: boolean;
   /** Admin-prepared bookings may start sooner than the usual notice. */
   minLeadHours?: number;
   update: <K extends keyof BookingDraft>(
@@ -4122,7 +4140,11 @@ function DateStep({
 
       {showScheduleDetails && frequencyModeFor(draft.serviceType) !== "none" ? (
         <div className="mt-10 border-t border-[#eeeef1] pt-8">
-          <FrequencySection draft={draft} update={update} />
+          <FrequencySection
+            draft={draft}
+            freeHourOffer={freeHourOffer}
+            update={update}
+          />
         </div>
       ) : null}
 

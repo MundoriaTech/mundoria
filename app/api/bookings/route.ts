@@ -211,7 +211,8 @@ export async function POST(request: Request) {
   let estimatedDurationHours = parsed.data.estimatedDurationHours;
   // 20% off the first clean was applied at checkout; it replaces the free hour.
   const percentOfferApplied = metadata.offer_kind === PERCENT_OFFER_KIND;
-  if (percentOfferApplied) {
+  if (percentOfferApplied || !parsed.data.isRecurring) {
+    // The free hour is for regular cleaning only, never one-off visits.
     offerFreeHours = 0;
   } else if (offerFreeHours > 0 && Number.isFinite(metadataWorkHours) && metadataWorkHours > 0) {
     estimatedDurationHours = metadataWorkHours;
@@ -221,6 +222,7 @@ export async function POST(request: Request) {
       customerId: user.id,
       durationHours: parsed.data.estimatedDurationHours,
       email: profile.email,
+      isRecurring: parsed.data.isRecurring,
       phone: profile.phone,
       serviceType: parsed.data.serviceType,
     });

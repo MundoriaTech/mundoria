@@ -189,6 +189,7 @@ export async function POST(request: Request) {
     customerId: user.id,
     durationHours: parsed.data.estimatedDurationHours,
     email: profile.email,
+    isRecurring: parsed.data.isRecurring,
     phone: profile.phone,
     serviceType: pricedServiceType,
   });
