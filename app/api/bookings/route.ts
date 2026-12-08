@@ -26,6 +26,7 @@ import {
 } from "@/lib/bookings/redeem-first-visit-offer";
 import { sendBrandedEmail } from "@/lib/email/send-email";
 import { runMatchingEngine } from "@/lib/matching/engine";
+import { recordAddressSetup } from "@/lib/bookings/setup-fee";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { splitBookingAmount } from "@/lib/payments/cleaner-pay";
 import { getStripe } from "@/lib/stripe/server";
@@ -237,6 +238,12 @@ export async function POST(request: Request) {
   // "Recently moved" is only asked implicitly by the move-in/move-out and
   // end-of-tenancy services; on any other service it is not an answer.
   const movingService = /move|tenancy/i.test(parsed.data.serviceType);
+  // Set at checkout (payment intent) and already inside amountPence.
+  const setupFeeRaw = Number(metadata.setup_fee_pence ?? 0);
+  const setupFeePence =
+    Number.isFinite(setupFeeRaw) && setupFeeRaw > 0 && setupFeeRaw < amountPence
+      ? Math.round(setupFeeRaw)
+      : 0;
   const bookingRow = {
       address_id: parsed.data.addressId,
       allocated_cleaners: officeQuote?.allocatedCleaners ?? 1,
@@ -247,6 +254,7 @@ export async function POST(request: Request) {
         estimatedDurationHours,
       }),
       amount_total: amountPence,
+      setup_fee_pence: setupFeePence,
       discount_pence: Math.max(0, Number(metadata.discount_pence ?? 0) || 0),
       offer_kind: metadata.offer_kind || null,
       cleaner_hours: officeQuote?.cleanerHours ?? null,
@@ -317,6 +325,18 @@ export async function POST(request: Request) {
       });
     }
     return NextResponse.json({ error: error.message }, { status: 400 });
+  }
+
+  if (booking && setupFeePence > 0) {
+    try {
+      await recordAddressSetup(admin, {
+        address,
+        bookingId: booking.id,
+        customerId: user.id,
+      });
+    } catch {
+      // The booking stands; at worst the next booking here asks again.
+    }
   }
 
   if (selectedAddOnDefs.length) {

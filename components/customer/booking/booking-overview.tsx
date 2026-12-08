@@ -12,6 +12,7 @@ type BookedRooms = {
   booked_num_bedrooms?: number | null;
   booked_num_other_rooms?: number | null;
   discount_pence?: number | null;
+  setup_fee_pence?: number | null;
 };
 
 function plural(count: number, word: string) {
@@ -115,6 +116,7 @@ export function BookingOverview({ booking }: { booking: Booking }) {
   const addOns = booking.add_ons ?? [];
   const total = booking.amount_total != null ? Number(booking.amount_total) : null;
   const discount = Math.max(0, Number(extra.discount_pence ?? 0));
+  const setupFee = Math.max(0, Number(extra.setup_fee_pence ?? 0));
   const serviceName = bookingServiceName(booking);
   const frequency = frequencyLabelForBooking(booking);
   // A Regular clean booked once is One-Off Cleaning; its name already says how often.
@@ -163,7 +165,7 @@ export function BookingOverview({ booking }: { booking: Booking }) {
 
         {total != null || addOns.length > 0 || discount > 0 ? (
           <div className="mt-1 border-t border-[#E4E3EA] pt-3">
-            {addOns.length > 0 || discount > 0 ? (
+            {addOns.length > 0 || discount > 0 || setupFee > 0 ? (
               <div className="mb-3 flex flex-col gap-2 text-[14px] text-[#3d3a48]">
                 {addOns.map((addOn) => (
                   <div className="flex justify-between gap-3" key={addOn.id ?? addOn.label}>
@@ -175,6 +177,12 @@ export function BookingOverview({ booking }: { booking: Booking }) {
                   <div className="flex justify-between gap-3 text-[#13693A]">
                     <span>Discount</span>
                     <span className="whitespace-nowrap tabular-nums">−{formatMoney(discount)}</span>
+                  </div>
+                ) : null}
+                {setupFee > 0 ? (
+                  <div className="flex justify-between gap-3">
+                    <span>Setup fee (first booking at this address)</span>
+                    <span className="whitespace-nowrap tabular-nums">{formatMoney(setupFee)}</span>
                   </div>
                 ) : null}
               </div>

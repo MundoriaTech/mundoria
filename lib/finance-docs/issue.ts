@@ -183,7 +183,7 @@ export async function issueBookingDocuments(bookingId: string, settingsIn?: Docu
   const { data: booking } = await admin
     .from("bookings")
     .select(
-      "id,customer_id,cleaner_id,status,payment_status,payment_captured_at,updated_at,service_type,is_recurring,scheduled_date,scheduled_start_time,estimated_duration_hours,amount_total,discount_pence,access_penalty_pence,access_penalty_charged_at,address:addresses(address_line_1,address_line_2,city,postcode),customer:profiles!bookings_customer_id_fkey(full_name,email)",
+      "id,customer_id,cleaner_id,status,payment_status,payment_captured_at,updated_at,service_type,is_recurring,scheduled_date,scheduled_start_time,estimated_duration_hours,amount_total,discount_pence,setup_fee_pence,access_penalty_pence,access_penalty_charged_at,address:addresses(address_line_1,address_line_2,city,postcode),customer:profiles!bookings_customer_id_fkey(full_name,email)",
     )
     .eq("id", bookingId)
     .maybeSingle();
@@ -235,16 +235,20 @@ export async function issueBookingDocuments(bookingId: string, settingsIn?: Docu
   // ---- Customer invoice -------------------------------------------------
   const total = Number(booking.amount_total ?? 0);
   const discount = Math.max(0, Number(booking.discount_pence ?? 0));
+  // Mundoria's own one-off charge: its own line, never part of the cleaning
+  // price or the cleaner's commission.
+  const setupFee = Math.max(0, Number(booking.setup_fee_pence ?? 0));
   const addOnRows = (addOns ?? []).map((row) => ({ amountPence: Number(row.amount ?? 0), label: `Add-on: ${row.label ?? "Extra"}` }));
   const addOnTotal = addOnRows.reduce((sum, row) => sum + row.amountPence, 0);
   const hours = Number(booking.estimated_duration_hours ?? 0);
   const lines: DocSnapshot["lines"] = [
     {
-      amountPence: Math.max(0, total + discount - addOnTotal),
+      amountPence: Math.max(0, total - setupFee + discount - addOnTotal),
       label: `${serviceName}${hours > 0 ? ` (${Number(hours.toFixed(2))} hours)` : ""}`,
     },
     ...addOnRows,
     ...(discount > 0 ? [{ amountPence: -discount, label: "Discount (funded by Mundoria)" }] : []),
+    ...(setupFee > 0 ? [{ amountPence: setupFee, label: `Setup fee, first booking at this address (charged by ${settings.company_name})` }] : []),
     ...(extraTime ?? []).map((row) => ({
       amountPence: Number(row.amount_pence ?? 0),
       label: `Extra time on the day (${Number(row.minutes)} minutes)`,
@@ -320,7 +324,9 @@ export async function issueBookingDocuments(bookingId: string, settingsIn?: Docu
   }
   if (!payByCleaner.size) return { issued, skipped: issued.length ? undefined : "Cleaner pay not recorded yet." };
   const totalPay = Array.from(payByCleaner.values()).flat().reduce((sum, item) => sum + item.amount, 0);
-  const totalCommission = invoiceTotal - totalPay;
+  // What the cleaner's work was sold for: the setup fee is Mundoria's alone.
+  const cleaningTotal = invoiceTotal - setupFee;
+  const totalCommission = cleaningTotal - totalPay;
   const kindLabel: Record<string, string> = {
     extra_time: "Extra time",
     visit: "Your pay for the visit",
@@ -330,7 +336,7 @@ export async function issueBookingDocuments(bookingId: string, settingsIn?: Docu
   for (const [cleanerId, pay] of Array.from(payByCleaner.entries())) {
     const earnings = pay.reduce((sum, item) => sum + item.amount, 0);
     // A cleaner's share of what the customer paid, in proportion to their pay.
-    const share = totalPay > 0 ? Math.round((invoiceTotal * earnings) / totalPay) : 0;
+    const share = totalPay > 0 ? Math.round((cleaningTotal * earnings) / totalPay) : 0;
     const commission = share - earnings;
     const name = cleanerName.get(cleanerId) ?? "Cleaner";
     const toCleaner = { heading: "To", lines: [name, `Cleaner ID ${cleanerRef(cleanerId)}`] };

@@ -1492,12 +1492,12 @@ export const SITE_FAQ_CATALOGUE: CatalogueSection[] = [
       {
         question: "Are there hidden fees?",
         answer:
-          "There should not be.\n\nIf something affects the price of your booking, we want it shown clearly before you confirm.\n\nThat includes the cleaning rate, the estimated time and any selected products or equipment.\n\nIf another charge becomes necessary because the booking itself changes, that should also be explained before you agree to it.\n\nClear pricing is much easier to live with than a cheap-looking price followed by surprises.",
+          "There should not be.\n\nIf something affects the price of your booking, we want it shown clearly before you confirm.\n\nThat includes the cleaning rate, the estimated time, any selected products or equipment, and the one-off £3.75 setup fee on your first booking at an address.\n\nIf another charge becomes necessary because the booking itself changes, that should also be explained before you agree to it.\n\nClear pricing is much easier to live with than a cheap-looking price followed by surprises.",
       },
       {
         question: "Does Mundoria charge a booking fee?",
         answer:
-          "No.\n\nMundoria does not add a separate booking or platform fee on top of your cleaning price.\n\nWhat you see before you confirm is the cleaning rate for the estimated time, plus any products or equipment you have selected.",
+          "There is no fee on every booking, only a one-off £3.75 setup fee the first time you book at an address.\n\nYou pay it once for that address, not on later bookings there. If you cancel a regular clean and book at that address again later, the setup fee applies again.\n\nWhat you see before you confirm is the cleaning rate for the estimated time, any products or equipment you have selected, and the setup fee if it applies.",
       },
       {
         question: "Does Mundoria charge extra at weekends?",

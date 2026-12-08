@@ -106,7 +106,7 @@ export function coreLocationFaqs(
       question: `How much does cleaning cost in ${place}?`,
       answer: P(
         `Each service has an hourly rate. House cleaning starts from ${houseCleaningFromLabel(pricing)}, deep and moving cleans from ${fromRateLabel("deep_clean", pricing)}, and office cleaning from ${fromRateLabel("office", pricing)}. The rates are the same in every area we cover.`,
-        `Your total is the rate multiplied by the hours your property needs, plus anything you add: cleaning products (${supply.productsResidential}) or equipment (${supply.equipmentDefault}, ${supply.equipmentDeep} for deep cleaning), and higher rates for early, evening and weekend times. There is no booking fee or travel charge, and you see the full price before you confirm.`,
+        `Your total is the rate multiplied by the hours your property needs, plus anything you add: cleaning products (${supply.productsResidential}) or equipment (${supply.equipmentDefault}, ${supply.equipmentDeep} for deep cleaning), and higher rates for early, evening and weekend times. There is no travel charge, just a one-off £3.75 setup fee on your first booking at an address, and you see the full price before you confirm.`,
       ),
       links: [{ href: "/cleaning", label: "See every rate" }],
     },
@@ -406,7 +406,7 @@ function townTopicFaq(town: string, topic: TownTopic): LocationFaq {
       return {
         question: `Is there a travel charge for cleaning in ${town}?`,
         answer: P(
-          "No. The same hourly rates apply in every area Mundoria covers, and there is no separate travel or booking fee.",
+          "No. The same hourly rates apply in every area Mundoria covers, and there is no travel charge. The only extra is a one-off £3.75 setup fee on your first booking at an address.",
           "The full price, including any products or equipment you choose, is shown before you confirm.",
         ),
       };
@@ -428,7 +428,7 @@ const HALL_GREEN_FAQS: LocationFaq[] = [
   {
     question: "Is there a travel charge for cleaning in Hall Green?",
     answer: P(
-      "No. The same hourly rates apply in every area Mundoria covers, and there is no separate travel or booking fee.",
+      "No. The same hourly rates apply in every area Mundoria covers, and there is no travel charge. The only extra is a one-off £3.75 setup fee on your first booking at an address.",
       "The full price, including any products or equipment you choose, is shown before you confirm.",
     ),
   },

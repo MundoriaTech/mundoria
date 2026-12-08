@@ -31,6 +31,7 @@ import {
   createBookingSetupIntent,
 } from "@/lib/payments/lifecycle";
 import { getBookingDraftByToken } from "@/lib/bookings/drafts";
+import { setupFeePenceFor } from "@/lib/bookings/setup-fee";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getStripe } from "@/lib/stripe/server";
 import type { Address } from "@/types/customer";
@@ -225,7 +226,10 @@ export async function POST(request: Request) {
   const usePercentOffer = percentDiscount > 0 && percentDiscount >= promoDiscount;
   if (usePercentOffer) promo = null;
   const discount = usePercentOffer ? percentDiscount : promoDiscount;
-  const amount = Math.max(100, baseAmount - discount);
+  const visitAmount = Math.max(100, baseAmount - discount);
+  // First booking at an address pays the setup fee; discounts never touch it.
+  const setupFeePence = await setupFeePenceFor(admin, user.id, address as Address);
+  const amount = visitAmount + setupFeePence;
   // The app's "Review and book" screen shows the total before any card step.
   if (new URL(request.url).searchParams.get("quote") === "1") {
     return NextResponse.json({
@@ -234,6 +238,7 @@ export async function POST(request: Request) {
       billableHours: breakdown.billableHours,
       discount,
       promoApplied: Boolean(promo) || usePercentOffer,
+      setupFeePence,
     });
   }
   const stripe = getStripe();
@@ -258,7 +263,7 @@ export async function POST(request: Request) {
     address_id: parsed.data.addressId,
     billed_hours: String(breakdown.billableHours),
     cleaning_standard: parsed.data.cleaningStandard,
-    discount_pence: String(Math.max(0, baseAmount - amount)),
+    discount_pence: String(Math.max(0, baseAmount - visitAmount)),
     offer_callback_lead_id: usePercentOffer ? percentOffer!.leadId : (offer?.leadId ?? ""),
     offer_free_hours: String(offer?.freeHours ?? 0),
     offer_kind: usePercentOffer ? PERCENT_OFFER_KIND : offer ? "free_hour" : "",
@@ -267,6 +272,7 @@ export async function POST(request: Request) {
     scheduled_time: parsed.data.scheduledTime,
     selected_add_ons: parsed.data.selectedAddOns.slice().sort().join(","),
     service_type: parsed.data.serviceType,
+    setup_fee_pence: String(setupFeePence),
     work_hours: String(breakdown.visitHours),
   };
 

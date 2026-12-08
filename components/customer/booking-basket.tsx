@@ -60,6 +60,8 @@ type BasketProps = {
   promoDiscountLabel?: string;
   scheduledDate: string;
   scheduledTime: string;
+  /** One-off address setup fee (already inside `amount`). */
+  setupFeePence?: number;
   serviceLabel: string | null;
   standardLabel: string | null;
 };
@@ -211,6 +213,7 @@ function BasketPanel({
   promo = null,
   promoDiscountLabel,
   promoDiscountPence = null,
+  setupFeePence = 0,
   scheduledDate,
   scheduledTime,
   serviceLabel,
@@ -377,6 +380,13 @@ function BasketPanel({
       key: "promo",
       label: promoDiscountLabel ?? "Promo",
       price: `−${formatMoney(promoDiscountPence)}`,
+    });
+  }
+  if (setupFeePence > 0) {
+    serviceLines.push({
+      key: "setup-fee",
+      label: "Setup fee (first booking at this address)",
+      price: formatMoney(setupFeePence),
     });
   }
 

@@ -1,3 +1,4 @@
+import { resetAddressSetup } from "@/lib/bookings/setup-fee";
 import {
   cancellationWriteFields,
   freeCancellationSnapshot,
@@ -293,6 +294,12 @@ export async function cancelSeriesVisits({
     )
     .in("id", ids);
   if (error) throw new Error(error.message);
+  // Ending a regular clean: the next booking at this address pays setup again.
+  try {
+    await resetAddressSetup(admin, rootId);
+  } catch {
+    // Never block the cancellation.
+  }
   await noteBookingInZoho(
     bookingId,
     "Regular clean cancelled",

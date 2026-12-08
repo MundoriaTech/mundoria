@@ -571,6 +571,9 @@ export default async function AdminBookingPage({ params }: { params: { id: strin
                     {formatMoney(Number(booking.discount_pence))}
                   </li>
                 ) : null}
+                {Number(booking.setup_fee_pence ?? 0) > 0 ? (
+                  <li>Setup fee (first booking at this address) = {formatMoney(Number(booking.setup_fee_pence))}</li>
+                ) : null}
                 {breakdown.addOns
                   .filter((addOn) => addOn.amountPence > 0)
                   .map((addOn) => (
@@ -731,6 +734,7 @@ export default async function AdminBookingPage({ params }: { params: { id: strin
                     : null,
               },
               { label: "Discount", value: Number(booking.discount_pence ?? 0) > 0 ? poundsFromPence(Number(booking.discount_pence)) : null },
+              { label: "Setup fee", value: Number(booking.setup_fee_pence ?? 0) > 0 ? poundsFromPence(Number(booking.setup_fee_pence)) : null },
               {
                 label: "Came from an ad callback",
                 value: redeemedCallback ? (

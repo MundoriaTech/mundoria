@@ -17,6 +17,8 @@ export type ParentBooking = {
   cleaner_hours: number | null;
   cleaning_standard: string | null;
   discount_pence?: number | null;
+  /** Address setup fee on the first visit only; never carried to repeats. */
+  setup_fee_pence?: number | null;
   commercial_spaces: unknown;
   customer_id: string;
   estimated_duration_hours: number | null;
@@ -69,8 +71,8 @@ function followOnRow(
   return {
     address_id: parent.address_id,
     allocated_cleaners: parent.allocated_cleaners ?? 1,
-    ...followOnSplit(parent, Number(parent.amount_total ?? 0)),
-    amount_total: parent.amount_total,
+    ...followOnSplit(parent, visitTotal(parent)),
+    amount_total: visitTotal(parent),
     cleaning_standard: parent.cleaning_standard,
     commercial_spaces: parent.commercial_spaces,
     customer_id: parent.customer_id,
@@ -93,6 +95,13 @@ function followOnRow(
     special_instructions: parent.special_instructions,
     status: "pending_match" as const,
   };
+}
+
+/** Parent price without its one-off setup fee. */
+function visitTotal(parent: ParentBooking) {
+  const total = Number(parent.amount_total ?? 0);
+  const fee = Math.max(0, Number(parent.setup_fee_pence ?? 0));
+  return Math.max(0, total - fee);
 }
 
 function followOnGiftHours(parent: ParentBooking) {
@@ -141,7 +150,7 @@ async function followOnPricing(admin: AdminClient, parent: ParentBooking) {
   ]);
   const rows = (addOns ?? []) as AddOnRow[];
   const addOnTotal = rows.reduce((sum, row) => sum + Number(row.amount ?? 0), 0);
-  const parentTotal = Number(parent.amount_total ?? 0);
+  const parentTotal = visitTotal(parent);
   const parentMult = schedulePriceMultiplier(
     parent.scheduled_date,
     parent.scheduled_start_time?.slice(0, 5),
@@ -153,8 +162,8 @@ async function followOnPricing(admin: AdminClient, parent: ParentBooking) {
     amountsFor(date: string) {
       if (!parentTotal) {
         return {
-          ...followOnSplit(parent, Number(parent.amount_total ?? 0)),
-          amount_total: parent.amount_total,
+          ...followOnSplit(parent, visitTotal(parent)),
+          amount_total: visitTotal(parent),
         };
       }
       // A first-visit discount (promo, 20% offer) doesn't carry to repeats.
@@ -274,7 +283,7 @@ export async function ensureUpcomingRecurringFollowOns(
 
 /** Columns a follow-on visit copies from its series parent. */
 export const PARENT_BOOKING_COLUMNS =
-  "id,address_id,allocated_cleaners,amount_cleaner,amount_platform,amount_total,cleaner_hours,cleaning_standard,discount_pence,commercial_spaces,customer_id,estimated_duration_hours,offer_free_hours,pause_ends_on,pause_starts_on,prefer_same_cleaner,preferred_cleaner_id,property_condition,recently_moved,recurrence_pattern,scheduled_date,scheduled_start_time,service_category,service_type,special_attention_areas,special_instructions,stripe_payment_method_id";
+  "id,address_id,allocated_cleaners,amount_cleaner,amount_platform,amount_total,cleaner_hours,cleaning_standard,discount_pence,setup_fee_pence,commercial_spaces,customer_id,estimated_duration_hours,offer_free_hours,pause_ends_on,pause_starts_on,prefer_same_cleaner,preferred_cleaner_id,property_condition,recently_moved,recurrence_pattern,scheduled_date,scheduled_start_time,service_category,service_type,special_attention_areas,special_instructions,stripe_payment_method_id";
 
 /** Tops up one series straight away (after a skip or a new frequency). */
 export async function ensureFollowOnForParent(admin: AdminClient, parentId: string) {
