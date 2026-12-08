@@ -9,7 +9,7 @@ export const metadata = { title: "Meta 20% leads" };
 export const dynamic = "force-dynamic";
 
 const COLUMNS =
-  "id,first_name,last_name,phone,email,available_in_10_min,source,utm_source,utm_medium,utm_campaign,created_at,call_status,outcome,area,town,notes,offer_redeemed_booking_id";
+  "id,first_name,last_name,phone,email,available_in_10_min,source,utm_source,utm_medium,utm_campaign,created_at,call_status,outcome,area,town,notes,offer_redeemed_booking_id,notes_updated_at,notes_editor:profiles!callback_leads_notes_updated_by_fkey(full_name)";
 
 export default async function AdminMetaLeadsPage() {
   await requireAdminArea("meta_leads");

@@ -18,6 +18,8 @@ import {
 } from "@/lib/admin/callback-desk";
 import { callbackDisplayName } from "@/lib/admin/callback-desk";
 import { ukDateTime } from "@/lib/admin/format";
+import { CallbackLeadNotes } from "@/components/admin/callback-lead-notes";
+import type { CallbackNote } from "@/lib/admin/callback-notes-shared";
 
 const fieldClass =
   "h-11 w-full rounded-xl border border-[#E1E1EA] bg-white px-3 text-[15px] text-[#1c133b] outline-none focus:border-[#524096]";
@@ -110,16 +112,22 @@ function DeskSelect({
   );
 }
 
-export function CallbackLeadDesk({ row }: { row: CallbackLeadRow }) {
+export function CallbackLeadDesk({
+  notes,
+  row,
+  viewerId,
+}: {
+  notes: CallbackNote[];
+  row: CallbackLeadRow;
+  viewerId: string | null;
+}) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
-  const [notes, setNotes] = useState(row.notes ?? "");
   const [town, setTown] = useState(row.town ?? "");
-  const [storedNotes, setStoredNotes] = useState(row.notes ?? "");
   const [storedTown, setStoredTown] = useState(row.town ?? "");
-  const textDirty = storedTown !== town || storedNotes !== notes;
+  const textDirty = storedTown !== town;
 
   async function save(patch: Record<string, unknown>, textFields = false) {
     setBusy(true);
@@ -140,7 +148,6 @@ export function CallbackLeadDesk({ row }: { row: CallbackLeadRow }) {
       }
       if (textFields) {
         setStoredTown(town);
-        setStoredNotes(notes);
         setSaved(true);
       }
       router.refresh();
@@ -150,7 +157,7 @@ export function CallbackLeadDesk({ row }: { row: CallbackLeadRow }) {
   }
 
   function saveTextFields() {
-    void save({ notes, town }, true);
+    void save({ town }, true);
   }
 
   const when = ukDateTime(row.created_at);
@@ -236,34 +243,6 @@ export function CallbackLeadDesk({ row }: { row: CallbackLeadRow }) {
             value={town}
           />
         </label>
-        <label className="block sm:col-span-2">
-          <span className="mb-1.5 block text-[12.3px] font-semibold uppercase tracking-[0.1em] text-[#5F5F66]">
-            Notes
-          </span>
-          <textarea
-            className="min-h-[88px] w-full rounded-xl border border-[#E1E1EA] bg-white px-3 py-2.5 text-[15px] text-[#1c133b] outline-none focus:border-[#524096]"
-            disabled={busy}
-            onChange={(event) => {
-              setSaved(false);
-              setNotes(event.target.value);
-            }}
-            placeholder="What they said on the call"
-            value={notes}
-          />
-          {row.notes_updated_at ? (
-            <span className="mt-1.5 block text-[13px] text-[#5F5F66]">
-              Last saved by {row.notes_updated_by_name ?? "an admin"} ·{" "}
-              {new Date(row.notes_updated_at).toLocaleString("en-GB", {
-                day: "numeric",
-                hour: "2-digit",
-                minute: "2-digit",
-                month: "short",
-                timeZone: "Europe/London",
-                year: "numeric",
-              })}
-            </span>
-          ) : null}
-        </label>
       </div>
 
       <div className="mt-4 flex flex-wrap items-center gap-3">
@@ -273,7 +252,7 @@ export function CallbackLeadDesk({ row }: { row: CallbackLeadRow }) {
           onClick={saveTextFields}
           type="button"
         >
-          {busy && textDirty ? "Saving…" : "Save"}
+          {busy && textDirty ? "Saving…" : "Save town"}
         </button>
         {saved && !textDirty ? (
           <p className="m-0 text-[14px] font-medium text-[#1c133b]">Saved</p>
@@ -283,6 +262,8 @@ export function CallbackLeadDesk({ row }: { row: CallbackLeadRow }) {
       {error ? (
         <p className="mt-3 mb-0 text-[14px] font-medium text-[#C0272D]">{error}</p>
       ) : null}
+
+      <CallbackLeadNotes initialNotes={notes} leadId={row.id} viewerId={viewerId} />
     </div>
   );
 }

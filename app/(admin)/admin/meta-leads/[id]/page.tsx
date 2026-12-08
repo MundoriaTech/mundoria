@@ -6,7 +6,9 @@ import { CallbackLeadDesk } from "@/components/admin/callback-lead-desk";
 import { mapCallbackLeadRow } from "@/lib/admin/callback-desk";
 import { requireAdminArea } from "@/lib/admin/page-access";
 import { META_OFFER_SOURCE } from "@/lib/bookings/percent-offer";
+import { listCallbackNotes } from "@/lib/admin/callback-notes";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { createServerClient } from "@/lib/supabase/server";
 
 export const metadata = { title: "Meta 20% lead" };
 export const dynamic = "force-dynamic";
@@ -22,10 +24,18 @@ export default async function AdminMetaLeadPage({ params }: { params: { id: stri
     .eq("source", META_OFFER_SOURCE)
     .maybeSingle();
   if (error || !data) notFound();
+  const [notes, { data: { user: viewer } }] = await Promise.all([
+    listCallbackNotes(params.id),
+    createServerClient().auth.getUser(),
+  ]);
   return (
     <div className="min-w-0 space-y-4">
       <AdminBackLink href="/admin/meta-leads" label="Meta 20% leads" />
-      <CallbackLeadDesk row={mapCallbackLeadRow(data as Record<string, unknown>)} />
+      <CallbackLeadDesk
+        notes={notes}
+        row={mapCallbackLeadRow(data as Record<string, unknown>)}
+        viewerId={viewer?.id ?? null}
+      />
       <CallbackLeadContext callbackId={params.id} />
     </div>
   );

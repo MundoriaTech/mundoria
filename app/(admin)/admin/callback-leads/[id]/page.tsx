@@ -6,7 +6,9 @@ import { notFound } from "next/navigation";
 import { CallbackLeadContext } from "@/components/admin/callback-lead-context";
 import { CallbackLeadDesk } from "@/components/admin/callback-lead-desk";
 import { mapCallbackLeadRow } from "@/lib/admin/callback-desk";
+import { listCallbackNotes } from "@/lib/admin/callback-notes";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { createServerClient } from "@/lib/supabase/server";
 
 export const metadata = { title: "Callback lead" };
 
@@ -27,11 +29,15 @@ export default async function AdminCallbackLeadPage({
   if (error || !data) notFound();
   if (isMetaOfferSource(data.source as string)) redirect(`/admin/meta-leads/${params.id}`);
   const row = mapCallbackLeadRow(data as Record<string, unknown>);
+  const [notes, { data: { user: viewer } }] = await Promise.all([
+    listCallbackNotes(params.id),
+    createServerClient().auth.getUser(),
+  ]);
 
   return (
     <div className="min-w-0 space-y-4">
       {/* The admin shell already shows "Back to callback leads" here. */}
-      <CallbackLeadDesk row={row} />
+      <CallbackLeadDesk notes={notes} row={row} viewerId={viewer?.id ?? null} />
       <CallbackLeadContext callbackId={params.id} />
     </div>
   );

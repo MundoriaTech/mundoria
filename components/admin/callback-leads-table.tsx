@@ -23,6 +23,16 @@ const GRID = "minmax(200px,1.4fr) 160px 120px 140px minmax(140px,1fr) 88px";
 
 const formatWhen = ukDateTime;
 
+/** "just now", "12m ago", "3h ago", "2d ago" for the latest note. */
+function timeAgo(iso: string) {
+  const minutes = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  return `${Math.round(hours / 24)}d ago`;
+}
+
 export function CallbackLeadsTable({
   basePath = "/admin/callback-leads",
   rows,
@@ -134,7 +144,14 @@ export function CallbackLeadsTable({
                   {row.email} · {row.source}
                 </span>
                 {row.notes ? (
-                  <span className="block truncate text-[12.3px] italic text-[#5F5F66]">{row.notes}</span>
+                  <span className="block truncate text-[12.3px] text-[#5F5F66]">
+                    <span className="italic">{row.notes}</span>
+                    {row.notes_updated_at ? (
+                      <span>
+                        {" "}· {row.notes_updated_by_name ?? "an admin"}, {timeAgo(row.notes_updated_at)}
+                      </span>
+                    ) : null}
+                  </span>
                 ) : null}
               </span>
               <span className="text-[15px] text-[#3D335F]">{row.phone}</span>
