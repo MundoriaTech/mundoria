@@ -80,7 +80,8 @@ export type GoogleReviewsStatus =
   | "place_search_failed"
   | "place_not_found"
   | "details_failed"
-  | "not_mundoria_or_no_rating"
+  | "not_mundoria"
+  | "no_rating"
   | "error";
 
 let lastStatus: GoogleReviewsStatus = "ok";
@@ -103,8 +104,14 @@ async function placeDetails(id: string, key: string) {
     lastHttp = response.status;
     return null;
   }
-  const mapped = mapPlace((await response.json()) as PlacePayload);
-  if (!mapped) lastStatus = "not_mundoria_or_no_rating";
+  const place = (await response.json()) as PlacePayload;
+  const mapped = mapPlace(place);
+  if (!mapped) {
+    lastStatus =
+      place.displayName?.text && !/mundoria/i.test(place.displayName.text)
+        ? "not_mundoria"
+        : "no_rating";
+  }
   return mapped;
 }
 
