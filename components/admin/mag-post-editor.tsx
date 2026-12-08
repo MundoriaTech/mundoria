@@ -200,9 +200,11 @@ export function MagPostEditor({
 
   return (
     <div className="min-h-[calc(100vh-6rem)] bg-[#f7f4fb]">
-      <div className="sticky top-0 z-30 border-b border-white/10 bg-[#1c133b] px-4 py-3 text-white sm:px-6">
+      {/* On phones the admin header already shows the back link and title, so
+          this bar keeps just the actions and sticks below that header. */}
+      <div className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-20 border-b border-white/10 bg-[#1c133b] px-4 py-3 text-white sm:px-6 lg:top-0 lg:z-30">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3">
-          <div className="min-w-0">
+          <div className="hidden min-w-0 sm:block">
             <Link
               className="inline-flex items-center gap-0.5 text-xs font-medium text-white/70 transition hover:text-white"
               href="/admin/mag"
@@ -214,9 +216,9 @@ export function MagPostEditor({
               {isEdit ? "Edit Mag post" : "New Mag post"}
             </p>
           </div>
-          <div className="flex shrink-0 gap-2">
+          <div className="flex flex-1 gap-2 sm:flex-none sm:shrink-0">
             <Button
-              className="rounded-full border-white/30 bg-transparent text-white hover:bg-white/10"
+              className="flex-1 rounded-full border-white/30 bg-transparent text-white hover:bg-white/10 sm:flex-none"
               disabled={saving}
               onClick={() => save(false)}
               type="button"
@@ -225,7 +227,7 @@ export function MagPostEditor({
               Save draft
             </Button>
             <Button
-              className="rounded-full bg-[#d4694a] text-white hover:bg-[#c45a3c]"
+              className="flex-1 rounded-full bg-[#d4694a] text-white hover:bg-[#c45a3c] sm:flex-none"
               disabled={saving}
               onClick={() => save(true)}
               type="button"

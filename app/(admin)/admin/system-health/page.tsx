@@ -112,7 +112,7 @@ export default async function AdminSystemHealthPage() {
           Scheduled jobs
         </h2>
         <div className="overflow-x-auto rounded-xl border border-[#EDEAF5] bg-white">
-          <table className="min-w-full text-left text-sm">
+          <table className="min-w-[680px] w-full text-left text-sm">
             <thead className="border-b border-[#EDEAF5] bg-[#fbf9ff] text-xs uppercase tracking-wide text-[#524096]">
               <tr>
                 <th className="px-4 py-3 font-semibold">Job</th>
@@ -129,7 +129,7 @@ export default async function AdminSystemHealthPage() {
                     <div className="font-medium text-[#1c133b]">{row.title}</div>
                     <div className="text-xs text-[#7a6ea0]">{row.auditAction}</div>
                   </td>
-                  <td className="px-4 py-3 font-mono text-xs text-[#524096]">
+                  <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-[#524096]">
                     {row.schedule}
                   </td>
                   <td className="px-4 py-3 text-[#524096]">

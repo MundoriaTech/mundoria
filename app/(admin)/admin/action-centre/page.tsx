@@ -226,13 +226,13 @@ export default async function ActionCentrePage({
   ];
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 p-4 sm:p-6">
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 sm:p-6">
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {stats.map((stat) => {
           const Icon = stat.icon;
           return (
             <div
-              className="flex items-center gap-3 rounded-2xl border bg-card p-4"
+              className="flex min-w-0 flex-col items-start gap-2 rounded-2xl border bg-card p-4 sm:flex-row sm:items-center sm:gap-3"
               key={stat.label}
             >
               <span
@@ -251,8 +251,9 @@ export default async function ActionCentrePage({
                 <p className="text-2xl font-semibold leading-none tracking-tight">
                   {stat.value}
                 </p>
-                <p className="mt-1 truncate text-xs text-muted-foreground">
-                  {stat.label} · {stat.hint}
+                <p className="mt-1 text-xs text-muted-foreground">
+                  <span className="font-medium text-foreground">{stat.label}</span>
+                  <span className="block sm:inline"><span className="hidden sm:inline"> · </span>{stat.hint}</span>
                 </p>
               </div>
             </div>

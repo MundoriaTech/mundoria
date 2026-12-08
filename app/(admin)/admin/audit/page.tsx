@@ -83,7 +83,7 @@ export default async function AuditPage({
         className="rounded-[1.5rem] border border-[#e8e0f4] bg-white p-4 shadow-[0_12px_28px_rgba(49,44,121,0.04)] sm:p-5"
         method="get"
       >
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <label className="block text-xs font-medium text-[#5a5470]">
             Action
             <select className={cn(selectClass, "mt-1 w-full")} defaultValue={filters.action ?? ""} name="action">
@@ -145,7 +145,7 @@ export default async function AuditPage({
             To
             <input className={cn(inputClass, "mt-1 w-full")} defaultValue={filters.to?.slice(0, 10) ?? ""} name="to" type="date" />
           </label>
-          <label className="block text-xs font-medium text-[#5a5470]">
+          <label className="col-span-2 block text-xs font-medium text-[#5a5470] lg:col-span-1">
             Record ID (booking, customer…)
             <input
               className={cn(inputClass, "mt-1 w-full")}
