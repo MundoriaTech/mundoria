@@ -256,8 +256,8 @@ export function CleanersTable({
                   </span>
                 </span>
                 <span className="text-[15px] text-[#3D335F]">{cleaner.phone || "—"}</span>
-                <span className="text-[14.5px] text-[#5F5F66]">
-                  {areas ? <span className="line-clamp-2">{areas}</span> : <span className="text-[#9999A0]">—</span>}
+                <span className="text-[14.5px] leading-snug text-[#5F5F66]">
+                  {areas ?? <span className="text-[#9999A0]">—</span>}
                 </span>
                 <span>
                   {cleaner.cleaner_profiles ? <TierBadge size="sm" tier={cleaner.cleaner_profiles.tier} /> : <span className="text-[#9999A0]">—</span>}

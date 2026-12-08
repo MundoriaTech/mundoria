@@ -34,6 +34,9 @@ next-env.d.ts
 # Cursor rules stay local - do not publish
 .cursor/
 
+# Local agent worktrees - do not publish
+.claude/
+
 # PDFs stay local - do not publish
 *.pdf
 
