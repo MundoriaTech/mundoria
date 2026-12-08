@@ -52,6 +52,22 @@ export async function adminIdsWithAccess(area: AdminArea) {
     .map((row) => row.id as string);
 }
 
+/** Grant (admin_access_rules.grants) for the people who call callback requests back. */
+export const CALLBACK_ALERTS_GRANT = "callback_alerts";
+
+/** Active admin ids holding a grant (not a page area: e.g. who gets an alert email). */
+export async function adminIdsWithGrant(grant: string) {
+  const admin = createAdminClient();
+  const [{ data: admins }, { data: rules }] = await Promise.all([
+    admin.from("profiles").select("id,email,deactivated_at").eq("role", "admin"),
+    admin.from("admin_access_rules").select("email,grants").contains("grants", [grant]),
+  ]);
+  const emails = new Set((rules ?? []).map((rule) => String(rule.email)));
+  return (admins ?? [])
+    .filter((row) => !row.deactivated_at && emails.has(String(row.email ?? "").toLowerCase()))
+    .map((row) => row.id as string);
+}
+
 /** Leads from the 20%-off (Meta) page need meta_leads; other leads need leads. */
 export function canSeeLeadSource(access: AdminAccess, source: string | null | undefined) {
   return String(source ?? "") === "meta-20-off" ? access.meta_leads : access.leads;

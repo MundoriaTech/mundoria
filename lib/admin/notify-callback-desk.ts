@@ -1,5 +1,6 @@
 import * as Sentry from "@sentry/nextjs";
 
+import { CALLBACK_ALERTS_GRANT } from "@/lib/admin/access";
 import { callbackDisplayName } from "@/lib/admin/callback-desk";
 import { isMetaOfferSource } from "@/lib/bookings/percent-offer";
 import { alertAdmins } from "@/lib/notifications/admin";
@@ -45,7 +46,17 @@ export async function notifyCallbackDeskChange(input: {
         name,
         phone: input.lead.phone,
       },
-      { area: meta ? "meta_leads" : "callback_leads" },
+      {
+        area: meta ? "meta_leads" : "callback_leads",
+        // Updates: push only (the desk shows them). New requests: email only
+        // the people who call back (plus the ops inbox); Meta leads keep
+        // emailing their section's admins.
+        email: !input.isNew
+          ? "none"
+          : meta
+            ? "all"
+            : { grant: CALLBACK_ALERTS_GRANT },
+      },
     );
   } catch (error) {
     Sentry.captureException(error);
