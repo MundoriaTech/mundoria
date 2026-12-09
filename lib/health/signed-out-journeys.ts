@@ -124,8 +124,11 @@ const MAX_HOPS = 8;
 
 /** Next.js streams a redirect from a page as NEXT_REDIRECT;<mode>;<url>;<status>; */
 function inPageRedirect(html: string) {
-  const match = html.match(/NEXT_REDIRECT;(?:replace|push);([^;"\\]+);\d{3};/);
-  return match ? match[1].replaceAll("&amp;", "&") : null;
+  // The URL arrives HTML-escaped (&amp;), whose ";" would end the match early.
+  const match = html
+    .replaceAll("&amp;", "&")
+    .match(/NEXT_REDIRECT;(?:replace|push);([^;"\\]+);\d{3};/);
+  return match ? match[1] : null;
 }
 
 export async function checkJourney(

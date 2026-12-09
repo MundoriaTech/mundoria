@@ -56,6 +56,25 @@ test("fails when login loses where to send them back", async () => {
   assert.match(result.problem ?? "", /won't return them/);
 });
 
+test("follows an in-page redirect whose URL is HTML-escaped", async () => {
+  const wizard: Journey = {
+    expectMarker: "booking-wizard",
+    expectPath: "/booking/new",
+    id: "new-booking-sign-in",
+    start: "/login?redirectTo=%2Fbooking%2Fnew",
+    title: "Sign in during a new booking",
+  };
+  const live = site({
+    "/login": () => page("<script>NEXT_REDIRECT;replace;/booking/new?step=auth&amp;auth=signin;307;</script>"),
+    "/booking/new": (url) =>
+      url.searchParams.get("auth") === "signin"
+        ? page('<span data-journey="booking-wizard" hidden></span>')
+        : page("<p>wrong step</p>"),
+  });
+  const result = await checkJourney("https://example.test", wizard, live);
+  assert.equal(result.ok, true, result.problem ?? "");
+});
+
 test("fails on server errors and on pages missing the form", async () => {
   const error = site({ "/booking/abc": () => new Response("boom", { status: 500 }) });
   assert.match((await checkJourney("https://example.test", journey, error)).problem ?? "", /HTTP 500/);
