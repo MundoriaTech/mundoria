@@ -114,7 +114,7 @@ import {
   firstVisitOfferAppliesToService,
   firstVisitOfferSessionEligible,
 } from "@/lib/bookings/first-visit-offer";
-import { setupFeeForHours } from "@/lib/bookings/setup-fee";
+import { SETUP_FEE_PER_HOUR_PENCE, setupFeeForHours } from "@/lib/bookings/setup-fee";
 import { rememberSignupEmail } from "@/lib/auth/signup-email-pending";
 import {
   BOOKING_STEP_STORAGE_KEY,
@@ -610,7 +610,7 @@ export function BookingWizard({
     firstVisitOfferSessionEligible(draft.estimatedDurationHours)
       ? FIRST_VISIT_OFFER_FREE_HOURS
       : 0;
-  const priceBreakdown =
+  const breakdownWithGift = (offerFreeHours: number) =>
     pricedServiceType &&
     selectedStandard &&
     hasPropertySizing &&
@@ -626,7 +626,7 @@ export function BookingWizard({
           },
           {
             durationHours: draft.estimatedDurationHours,
-            offerFreeHours: appliedOfferHours,
+            offerFreeHours,
             officeSpaces: draft.officeSpaces,
             pricing,
             rooms: {
@@ -637,6 +637,10 @@ export function BookingWizard({
           },
         )
       : null;
+  const priceBreakdown = breakdownWithGift(appliedOfferHours);
+  // Later visits in a regular series: no free hour, so no supplies for it.
+  const followingBreakdown =
+    appliedOfferHours > 0 ? breakdownWithGift(0) : priceBreakdown;
   const addOnPriceContext =
     pricedServiceType && selectedStandard
       ? {
@@ -2051,6 +2055,13 @@ export function BookingWizard({
     promoDiscountPence,
     scheduledDate: draft.scheduledDate,
     setupFeePence: estimatedAmount > 0 ? setupFeePence : 0,
+    setupFeePerHourPence: SETUP_FEE_PER_HOUR_PENCE,
+    // Regular cleaning: each later visit, without the setup fee or any
+    // first-visit discount or free hour.
+    followingAmount:
+      draft.isRecurring && followingBreakdown && estimatedAmount > 0
+        ? followingBreakdown.totalPence
+        : null,
     scheduledTime: draft.scheduledTime,
     serviceLabel: service
       ? draft.serviceType === "office"

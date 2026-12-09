@@ -194,7 +194,7 @@ export async function POST(request: Request) {
     phone: profile.phone,
     serviceType: pricedServiceType,
   });
-  const breakdown = estimatePriceBreakdown(
+  const priceWithGift = (offerFreeHours: number) => estimatePriceBreakdown(
     pricedServiceType,
     pricedAddress,
     parsed.data.cleaningStandard,
@@ -205,7 +205,7 @@ export async function POST(request: Request) {
     },
     {
       durationHours: parsed.data.estimatedDurationHours,
-      offerFreeHours: offer?.freeHours ?? 0,
+      offerFreeHours,
       officeSpaces: parsed.data.officeSpaces,
       pricing,
       rooms: {
@@ -215,6 +215,7 @@ export async function POST(request: Request) {
       },
     },
   );
+  const breakdown = priceWithGift(offer?.freeHours ?? 0);
   const baseAmount = breakdown.totalPence;
   const promoDiscount = promo
     ? promo.discount_type === "percentage"
@@ -243,6 +244,12 @@ export async function POST(request: Request) {
       billableHours: breakdown.billableHours,
       discount,
       promoApplied: Boolean(promo) || usePercentOffer,
+      // Regular cleaning: each later visit (no setup fee, offer or free hour).
+      followingAmount: parsed.data.isRecurring
+        ? offer
+          ? priceWithGift(0).totalPence
+          : baseAmount
+        : null,
       setupFeeHours: setupFeePence > 0 ? breakdown.siteHours : 0,
       setupFeePence,
       setupFeePerHourPence: SETUP_FEE_PER_HOUR_PENCE,

@@ -858,7 +858,7 @@ class _ReviewStepState extends State<_ReviewStep> {
   int? _total;
   int _discount = 0;
   int _setupFee = 0;
-  double _setupFeeHours = 0;
+  int? _following;
   int _setupFeePerHour = 375;
   String? _quoteError;
   bool _busy = false;
@@ -914,7 +914,7 @@ class _ReviewStepState extends State<_ReviewStep> {
       _total = asInt(quote['amount']);
       _discount = asInt(quote['discount']);
       _setupFee = asInt(quote['setupFeePence']);
-      _setupFeeHours = (quote['setupFeeHours'] as num?)?.toDouble() ?? 0;
+      _following = quote['followingAmount'] == null ? null : asInt(quote['followingAmount']);
       _setupFeePerHour = asInt(quote['setupFeePerHourPence']) > 0 ? asInt(quote['setupFeePerHourPence']) : 375;
       _quoteError = null;
     });
@@ -1096,27 +1096,23 @@ class _ReviewStepState extends State<_ReviewStep> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (_setupFee > 0) ...[
-                Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+              Row(
+                children: [
+                  Expanded(
+                    child: Text.rich(
+                      TextSpan(
+                        text: _following != null ? 'First session total' : 'Booking total',
+                        style: MT.cardTitle,
                         children: [
-                          const Text('Setup fee', style: MT.body),
-                          if (_setupFeeHours > 0)
-                            Text('${money(_setupFeePerHour)}/h × ${hoursShort(_setupFeeHours)}', style: MT.caption),
+                          if (_setupFee > 0)
+                            TextSpan(
+                              text: ' (incl. a ${money(_setupFeePerHour)}/h setup fee)',
+                              style: MT.caption,
+                            ),
                         ],
                       ),
                     ),
-                    Text(money(_setupFee), style: MT.body),
-                  ],
-                ),
-                const SizedBox(height: 6),
-              ],
-              Row(
-                children: [
-                  const Expanded(child: Text('Booking total', style: MT.cardTitle)),
+                  ),
                   if (_discount > 0) ...[
                     Text(money((_total ?? 0) + _discount), style: MT.caption.copyWith(decoration: TextDecoration.lineThrough)),
                     const SizedBox(width: 8),
@@ -1124,6 +1120,15 @@ class _ReviewStepState extends State<_ReviewStep> {
                   Text(_total == null ? '£—.—' : money(_total), style: MT.sectionTitle),
                 ],
               ),
+              if (_following != null && _following! > 0) ...[
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    const Expanded(child: Text('Following sessions total', style: MT.body)),
+                    Text(money(_following), style: MT.body),
+                  ],
+                ),
+              ],
               const SizedBox(height: 12),
               MButton.dark('Book my cleaning', busy: _busy, onPressed: _total == null || _method == null ? null : _book),
               const SizedBox(height: 6),
