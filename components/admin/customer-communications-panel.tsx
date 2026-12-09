@@ -1,4 +1,7 @@
+"use client";
+
 import { BookingEmailLog, type EmailLogEntry } from "@/components/admin/booking-email-log";
+import { ListPager, usePagedList } from "@/components/admin/list-pager";
 import { ukDateTime } from "@/lib/admin/format";
 
 export type NotificationRow = {
@@ -12,21 +15,27 @@ export type NotificationRow = {
 export function CustomerCommunicationsPanel({
   emails,
   notifications,
+  who = "customer",
 }: {
   emails: EmailLogEntry[];
   notifications: NotificationRow[];
+  who?: "customer" | "cleaner";
 }) {
+  const paged = usePagedList(notifications, 10);
   return (
     <div className="space-y-4">
-      <BookingEmailLog entries={emails} />
+      <BookingEmailLog
+        description={`Email, SMS and push sent to this ${who}, and whether delivery succeeded.`}
+        entries={emails}
+      />
       <section className="rounded-xl border bg-card p-4 sm:p-5">
         <h2 className="font-semibold">Notifications</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          In-app notification history for this customer
+          In-app notification history for this {who}
         </p>
         {notifications.length ? (
           <ul className="mt-4 divide-y text-sm">
-            {notifications.map((row) => (
+            {paged.rows.map((row) => (
               <li className="py-2.5" key={row.id}>
                 <p className="font-medium">
                   {row.title || (row.type ? row.type.replaceAll("_", " ") : "Notification")}
@@ -43,6 +52,7 @@ export function CustomerCommunicationsPanel({
         ) : (
           <p className="mt-4 text-sm text-muted-foreground">No notifications recorded.</p>
         )}
+        <ListPager {...paged} />
       </section>
     </div>
   );

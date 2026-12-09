@@ -8,6 +8,7 @@ const TABS = [
   { id: "overview", label: "Overview" },
   { id: "earnings", label: "Earnings" },
   { id: "incidents", label: "Incidents" },
+  { id: "messages", label: "Messages" },
 ] as const;
 
 export type CleanerPayoutRow = {
