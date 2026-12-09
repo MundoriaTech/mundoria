@@ -76,7 +76,7 @@ import { AddressForm } from "@/components/customer/address-manager";
 import {
   BOOKING_MIN_LEAD_HOURS,
   TimeSlotPicker,
-  earliestBookableDateKey,
+  earliestDateWithSlots,
   slotsFinishingByWindowEnd,
 } from "@/components/shared/time-slot-picker";
 import { Button } from "@/components/ui/button";
@@ -4069,7 +4069,7 @@ function DateStep({
     value: BookingDraft[K],
   ) => void;
 }) {
-  const minDate = earliestBookableDateKey(minLeadHours);
+  const minDate = earliestDateWithSlots(durationHours, minLeadHours);
   const selectedDate = isoDateOrEmpty(draft.scheduledDate);
   const selectedLabel = formatBookingDate(selectedDate, {
     weekday: "long",
@@ -4181,6 +4181,7 @@ function DateStep({
           <TimeSection
             draft={draft}
             durationHours={durationHours}
+            minLeadHours={minLeadHours}
             update={update}
           />
         </div>
@@ -4201,10 +4202,13 @@ function DateStep({
 function TimeSection({
   draft,
   durationHours,
+  minLeadHours,
   update,
 }: {
   draft: BookingDraft;
   durationHours: number;
+  /** Start times sooner than this are not offered at all. */
+  minLeadHours: number;
   update: <K extends keyof BookingDraft>(
     key: K,
     value: BookingDraft[K],
@@ -4215,10 +4219,15 @@ function TimeSection({
   const flexPromptSeenRef = useRef(false);
   const maxTimeSlots = 7; // 1 preferred + up to 6 alternates (schema limit)
 
-  // Minimum lead time is enforced on the calendar date; all daytime slots are open.
+  // Only offer start times with the full notice, so the 48-hour error at
+  // checkout can't happen. A tiny lead still hides times already passed.
   const allowedSlots = useMemo(
-    () => slotsFinishingByWindowEnd(durationHours),
-    [durationHours],
+    () =>
+      slotsFinishingByWindowEnd(durationHours, {
+        date: isoDateOrEmpty(draft.scheduledDate) || undefined,
+        minLeadHours: minLeadHours || 0.01,
+      }),
+    [draft.scheduledDate, durationHours, minLeadHours],
   );
   const allowed = useMemo(() => new Set(allowedSlots), [allowedSlots]);
 

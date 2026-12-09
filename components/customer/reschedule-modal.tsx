@@ -6,7 +6,7 @@ import { BookingCalendar } from "@/components/customer/booking-calendar";
 import { ActionError } from "@/components/shared/action-error";
 import {
   BOOKING_MIN_LEAD_HOURS,
-  earliestBookableDateKey,
+  earliestDateWithSlots,
   TimeSlotPicker,
   slotsFinishingByWindowEnd,
 } from "@/components/shared/time-slot-picker";
@@ -33,7 +33,10 @@ export function RescheduleModal({
   // A new time needs the same 48 hours' notice as a new booking
   // (except the temporary same-day test booking).
   const leadHours = sameDayAllowed ? 0 : BOOKING_MIN_LEAD_HOURS;
-  const minDate = useMemo(() => earliestBookableDateKey(leadHours), [leadHours]);
+  const minDate = useMemo(
+    () => earliestDateWithSlots(durationHours || 2, leadHours),
+    [durationHours, leadHours],
+  );
   const [date, setDate] = useState(initialDate >= minDate ? initialDate : "");
   const [time, setTime] = useState(initialDate >= minDate ? initialTime.slice(0, 5) : "");
   const [saving, setSaving] = useState(false);

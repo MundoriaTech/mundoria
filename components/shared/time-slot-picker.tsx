@@ -89,6 +89,25 @@ export function slotsFinishingByWindowEnd(
   });
 }
 
+/**
+ * First date that still has a start time at least `minLeadHours` away for a
+ * visit this long. Late in the day the 48-hour floor lands after the last
+ * start time, so that day has nothing left to offer and is skipped.
+ */
+export function earliestDateWithSlots(
+  durationHours: number,
+  minLeadHours: number = BOOKING_MIN_LEAD_HOURS,
+  now: Date = new Date(),
+) {
+  const lead = Math.max(0.01, minLeadHours);
+  const first = earliestBookableDateKey(lead, now);
+  if (slotsFinishingByWindowEnd(durationHours || 2, { date: first, minLeadHours: lead, now }).length) {
+    return first;
+  }
+  const [year, month, day] = first.split("-").map(Number);
+  return localDateKey(new Date(year, month - 1, day + 1));
+}
+
 export function TimeSlotPicker({
   availability,
   className,
