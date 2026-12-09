@@ -55,3 +55,28 @@ export function splitBookingAmount(totalPence: number, hours: PayHours) {
 export function extraTimeCleanerPence(minutes: number, customRatePence?: number | null) {
   return Math.round((cleanerRatePence(customRatePence) * Math.max(0, minutes)) / 60);
 }
+
+/**
+ * One cleaner's view of a booking's pay: their hours, rate and share. Teams
+ * split the booking's cleaner pay equally (same as the job offer).
+ */
+export function cleanerPayForOne(booking: {
+  allocated_cleaners?: number | null;
+  amount_cleaner?: number | null;
+  cleaner_hourly_rate_pence?: number | null;
+  cleaner_hours?: number | null;
+  estimated_duration_hours?: number | null;
+}) {
+  const team = Math.max(1, Number(booking.allocated_cleaners ?? 1) || 1);
+  const hours = paidCleanerHours({
+    allocatedCleaners: booking.allocated_cleaners,
+    cleanerHours: booking.cleaner_hours,
+    estimatedDurationHours: booking.estimated_duration_hours,
+  });
+  return {
+    customRate: booking.cleaner_hourly_rate_pence != null,
+    hours: Number((hours / team).toFixed(2)),
+    pence: Math.floor(Number(booking.amount_cleaner ?? 0) / team),
+    ratePence: cleanerRatePence(booking.cleaner_hourly_rate_pence),
+  };
+}
