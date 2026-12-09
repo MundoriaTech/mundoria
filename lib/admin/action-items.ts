@@ -467,6 +467,9 @@ async function cronStaleSignals(): Promise<ActionItemSignal[]> {
 
 async function integrationDegradedSignals(): Promise<ActionItemSignal[]> {
   const signals: ActionItemSignal[] = [];
+  // A blocked team inbox silently drops every internal alert emailed to it.
+  const { teamInboxBlockedSignals } = await import("@/lib/email/team-inbox");
+  signals.push(...(await teamInboxBlockedSignals().catch(() => [])));
   const zoho = await zohoSyncBacklog().catch(() => null);
   if (
     zoho &&

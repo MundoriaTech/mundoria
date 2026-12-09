@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from "crypto";
 import { NextResponse } from "next/server";
 
 import { raiseDeliveryFailureForLog } from "@/lib/email/log";
+import { flagTeamInboxBlocked, isTeamInbox } from "@/lib/email/team-inbox";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 /** Later or worse news wins; a late "delivered" never hides a bounce. */
@@ -88,7 +89,17 @@ export async function POST(request: Request) {
         toUpdate.map((row) => row.id),
       );
     if (status === "bounced" || status === "complained") {
+      // The team inbox itself: one urgent warning, not an item per alert.
+      const teamInbox = toUpdate.find((row) =>
+        isTeamInbox(row.recipient_email as string | null),
+      );
+      if (teamInbox) {
+        await flagTeamInboxBlocked(String(teamInbox.recipient_email)).catch(
+          () => undefined,
+        );
+      }
       for (const row of toUpdate) {
+        if (isTeamInbox(row.recipient_email as string | null)) continue;
         await raiseDeliveryFailureForLog({
           bookingId: (row.booking_id as string | null) ?? null,
           channel: (row.channel as "email" | null) ?? "email",
