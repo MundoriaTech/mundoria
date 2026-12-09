@@ -19,6 +19,8 @@ export type ParentBooking = {
   discount_pence?: number | null;
   /** Address setup fee on the first visit only; never carried to repeats. */
   setup_fee_pence?: number | null;
+  /** Admin-set cleaner rate for future visits in this series (null = standard). */
+  series_cleaner_hourly_rate_pence?: number | null;
   commercial_spaces: unknown;
   customer_id: string;
   estimated_duration_hours: number | null;
@@ -123,13 +125,20 @@ function followOnCleanerHours(parent: ParentBooking) {
   return Math.max(0, Number(billed.toFixed(2)));
 }
 
-/** £13 an hour for the hours a follow-on visit actually books. */
+/**
+ * Cleaner pay for the hours a follow-on visit actually books, at the series'
+ * custom rate when an admin set one, else the standard rate.
+ */
 function followOnSplit(parent: ParentBooking, totalPence: number) {
-  return splitBookingAmount(totalPence, {
-    allocatedCleaners: parent.allocated_cleaners,
-    cleanerHours: followOnCleanerHours(parent),
-    estimatedDurationHours: followOnDurationHours(parent),
-  });
+  return {
+    ...splitBookingAmount(totalPence, {
+      allocatedCleaners: parent.allocated_cleaners,
+      cleanerHours: followOnCleanerHours(parent),
+      estimatedDurationHours: followOnDurationHours(parent),
+      hourlyRatePence: parent.series_cleaner_hourly_rate_pence,
+    }),
+    cleaner_hourly_rate_pence: parent.series_cleaner_hourly_rate_pence ?? null,
+  };
 }
 
 type AddOnRow = { add_on_id: string; amount: number | null; label: string | null };
@@ -306,7 +315,7 @@ export async function ensureUpcomingRecurringFollowOns(
 
 /** Columns a follow-on visit copies from its series parent. */
 export const PARENT_BOOKING_COLUMNS =
-  "id,address_id,allocated_cleaners,amount_cleaner,amount_platform,amount_total,cleaner_hours,cleaning_standard,discount_pence,setup_fee_pence,commercial_spaces,customer_id,estimated_duration_hours,offer_free_hours,pause_ends_on,pause_starts_on,prefer_same_cleaner,preferred_cleaner_id,property_condition,recently_moved,recurrence_pattern,scheduled_date,scheduled_start_time,service_category,service_type,special_attention_areas,special_instructions,stripe_payment_method_id";
+  "id,address_id,allocated_cleaners,amount_cleaner,amount_platform,amount_total,cleaner_hours,cleaning_standard,discount_pence,setup_fee_pence,series_cleaner_hourly_rate_pence,commercial_spaces,customer_id,estimated_duration_hours,offer_free_hours,pause_ends_on,pause_starts_on,prefer_same_cleaner,preferred_cleaner_id,property_condition,recently_moved,recurrence_pattern,scheduled_date,scheduled_start_time,service_category,service_type,special_attention_areas,special_instructions,stripe_payment_method_id";
 
 /** Tops up one series straight away (after a skip or a new frequency). */
 export async function ensureFollowOnForParent(admin: AdminClient, parentId: string) {

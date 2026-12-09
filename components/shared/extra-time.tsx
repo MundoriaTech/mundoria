@@ -31,7 +31,16 @@ const STATUS: Record<ExtraTimeRow["status"], string> = {
   pending: "Waiting for the customer",
 };
 
-function History({ earnings = false, rows }: { earnings?: boolean; rows: ExtraTimeRow[] }) {
+function History({
+  earnings = false,
+  rateOverridePence = null,
+  rows,
+}: {
+  earnings?: boolean;
+  /** Admin-set cleaner rate on this booking (null = standard). */
+  rateOverridePence?: number | null;
+  rows: ExtraTimeRow[];
+}) {
   if (!rows.length) return null;
   return (
     <ul className="mt-3 space-y-1.5 text-sm">
@@ -40,7 +49,7 @@ function History({ earnings = false, rows }: { earnings?: boolean; rows: ExtraTi
           <span>
             +{label(row.minutes)} ·{" "}
             {earnings
-              ? `you earn ${money(extraTimeCleanerPence(row.minutes))}`
+              ? `you earn ${money(extraTimeCleanerPence(row.minutes, rateOverridePence))}`
               : money(row.amount_pence)}
           </span>
           <span className="text-muted-foreground">{STATUS[row.status]}</span>
@@ -64,10 +73,12 @@ async function post(url: string, body: unknown) {
 export function CleanerExtraTime({
   bookingId,
   inProgress,
+  rateOverridePence = null,
   rows,
 }: {
   bookingId: string;
   inProgress: boolean;
+  rateOverridePence?: number | null;
   rows: ExtraTimeRow[];
 }) {
   const router = useRouter();
@@ -118,7 +129,7 @@ export function CleanerExtraTime({
         </p>
       ) : null}
       {error ? <div className="mt-3"><ActionError message={error} title="Couldn’t send the request" /></div> : null}
-      <History earnings rows={rows} />
+      <History earnings rateOverridePence={rateOverridePence} rows={rows} />
     </section>
   );
 }

@@ -46,6 +46,8 @@ import {
   standardLabel,
 } from "@/lib/customer/services";
 import { PaymentConsole } from "@/components/admin/payment-console";
+import { CleanerPayPanel } from "@/components/admin/cleaner-pay-panel";
+import { CLEANER_HOURLY_RATE_PENCE, paidCleanerHours } from "@/lib/payments/cleaner-pay";
 import { requireAdmin } from "@/lib/admin/auth";
 import { hasPermission } from "@/lib/admin/permissions";
 import { availableTransitions } from "@/lib/bookings/transitions";
@@ -98,6 +100,14 @@ export default async function AdminBookingPage({ params }: { params: { id: strin
   const canRefundMoney = adminAuth
     ? hasPermission(adminRolesOf(adminAuth.profile), "refunds:execute")
     : false;
+  const canChangeCleanerPay = adminAuth
+    ? hasPermission(adminRolesOf(adminAuth.profile), "payouts:execute")
+    : false;
+  const { count: cleanerPayoutItems } = await admin
+    .from("payout_items")
+    .select("id", { count: "exact", head: true })
+    .eq("booking_id", params.id)
+    .neq("kind", "tip");
   const statusOptions = availableTransitions(booking);
   const [{ data: promo }, { data: preferredCleaner }, { data: preparer }, { data: redeemedCallback }, { data: cancelledBy }] = await Promise.all([
     booking.promo_code_id
@@ -837,6 +847,29 @@ export default async function AdminBookingPage({ params }: { params: { id: strin
           </>
         ) : null}
       </div>
+      <CleanerPayPanel
+        bookingId={params.id}
+        canChange={canChangeCleanerPay}
+        cleanerPence={Number(booking.amount_cleaner ?? 0)}
+        customRatePence={
+          booking.cleaner_hourly_rate_pence != null ? Number(booking.cleaner_hourly_rate_pence) : null
+        }
+        isRecurring={Boolean(booking.is_recurring)}
+        locked={
+          booking.status === "cancelled"
+            ? "This booking is cancelled, so its pay can't be changed."
+            : (cleanerPayoutItems ?? 0) > 0
+              ? "The cleaner's pay for this visit is already in a payout, so it can't be changed here."
+              : null
+        }
+        paidHours={paidCleanerHours({
+          allocatedCleaners: booking.allocated_cleaners,
+          cleanerHours: booking.cleaner_hours,
+          estimatedDurationHours: booking.estimated_duration_hours,
+        })}
+        standardRatePence={CLEANER_HOURLY_RATE_PENCE}
+        teamSize={Math.max(1, Number(booking.allocated_cleaners ?? 1) || 1)}
+      />
       <PaymentConsole bookingId={params.id} canRefundMoney={canRefundMoney} />
       <section className="rounded-xl border bg-card p-4 sm:p-5">
         <h2 className="font-semibold">Invoices and statements</h2>

@@ -77,6 +77,7 @@ export default async function CleanerJobPage({
         <CleanerExtraTime
           bookingId={job.id}
           inProgress={job.status === "in_progress"}
+          rateOverridePence={(data as { cleaner_hourly_rate_pence?: number | null }).cleaner_hourly_rate_pence ?? null}
           rows={(extraTime ?? []) as ExtraTimeRow[]}
         />
       ) : null}

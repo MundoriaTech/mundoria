@@ -9,6 +9,8 @@ export const CLEANER_HOURLY_RATE_PENCE = 1300;
 
 type PayHours = {
   allocatedCleaners?: number | null;
+  /** Admin-set custom rate for this booking; null/undefined = standard. */
+  hourlyRatePence?: number | null;
   /** Total cleaner-hours across the team (office quotes); wins when set. */
   cleanerHours?: number | null;
   estimatedDurationHours?: number | null;
@@ -27,9 +29,15 @@ export function paidCleanerHours({
   return Number.isFinite(hours) && hours > 0 ? hours * cleaners : 0;
 }
 
+/** The booking's cleaner rate: an admin-set custom rate, else the standard. */
+export function cleanerRatePence(custom?: number | null) {
+  const rate = Number(custom ?? 0);
+  return Number.isFinite(rate) && rate > 0 ? Math.round(rate) : CLEANER_HOURLY_RATE_PENCE;
+}
+
 /** What the cleaners on a booking earn between them, in pence. */
 export function cleanerPayPence(hours: PayHours) {
-  return Math.round(paidCleanerHours(hours) * CLEANER_HOURLY_RATE_PENCE);
+  return Math.round(paidCleanerHours(hours) * cleanerRatePence(hours.hourlyRatePence));
 }
 
 /**
@@ -44,6 +52,6 @@ export function splitBookingAmount(totalPence: number, hours: PayHours) {
 }
 
 /** What one cleaner earns for extra minutes on the day, in pence. */
-export function extraTimeCleanerPence(minutes: number) {
-  return Math.round((CLEANER_HOURLY_RATE_PENCE * Math.max(0, minutes)) / 60);
+export function extraTimeCleanerPence(minutes: number, customRatePence?: number | null) {
+  return Math.round((cleanerRatePence(customRatePence) * Math.max(0, minutes)) / 60);
 }
