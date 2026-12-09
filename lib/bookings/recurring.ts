@@ -134,6 +134,24 @@ function followOnSplit(parent: ParentBooking, totalPence: number) {
 
 type AddOnRow = { add_on_id: string; amount: number | null; label: string | null };
 
+const HOURLY_SUPPLY_ADD_ON_IDS = new Set(["cleaning_products", "cleaning_equipment"]);
+
+/**
+ * The first visit's products/equipment were charged for its free gift hour
+ * too. Repeats have no gift hour, so their supplies cover the billed hours only.
+ */
+function followOnAddOnRows(parent: ParentBooking, rows: AddOnRow[]): AddOnRow[] {
+  const gift = followOnGiftHours(parent);
+  const billed = Number(followOnDurationHours(parent) ?? 0);
+  if (!gift || !(billed > 0)) return rows;
+  const share = billed / (billed + gift);
+  return rows.map((row) =>
+    HOURLY_SUPPLY_ADD_ON_IDS.has(row.add_on_id) && row.amount != null
+      ? { ...row, amount: Math.round(Number(row.amount) * share) }
+      : row,
+  );
+}
+
 /**
  * A follow-on visit keeps the parent's agreed rate and add-ons, but its
  * labour is re-priced for its own day and time (a monthly series can move
@@ -148,7 +166,12 @@ async function followOnPricing(admin: AdminClient, parent: ParentBooking) {
       .eq("booking_id", parent.id),
     loadServicePricing(),
   ]);
-  const rows = (addOns ?? []) as AddOnRow[];
+  const parentRows = (addOns ?? []) as AddOnRow[];
+  const parentAddOnTotal = parentRows.reduce(
+    (sum, row) => sum + Number(row.amount ?? 0),
+    0,
+  );
+  const rows = followOnAddOnRows(parent, parentRows);
   const addOnTotal = rows.reduce((sum, row) => sum + Number(row.amount ?? 0), 0);
   const parentTotal = visitTotal(parent);
   const parentMult = schedulePriceMultiplier(
@@ -169,7 +192,7 @@ async function followOnPricing(admin: AdminClient, parent: ParentBooking) {
       // A first-visit discount (promo, 20% offer) doesn't carry to repeats.
       const labour = Math.max(
         0,
-        parentTotal + Number(parent.discount_pence ?? 0) - addOnTotal,
+        parentTotal + Number(parent.discount_pence ?? 0) - parentAddOnTotal,
       );
       const mult = schedulePriceMultiplier(
         date,

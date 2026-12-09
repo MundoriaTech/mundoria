@@ -35,6 +35,7 @@ const BOOK_2_GET_1_FREE: CallbackOfferCopy = {
   intro: [
     "House cleaning from £17.50 an hour.",
     "Book regular cleaning (weekly, fortnightly or monthly) for 2 hours and we'll give you 1 extra hour FREE on your first visit. When you book online with the same email or phone, the extra hour is added automatically at checkout.",
+    "The free hour covers cleaning time. If you add cleaning products or equipment, they're charged for every hour of the visit, including the free one.",
   ],
   item: "book-2-get-1-free",
   source: "book-2-get-1-free",

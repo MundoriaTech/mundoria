@@ -507,7 +507,7 @@ export default async function AdminBookingPage({ params }: { params: { id: strin
             ).map((addOn) => ({
               amount: addOn.amountPence,
               detail: addOn.ratePence
-                ? `${formatHourlyRate(addOn.ratePence)} × ${formatVisitHours(breakdown?.billableHours ?? sessionHours)}`
+                ? `${formatHourlyRate(addOn.ratePence)} × ${formatVisitHours(("hours" in addOn ? addOn.hours : undefined) ?? breakdown?.billableHours ?? sessionHours)}`
                 : undefined,
               label: addOn.label,
             }))}
@@ -580,7 +580,7 @@ export default async function AdminBookingPage({ params }: { params: { id: strin
                     <li key={addOn.id}>
                       {addOn.label}
                       {addOn.ratePence
-                        ? ` ${formatHourlyRate(addOn.ratePence)} × ${formatVisitHours(breakdown.billableHours)}`
+                        ? ` ${formatHourlyRate(addOn.ratePence)} × ${formatVisitHours(addOn.hours ?? breakdown.billableHours)}`
                         : ""}{" "}
                       = {formatMoney(addOn.amountPence)}
                     </li>
