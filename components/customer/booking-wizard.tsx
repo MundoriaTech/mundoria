@@ -114,7 +114,7 @@ import {
   firstVisitOfferAppliesToService,
   firstVisitOfferSessionEligible,
 } from "@/lib/bookings/first-visit-offer";
-import { SETUP_FEE_PENCE } from "@/lib/bookings/setup-fee";
+import { setupFeeForHours } from "@/lib/bookings/setup-fee";
 import { rememberSignupEmail } from "@/lib/auth/signup-email-pending";
 import {
   BOOKING_STEP_STORAGE_KEY,
@@ -435,7 +435,7 @@ export function BookingWizard({
   // 20% off the first clean (Meta page callback), 0 when not eligible.
   const [percentOfferOff, setPercentOfferOff] = useState(0);
   // First booking at an address pays the setup fee (checkout decides; this mirrors it).
-  const [setupFeePence, setSetupFeePence] = useState(SETUP_FEE_PENCE);
+  const [setupFeeDueHere, setSetupFeeDueHere] = useState(true);
   const [draft, setDraft] = useState<BookingDraft>(() => {
     const seededCategory = initialDraft?.serviceCategory ?? "residential";
     const seededService =
@@ -1168,14 +1168,14 @@ export function BookingWizard({
   useEffect(() => {
     const addressId = draft.addressId;
     if (!hydrated || !userId || !addressId || addressId.startsWith("guest-")) {
-      setSetupFeePence(SETUP_FEE_PENCE);
+      setSetupFeeDueHere(true);
       return;
     }
     let cancelled = false;
     void fetch(`/api/bookings/setup-fee?addressId=${encodeURIComponent(addressId)}`)
       .then((response) => response.json())
-      .then((payload: { setupFeePence?: number }) => {
-        if (!cancelled) setSetupFeePence(Math.max(0, Number(payload.setupFeePence) || 0));
+      .then((payload: { due?: boolean }) => {
+        if (!cancelled) setSetupFeeDueHere(payload.due !== false);
       })
       .catch(() => undefined);
     return () => {
@@ -1879,7 +1879,10 @@ export function BookingWizard({
   const visitAmount = percentOfferWins
     ? Math.max(100, estimatedAmount - percentOfferPence)
     : (promoAmount ?? estimatedAmount);
-  // The setup fee sits on top of the visit price; discounts never reduce it.
+  // The setup fee (£3.75 per hour on site) sits on top of the visit price;
+  // discounts never reduce it.
+  const setupFeePence =
+    setupFeeDueHere && priceBreakdown ? setupFeeForHours(priceBreakdown.siteHours) : 0;
   const displayAmount =
     visitAmount > 0 ? visitAmount + setupFeePence : visitAmount;
   const displayHourlyRatePence =

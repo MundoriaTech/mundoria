@@ -872,6 +872,11 @@ export type PriceBreakdown = {
   totalPence: number;
   /** Wall-clock visit length for office; same as billableHours otherwise. */
   visitHours: number;
+  /**
+   * Hours charged for supplies and the setup fee: paid hours plus any free
+   * gift hour (office = team cleaner-hours).
+   */
+  siteHours: number;
 };
 
 /** Full visit price with line items that sum to `totalPence`. */
@@ -987,6 +992,7 @@ export function estimatePriceBreakdown(
     ratePence: rate,
     scheduleLabel,
     scheduleMult,
+    siteHours: supplyHours,
     totalPence: labourPence + addOnTotal,
     visitHours,
   };

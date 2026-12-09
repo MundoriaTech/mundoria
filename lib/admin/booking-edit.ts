@@ -9,6 +9,7 @@ import {
   serviceDefinition,
   standardLabel,
 } from "@/lib/customer/services";
+import { setupFeeForHours } from "@/lib/bookings/setup-fee";
 import { splitBookingAmount } from "@/lib/payments/cleaner-pay";
 import type { createAdminClient } from "@/lib/supabase/admin";
 import type { Address, CleaningStandard, ServiceType } from "@/types/customer";
@@ -295,6 +296,8 @@ export async function planBookingEdit(
   const oldDiscountPence = Math.max(0, Number(booking.discount_pence ?? 0));
   let newTotalPence = oldTotalPence;
   let newDiscountPence = oldDiscountPence;
+  const oldSetupFeePence = Math.max(0, Number(booking.setup_fee_pence ?? 0));
+  let newSetupFeePence = oldSetupFeePence;
   let addOnRowsOut: BookingEditPlan["addOnRows"] = null;
   const pricingRelevant = !isOffice && (sizeChanged || timeChanged || addressChanged);
 
@@ -355,8 +358,12 @@ export async function planBookingEdit(
       time: newTime,
     });
 
-    // The setup fee is a fixed line: keep it out of the discount maths.
-    const setupFee = Math.max(0, Number(booking.setup_fee_pence ?? 0));
+    // The setup fee is its own line: keep it out of the discount maths. A fee
+    // priced per hour follows the new hours; an older flat fee stays as it was.
+    const setupFee = oldSetupFeePence;
+    const perHourFee =
+      setupFee > 0 && setupFee === setupFeeForHours(before.siteHours);
+    newSetupFeePence = perHourFee ? setupFeeForHours(after.siteHours) : setupFee;
     const oldBase = oldTotalPence - setupFee + oldDiscountPence;
     const newBase = Math.max(100, oldBase + (after.totalPence - before.totalPence));
     // Percentage discounts follow the new price; fixed ones stay as they were.
@@ -373,7 +380,7 @@ export async function planBookingEdit(
       percentage && oldBase > 0
         ? Math.round((oldDiscountPence * newBase) / oldBase)
         : Math.min(oldDiscountPence, newBase - 100);
-    newTotalPence = Math.max(100, newBase - newDiscountPence) + setupFee;
+    newTotalPence = Math.max(100, newBase - newDiscountPence) + newSetupFeePence;
 
     if (addOnsChanged || sizeChanged) {
       addOnRowsOut = after.addOns.map((addOn) => ({
@@ -398,11 +405,17 @@ export async function planBookingEdit(
   if (priceChanged || newDuration !== oldDuration) {
     updates.amount_total = newTotalPence;
     updates.discount_pence = newDiscountPence;
+    if (newSetupFeePence !== oldSetupFeePence) {
+      updates.setup_fee_pence = newSetupFeePence;
+    }
     updates.amount_cleaner = split.amount_cleaner;
     updates.amount_platform = split.amount_platform;
   }
   if (priceChanged) {
     changes.push({ field: "Price", from: money(oldTotalPence), to: money(newTotalPence) });
+  }
+  if (newSetupFeePence !== oldSetupFeePence) {
+    changes.push({ field: "Setup fee", from: money(oldSetupFeePence), to: money(newSetupFeePence) });
   }
   if (split.amount_cleaner !== oldCleanerPence && booking.cleaner_id) {
     changes.push({ field: "Cleaner pay", from: money(oldCleanerPence), to: money(split.amount_cleaner) });
