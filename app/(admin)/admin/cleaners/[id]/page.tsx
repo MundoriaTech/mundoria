@@ -7,6 +7,7 @@ import {
   visaTypeLabel,
   rightToWorkRestrictionLabel,
 } from "@/lib/cleaner/right-to-work";
+import { withCleanerShare } from "@/lib/cleaner/pay-display";
 import { notFound, redirect } from "next/navigation";
 
 import { CleanerApplicationRecord } from "@/components/admin/cleaner-application-record";
@@ -320,7 +321,11 @@ export default async function AdminCleanerPage({
       {tab === "earnings" ? (
         <CleanerEarningsPanel
           jobs={(bookings ?? []).map((item) => ({
-            amount_cleaner: item.amount_cleaner as number | null,
+            // This cleaner's share: team jobs split the pay equally.
+            amount_cleaner: withCleanerShare({
+              allocated_cleaners: item.allocated_cleaners as number | null,
+              amount_cleaner: item.amount_cleaner as number | null,
+            }).amount_cleaner ?? null,
             id: item.id as string,
             scheduled_date: item.scheduled_date as string,
             service_type: item.service_type as string,

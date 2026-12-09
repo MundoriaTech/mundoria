@@ -21,7 +21,8 @@ export async function GET(request: Request) {
         cleaner_custom_rate: pay.customRate,
         cleaner_paid_hours: pay.hours,
         cleaner_rate_pence: pay.ratePence,
-        cleaner_share_pence: pay.pence,
+        // getCleanerJobs already gives this cleaner's own share.
+        cleaner_share_pence: job.amount_cleaner,
         id: job.id,
         is_recurring: job.is_recurring,
         scheduled_date: job.scheduled_date,

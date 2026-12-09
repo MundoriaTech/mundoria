@@ -1,4 +1,5 @@
 import { BriefcaseBusiness, CalendarCheck } from "lucide-react";
+import { withCleanerShare } from "@/lib/cleaner/pay-display";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
@@ -88,6 +89,11 @@ export default async function CleanerDashboardPage() {
   );
   const topOffer = available[0] ?? null;
   const featured = topOffer ?? current ?? upcoming[0] ?? activeJobs[0] ?? null;
+  // Own jobs already carry this cleaner's share; a team offer is split here.
+  const featuredPay =
+    featured === topOffer && topOffer
+      ? withCleanerShare(topOffer).amount_cleaner
+      : featured?.amount_cleaner;
 
   const completed = jobs.filter((job) => job.status === "completed");
   const week = completed
@@ -177,9 +183,7 @@ export default async function CleanerDashboardPage() {
               <div className="rounded-[18px] bg-[#F3F4F6] p-5">
                 <p className={tileLabel}>Your pay</p>
                 <p className="m-0 mt-3 text-[22px] font-semibold leading-tight tracking-[-0.03em] text-[#523F97] sm:text-[26px]">
-                  {featured.amount_cleaner
-                    ? formatMoney(featured.amount_cleaner)
-                    : "TBC"}
+                  {featuredPay ? formatMoney(featuredPay) : "TBC"}
                 </p>
               </div>
             </div>

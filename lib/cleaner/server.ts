@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { applyCleanerPayDisplay } from "@/lib/cleaner/pay-display";
+import { applyCleanerPayDisplay, withCleanerShare } from "@/lib/cleaner/pay-display";
 import { postcodeInArea } from "@/lib/matching/postcode";
 import { sameAudience } from "@/lib/matching/seed-accounts";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -172,7 +172,8 @@ export async function getCleanerJobs(cleanerId: string) {
       ? a.scheduled_start_time.localeCompare(b.scheduled_start_time)
       : a.scheduled_date.localeCompare(b.scheduled_date),
   );
-  return applyCleanerPayDisplay(merged, cleanerId);
+  // Each cleaner sees (and totals) their own share of a team job.
+  return applyCleanerPayDisplay(merged.map(withCleanerShare), cleanerId);
 }
 
 export async function getAvailableJobs(cleanerId: string) {
