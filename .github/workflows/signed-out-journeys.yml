@@ -1,0 +1,40 @@
+# After every successful Vercel production deploy, check that people can still
+# sign in and reach their bookings while signed out (booking links from emails,
+# restore links, password reset, the booking wizard, cleaner and admin login).
+# A failure shows as a red ✗ on the commit. The same check also runs hourly on
+# the live site from the admin-alerts cron. See lib/health/signed-out-journeys.ts.
+name: Signed-out journeys
+
+on:
+  deployment_status:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  journeys:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.deployment_status.state == 'success' &&
+       github.event.deployment.environment == 'Production' &&
+       contains(github.event.deployment_status.creator.login, 'vercel'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.deployment.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # The checker has no dependencies, so no npm install is needed.
+      # Retries give the production domain a moment to switch to the new deploy.
+      - name: Check signed-out journeys on www.mundoria.co.uk
+        run: |
+          for attempt in 1 2 3; do
+            npx --yes tsx@4.23.15 scripts/check-journeys.ts https://www.mundoria.co.uk && exit 0
+            echo "Attempt $attempt failed; retrying in 45s"
+            sleep 45
+          done
+          exit 1

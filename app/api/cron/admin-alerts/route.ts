@@ -1,5 +1,6 @@
 import { alertCheckoutDropoffs } from "@/lib/bookings/checkout-dropoffs";
 import { runCronJob } from "@/lib/cron/record-run";
+import { runJourneyMonitor } from "@/lib/health/journey-monitor";
 import { composeAdminAlertEmail } from "@/lib/email/admin-alert";
 import { sendBrandedEmail } from "@/lib/email/send-email";
 import { sendOneSignalNotification } from "@/lib/notifications/send";
@@ -10,6 +11,11 @@ export async function GET(request: Request) {
     // Checkouts that stalled at the card step (bank approval, decline, no booking).
     const dropoffs = await alertCheckoutDropoffs().catch((error) => {
       console.error("[admin-alerts] checkout drop-off check failed", error);
+      return null;
+    });
+    // Hourly: can people still sign in and reach their bookings?
+    const journeys = await runJourneyMonitor().catch((error) => {
+      console.error("[admin-alerts] signed-out journey check failed", error);
       return null;
     });
     const admin = createAdminClient();
@@ -61,6 +67,6 @@ export async function GET(request: Request) {
         .update({ processed_at: new Date().toISOString() })
         .eq("id", alert.id);
     }
-    return { dropoffs, processed: queue?.length ?? 0 };
+    return { dropoffs, journeys, processed: queue?.length ?? 0 };
   });
 }

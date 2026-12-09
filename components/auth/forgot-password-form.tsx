@@ -60,7 +60,7 @@ export function ForgotPasswordForm({
   });
 
   return (
-    <form className="space-y-5" onSubmit={onSubmit}>
+    <form className="space-y-5" data-journey="forgot-password-form" onSubmit={onSubmit}>
       <FormStatus message={formError} title="Couldn’t send the reset link" />
       <FormField error={errors.email} htmlFor="email" label="Email">
         <Input
