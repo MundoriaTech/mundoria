@@ -31,7 +31,7 @@ import {
   createBookingSetupIntent,
 } from "@/lib/payments/lifecycle";
 import { getBookingDraftByToken } from "@/lib/bookings/drafts";
-import { setupFeePenceFor } from "@/lib/bookings/setup-fee";
+import { SETUP_FEE_PER_HOUR_PENCE, setupFeePenceFor } from "@/lib/bookings/setup-fee";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getStripe } from "@/lib/stripe/server";
 import type { Address } from "@/types/customer";
@@ -243,7 +243,9 @@ export async function POST(request: Request) {
       billableHours: breakdown.billableHours,
       discount,
       promoApplied: Boolean(promo) || usePercentOffer,
+      setupFeeHours: setupFeePence > 0 ? breakdown.siteHours : 0,
       setupFeePence,
+      setupFeePerHourPence: SETUP_FEE_PER_HOUR_PENCE,
     });
   }
   const stripe = getStripe();

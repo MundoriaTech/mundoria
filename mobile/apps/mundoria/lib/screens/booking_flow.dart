@@ -858,6 +858,8 @@ class _ReviewStepState extends State<_ReviewStep> {
   int? _total;
   int _discount = 0;
   int _setupFee = 0;
+  double _setupFeeHours = 0;
+  int _setupFeePerHour = 375;
   String? _quoteError;
   bool _busy = false;
   String? _error;
@@ -912,6 +914,8 @@ class _ReviewStepState extends State<_ReviewStep> {
       _total = asInt(quote['amount']);
       _discount = asInt(quote['discount']);
       _setupFee = asInt(quote['setupFeePence']);
+      _setupFeeHours = (quote['setupFeeHours'] as num?)?.toDouble() ?? 0;
+      _setupFeePerHour = asInt(quote['setupFeePerHourPence']) > 0 ? asInt(quote['setupFeePerHourPence']) : 375;
       _quoteError = null;
     });
   }
@@ -1095,7 +1099,16 @@ class _ReviewStepState extends State<_ReviewStep> {
               if (_setupFee > 0) ...[
                 Row(
                   children: [
-                    const Expanded(child: Text('Setup fee', style: MT.body)),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('Setup fee', style: MT.body),
+                          if (_setupFeeHours > 0)
+                            Text('${money(_setupFeePerHour)}/h × ${hoursShort(_setupFeeHours)}', style: MT.caption),
+                        ],
+                      ),
+                    ),
                     Text(money(_setupFee), style: MT.body),
                   ],
                 ),
