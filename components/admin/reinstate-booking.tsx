@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { ActionError } from "@/components/shared/action-error";
 import { AppModal } from "@/components/shared/app-modal";
@@ -12,6 +12,8 @@ import { Input } from "@/components/ui/input";
 import { RoundCheckbox } from "@/components/ui/round-checkbox";
 import { SimpleSelect } from "@/components/ui/select";
 
+type SavedCardOption = { brand: string; expMonth: number; expYear: number; id: string; last4: string };
+
 const NO_CLEANER_REASON = "No cleaner was available for this time.";
 
 export function ReinstateBooking({
@@ -19,6 +21,7 @@ export function ReinstateBooking({
   cancellationReason,
   cleaners,
   isRecurring,
+  paymentFailed = false,
   scheduledDate,
   scheduledStartTime,
 }: {
@@ -26,6 +29,8 @@ export function ReinstateBooking({
   cancellationReason: string | null;
   cleaners: { id: string; full_name: string }[];
   isRecurring: boolean;
+  /** Cancelled because the card hold failed: reinstating needs payment first. */
+  paymentFailed?: boolean;
   scheduledDate: string;
   scheduledStartTime: string;
 }) {
@@ -40,6 +45,87 @@ export function ReinstateBooking({
   const [note, setNote] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [payment, setPayment] = useState<{
+    attemptsLeft: number;
+    cards: SavedCardOption[];
+    lastDecline: string | null;
+  } | null>(null);
+  const [cardId, setCardId] = useState("");
+  const [paymentProblem, setPaymentProblem] = useState<string | null>(null);
+  const [linkSent, setLinkSent] = useState(false);
+
+  useEffect(() => {
+    if (!open || !paymentFailed || payment) return;
+    void fetch(`/api/admin/bookings/${bookingId}/payment-methods`)
+      .then((response) => response.json())
+      .then((data: { attemptsLeft?: number; cards?: SavedCardOption[]; lastDecline?: string | null }) => {
+        const cards = data.cards ?? [];
+        setPayment({ attemptsLeft: data.attemptsLeft ?? 0, cards, lastDecline: data.lastDecline ?? null });
+        setCardId(cards[0]?.id ?? "");
+      })
+      .catch(() => setPayment({ attemptsLeft: 0, cards: [], lastDecline: null }));
+  }, [bookingId, open, payment, paymentFailed]);
+
+  async function sendLink() {
+    setBusy(true);
+    setMessage("");
+    const response = await fetch(`/api/admin/bookings/${bookingId}`, {
+      body: JSON.stringify({ action: "send_restore_link", note: note.trim() || "Sent restore link" }),
+      headers: { "Content-Type": "application/json" },
+      method: "POST",
+    });
+    const result = (await response.json().catch(() => ({}))) as { error?: string };
+    setBusy(false);
+    if (!response.ok) {
+      setMessage(result.error ?? "Couldn't send the restore link.");
+      return;
+    }
+    setLinkSent(true);
+    success({ kind: "updated", note: "The customer can now update their card and restore the booking themselves.", title: "Restore link sent" });
+  }
+
+  async function retryPayment() {
+    setBusy(true);
+    setMessage("");
+    setPaymentProblem(null);
+    const response = await fetch(`/api/admin/bookings/${bookingId}`, {
+      body: JSON.stringify({
+        action: "retry_payment",
+        assignCleanerId: mode === "assign" ? cleanerId || null : null,
+        newDate: visitPassed ? date || null : null,
+        newTime: visitPassed ? time || null : null,
+        note: note.trim(),
+        paymentMethodId: cardId,
+      }),
+      headers: { "Content-Type": "application/json" },
+      method: "POST",
+    });
+    const result = (await response.json().catch(() => ({}))) as {
+      error?: string;
+      outcome?: "held" | "card_updated" | "declined" | "needs_customer";
+      reason?: string;
+    };
+    setBusy(false);
+    setPayment(null); // refresh attempts left next time
+    if (!response.ok) {
+      setMessage(result.error ?? "Couldn't retry the payment.");
+      return;
+    }
+    if (result.outcome === "declined" || result.outcome === "needs_customer") {
+      setPaymentProblem(result.reason ?? "The payment didn't go through.");
+      return;
+    }
+    setOpen(false);
+    success({
+      kind: "updated",
+      note:
+        result.outcome === "held"
+          ? "Payment is held on the card and the booking is back on. The customer has been told."
+          : "The booking is back on with the new card; the hold is placed on the normal schedule.",
+      title: "Booking reinstated",
+    });
+    router.refresh();
+  }
 
   const visitPassed =
     new Date(`${scheduledDate}T${String(scheduledStartTime).slice(0, 5)}:00`).getTime() <=
@@ -110,9 +196,27 @@ export function ReinstateBooking({
           below if you can, rather than sending it back to matching.
         </p>
       ) : null}
+      {paymentFailed ? (
+        <p className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          This booking was cancelled because the card hold failed. Retry the
+          payment on one of the customer&apos;s cards (it only comes back if the
+          hold works), or send them a link to update their card and restore it
+          themselves.
+        </p>
+      ) : null}
       <Button className="mt-4 min-h-11 w-full" onClick={() => setOpen(true)}>
-        Reinstate booking…
+        {paymentFailed ? "Retry payment and reinstate…" : "Reinstate booking…"}
       </Button>
+      {paymentFailed ? (
+        <Button
+          className="mt-2 min-h-11 w-full"
+          disabled={busy || linkSent}
+          onClick={() => void sendLink()}
+          variant="outline"
+        >
+          {linkSent ? "Restore link sent" : "Send customer the restore link"}
+        </Button>
+      ) : null}
 
       {open ? (
         <AppModal
@@ -126,7 +230,7 @@ export function ReinstateBooking({
           title="Reinstate booking"
         >
           <div className="mt-4 space-y-4">
-            {isRecurring ? (
+            {isRecurring && !paymentFailed ? (
               <fieldset className="space-y-2">
                 <legend className="text-sm font-semibold">Which visits come back?</legend>
                 <label className="flex items-start gap-2 text-sm">
@@ -197,6 +301,54 @@ export function ReinstateBooking({
               ) : null}
             </fieldset>
 
+            {paymentFailed ? (
+              <fieldset className="space-y-2">
+                <legend className="text-sm font-semibold">Card to retry</legend>
+                {payment == null ? (
+                  <p className="text-sm text-muted-foreground">Loading the customer&apos;s cards…</p>
+                ) : payment.cards.length ? (
+                  <>
+                    {payment.cards.map((card) => (
+                      <label className="flex items-center gap-2 text-sm" key={card.id}>
+                        <RoundCheckbox checked={cardId === card.id} onChange={() => setCardId(card.id)} />
+                        <span>
+                          {card.brand.charAt(0).toUpperCase() + card.brand.slice(1)} ending {card.last4}
+                          <span className="text-muted-foreground">
+                            {" "}· expires {String(card.expMonth).padStart(2, "0")}/{String(card.expYear).slice(-2)}
+                          </span>
+                        </span>
+                      </label>
+                    ))}
+                    <p className="text-xs text-muted-foreground">
+                      {payment.lastDecline === "insufficient_funds"
+                        ? "Last decline: not enough money in the account. Only retry once the customer says they've topped up or added another card. "
+                        : ""}
+                      {payment.attemptsLeft} admin {payment.attemptsLeft === 1 ? "retry" : "retries"} left on this booking.
+                    </p>
+                  </>
+                ) : (
+                  <p className="text-sm text-muted-foreground">
+                    No saved cards. Send the customer the restore link so they can add one.
+                  </p>
+                )}
+              </fieldset>
+            ) : null}
+
+            {paymentProblem ? (
+              <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+                <p className="font-semibold">Payment didn&apos;t go through, so nothing changed</p>
+                <p className="mt-1">{paymentProblem}</p>
+                <Button
+                  className="mt-3 min-h-10"
+                  disabled={busy || linkSent}
+                  onClick={() => void sendLink()}
+                  variant="outline"
+                >
+                  {linkSent ? "Restore link sent" : "Send customer the restore link"}
+                </Button>
+              </div>
+            ) : null}
+
             {visitPassed ? (
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
@@ -234,10 +386,16 @@ export function ReinstateBooking({
             <div className="flex gap-2">
               <Button
                 className="min-h-11 flex-1"
-                disabled={!canSubmit || busy}
-                onClick={() => void submit()}
+                disabled={!canSubmit || busy || (paymentFailed && (!cardId || (payment?.attemptsLeft ?? 0) < 1))}
+                onClick={() => void (paymentFailed ? retryPayment() : submit())}
               >
-                {busy ? "Reinstating…" : "Reinstate"}
+                {busy
+                  ? paymentFailed
+                    ? "Trying payment…"
+                    : "Reinstating…"
+                  : paymentFailed
+                    ? "Try payment and reinstate"
+                    : "Reinstate"}
               </Button>
               <Button
                 className="min-h-11"

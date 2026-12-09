@@ -40,6 +40,7 @@ export type EmailTemplateId =
   | "cleaner.welcome"
   | "customer.booking_cancelled"
   | "customer.booking_reinstated"
+  | "customer.booking_restore_link"
   | "customer.booking_completed"
   | "customer.booking_confirmed"
   | "customer.account_created"
@@ -533,10 +534,12 @@ function resolveTemplate(
         body: [
           "We’re writing to confirm that your Mundoria booking has been cancelled. We’ve taken it out of your calendar too.",
           string(data.reason) || "Any payment taken for this booking will be refunded where it applies.",
-          "Plans change, and we’d be happy to help you arrange another clean. If you have questions about the cancellation, reach us at hello@mundoria.co.uk or call 0121 798 9039.",
+          string(data.restoreUrl)
+            ? "Your booking can still go ahead: update your card using the button below and we’ll restore it straight away, as long as there’s still time before the visit."
+            : "Plans change, and we’d be happy to help you arrange another clean. If you have questions about the cancellation, reach us at hello@mundoria.co.uk or call 0121 798 9039.",
         ].join("\n\n"),
-        buttonHref: string(data.bookingUrl),
-        buttonLabel: "View booking",
+        buttonHref: string(data.restoreUrl) || string(data.bookingUrl),
+        buttonLabel: string(data.restoreUrl) ? "Update card and restore booking" : "View booking",
         cards: bookingCards(data),
         intro: hello,
         preview: "Your booking has been cancelled. Here’s what you need to know.",
@@ -554,6 +557,22 @@ function resolveTemplate(
         title: "Booking cancelled",
         tone: "warning",
       };
+    case "customer.booking_restore_link":
+      return {
+        body: [
+          `We couldn't take payment for your clean on ${string(data.scheduledDate)} at ${string(data.scheduledTime)}, so it was cancelled. Nothing was charged.`,
+          "It can still go ahead. Use the button below to choose a card (or add a new one) and approve the payment. Your booking is restored as soon as the payment is held, and it's only taken the day after your clean.",
+          "If you'd rather not, there's nothing you need to do. Questions? Reach us at hello@mundoria.co.uk or call 0121 798 9039.",
+        ].join("\n\n"),
+        buttonHref: string(data.restoreUrl),
+        buttonLabel: "Update card and restore booking",
+        cards: bookingCards(data),
+        intro: hello,
+        preview: "Your booking can still go ahead.",
+        subject: "Your Mundoria booking can still go ahead",
+        title: "Restore your booking",
+        tone: "warning",
+      };
     case "customer.booking_reinstated":
       return {
         body: [
@@ -565,7 +584,9 @@ function resolveTemplate(
           string(data.cleanerName)
             ? `We've offered the visit to ${string(data.cleanerName)} and will email you again as soon as they confirm.`
             : "We're now finding you a cleaner and will email you as soon as one is confirmed. You don't need to do anything in the meantime.",
-          "Nothing has been charged. Your saved card works as before: the hold is placed about 24 hours before your visit, once a cleaner is confirmed.",
+          data.paymentHeld
+            ? "Your payment is now held on your card. It's taken the day after your clean, and released if the visit doesn't go ahead."
+            : "Nothing has been charged. Your saved card works as before: the hold is placed about 24 hours before your visit, once a cleaner is confirmed.",
           "If this no longer suits you, you can cancel again from your booking page, or reach us at hello@mundoria.co.uk or call 0121 798 9039.",
         ].join("\n\n"),
         buttonHref: string(data.bookingUrl),

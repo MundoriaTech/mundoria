@@ -795,6 +795,10 @@ export default async function AdminBookingPage({ params }: { params: { id: strin
             cancellationReason={booking.cancellation_reason ?? null}
             cleaners={cleanerOptions}
             isRecurring={Boolean(booking.is_recurring)}
+            paymentFailed={Boolean(
+              (booking as { payment_preauth_failed_at?: string | null }).payment_preauth_failed_at &&
+                booking.payment_status === "unpaid",
+            )}
             scheduledDate={booking.scheduled_date}
             scheduledStartTime={booking.scheduled_start_time}
           />

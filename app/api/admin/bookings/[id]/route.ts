@@ -22,6 +22,7 @@ import {
 import { handleNoShow } from "@/lib/bookings/no-show";
 import { evaluateBookingTransition } from "@/lib/bookings/transitions";
 import { reinstateCancelledBooking } from "@/lib/bookings/reinstate";
+import { adminRetryPayment, sendRestoreLink } from "@/lib/bookings/payment-retry";
 import { offerAdminAssignedJob } from "@/lib/matching/admin-offer";
 import { checkManualAssignment } from "@/lib/matching/assignment-checks";
 import { runMatchingEngine } from "@/lib/matching/engine";
@@ -38,7 +39,11 @@ const schema = z.object({
     "approve_checkin",
     "approve_checkout",
     "reinstate",
+    "retry_payment",
+    "send_restore_link",
   ]),
+  /** Saved card to retry the hold on (retry_payment). */
+  paymentMethodId: z.string().startsWith("pm_").max(255).optional(),
   /** Cleaner to offer a reinstated booking to; null sends it to matching. */
   assignCleanerId: z.string().uuid().nullable().optional(),
   /** New date/time when reinstating a visit whose date has passed. */
@@ -112,6 +117,7 @@ export async function POST(
     newTime,
     note,
     override,
+    paymentMethodId,
     preview,
     scope,
     status,
@@ -128,6 +134,57 @@ export async function POST(
 
   if (!booking) {
     return NextResponse.json({ error: "Booking not found" }, { status: 404 });
+  }
+
+  if (action === "retry_payment") {
+    if (!paymentMethodId) {
+      return NextResponse.json({ error: "Choose a card to retry." }, { status: 400 });
+    }
+    try {
+      const result = await adminRetryPayment({
+        adminId: auth.user.id,
+        assignCleanerId: assignCleanerId ?? null,
+        bookingId: params.id,
+        newDate: newDate ?? null,
+        newTime: newTime ?? null,
+        note,
+        paymentMethodId,
+      });
+      await logAdminAction({
+        action,
+        adminId: auth.user.id,
+        entityId: params.id,
+        entityType: "booking",
+        metadata: { ...result, paymentMethodId },
+        reason: note,
+      });
+      return NextResponse.json({ success: true, ...result });
+    } catch (error) {
+      return NextResponse.json(
+        { error: error instanceof Error ? error.message : "Unable to retry payment." },
+        { status: 400 },
+      );
+    }
+  }
+
+  if (action === "send_restore_link") {
+    try {
+      const result = await sendRestoreLink({ adminId: auth.user.id, bookingId: params.id });
+      await logAdminAction({
+        action,
+        adminId: auth.user.id,
+        entityId: params.id,
+        entityType: "booking",
+        metadata: result,
+        reason: note,
+      });
+      return NextResponse.json({ success: true, ...result });
+    } catch (error) {
+      return NextResponse.json(
+        { error: error instanceof Error ? error.message : "Unable to send the restore link." },
+        { status: 400 },
+      );
+    }
   }
 
   if (action === "reinstate") {

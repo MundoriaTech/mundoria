@@ -520,12 +520,24 @@ export function BookingDetail({
             {booking.cancellation_reason ??
               "We could not place a payment hold on your card, so this booking was cancelled free of charge. Update your payment method and book again when you are ready."}
           </p>
-          <Link
-            className="mt-3 inline-flex font-semibold underline-offset-2 hover:underline"
-            href="/booking/new"
-          >
-            Book again
-          </Link>
+          {booking.payment_status === "unpaid" &&
+          new Date(`${booking.scheduled_date}T${String(booking.scheduled_start_time).slice(0, 5)}:00`).getTime() >
+            Date.now() + 3 * 3600_000 ? (
+            // Still time before the visit: update the card and restore it.
+            <Link
+              className="mt-3 inline-flex min-h-11 items-center rounded-full bg-[#1c133b] px-5 font-semibold text-white"
+              href={`/booking/${booking.id}/restore`}
+            >
+              Update card and restore booking
+            </Link>
+          ) : (
+            <Link
+              className="mt-3 inline-flex font-semibold underline-offset-2 hover:underline"
+              href="/booking/new"
+            >
+              Book again
+            </Link>
+          )}
         </div>
       ) : waitingForCleaner ? (
         <LookingForCleanerCard
