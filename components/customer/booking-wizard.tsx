@@ -2056,6 +2056,7 @@ export function BookingWizard({
     scheduledDate: draft.scheduledDate,
     setupFeePence: estimatedAmount > 0 ? setupFeePence : 0,
     setupFeePerHourPence: SETUP_FEE_PER_HOUR_PENCE,
+    collapseCleaning: stepId === "checkout",
     // Regular cleaning: each later visit, without the setup fee or any
     // first-visit discount or free hour.
     followingAmount:

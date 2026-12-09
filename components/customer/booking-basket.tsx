@@ -66,6 +66,8 @@ type BasketProps = {
   setupFeePerHourPence?: number;
   /** Regular cleaning: price of each later visit (no setup fee or first-visit offer). */
   followingAmount?: number | null;
+  /** Checkout: fold the Cleaning section to its price summary. */
+  collapseCleaning?: boolean;
   serviceLabel: string | null;
   standardLabel: string | null;
 };
@@ -220,6 +222,7 @@ function BasketPanel({
   setupFeePence = 0,
   setupFeePerHourPence = 0,
   followingAmount = null,
+  collapseCleaning = false,
   scheduledDate,
   scheduledTime,
   serviceLabel,
@@ -235,6 +238,9 @@ function BasketPanel({
     /** Open when a category is already chosen so the £/h rate is visible. */
     service: Boolean(serviceLabel),
   });
+  useEffect(() => {
+    if (collapseCleaning) setOpen((c) => ({ ...c, service: false }));
+  }, [collapseCleaning]);
   const [promoOpen, setPromoOpen] = useState(Boolean(promo?.code));
   const promoRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -432,7 +438,25 @@ function BasketPanel({
         icon={<ShoppingCart className="h-5 w-5" weight="fill" />}
         onToggle={() => setOpen((c) => ({ ...c, service: !c.service }))}
         open={open.service}
-        right={open.service ? undefined : (cleaningTotalLabel ?? undefined)}
+        right={
+          open.service || !cleaningTotalLabel ? undefined : (
+            <span className="block text-right">
+              <span className="block text-sm font-semibold text-[#1c133b]">
+                {followingAmount != null && followingAmount > 0
+                  ? `${formatMoney(followingAmount)}/session`
+                  : cleaningTotalLabel}
+              </span>
+              {followingAmount != null && followingAmount > 0 ? (
+                <span className="block">
+                  (1st session: {cleaningTotalLabel}
+                  {setupFeePence > 0 ? " incl. setup fee" : ""})
+                </span>
+              ) : setupFeePence > 0 ? (
+                <span className="block">(incl. setup fee)</span>
+              ) : null}
+            </span>
+          )
+        }
         title="Cleaning"
       >
         {serviceLines.length ? (
