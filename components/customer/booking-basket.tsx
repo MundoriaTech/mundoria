@@ -62,6 +62,12 @@ type BasketProps = {
   scheduledTime: string;
   /** One-off address setup fee (already inside `amount`). */
   setupFeePence?: number;
+  /** Setup fee rate, shown as "incl. a £3.75/h setup fee" on the total. */
+  setupFeePerHourPence?: number;
+  /** Regular cleaning: price of each later visit (no setup fee or first-visit offer). */
+  followingAmount?: number | null;
+  /** Checkout: fold the Cleaning section to its price summary. */
+  collapseCleaning?: boolean;
   serviceLabel: string | null;
   standardLabel: string | null;
 };
@@ -214,6 +220,9 @@ function BasketPanel({
   promoDiscountLabel,
   promoDiscountPence = null,
   setupFeePence = 0,
+  setupFeePerHourPence = 0,
+  followingAmount = null,
+  collapseCleaning = false,
   scheduledDate,
   scheduledTime,
   serviceLabel,
@@ -229,6 +238,9 @@ function BasketPanel({
     /** Open when a category is already chosen so the £/h rate is visible. */
     service: Boolean(serviceLabel),
   });
+  useEffect(() => {
+    if (collapseCleaning) setOpen((c) => ({ ...c, service: false }));
+  }, [collapseCleaning]);
   const [promoOpen, setPromoOpen] = useState(Boolean(promo?.code));
   const promoRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -382,14 +394,6 @@ function BasketPanel({
       price: `−${formatMoney(promoDiscountPence)}`,
     });
   }
-  if (setupFeePence > 0) {
-    serviceLines.push({
-      key: "setup-fee",
-      label: "Setup fee",
-      price: formatMoney(setupFeePence),
-    });
-  }
-
   /** Cleaning header shows the visit total; priced lines below use £/h where applicable. */
   const cleaningTotalLabel = amount != null ? formatMoney(amount) : null;
 
@@ -434,7 +438,25 @@ function BasketPanel({
         icon={<ShoppingCart className="h-5 w-5" weight="fill" />}
         onToggle={() => setOpen((c) => ({ ...c, service: !c.service }))}
         open={open.service}
-        right={cleaningTotalLabel ?? undefined}
+        right={
+          open.service || !cleaningTotalLabel ? undefined : (
+            <span className="block text-right">
+              <span className="block text-sm font-semibold text-[#1c133b]">
+                {followingAmount != null && followingAmount > 0
+                  ? `${formatMoney(followingAmount)}/session`
+                  : cleaningTotalLabel}
+              </span>
+              {followingAmount != null && followingAmount > 0 ? (
+                <span className="block">
+                  (1st session: {cleaningTotalLabel}
+                  {setupFeePence > 0 ? " incl. setup fee" : ""})
+                </span>
+              ) : setupFeePence > 0 ? (
+                <span className="block">(incl. setup fee)</span>
+              ) : null}
+            </span>
+          )
+        }
         title="Cleaning"
       >
         {serviceLines.length ? (
@@ -465,6 +487,34 @@ function BasketPanel({
             Choose your cleaning session.
           </p>
         )}
+        {cleaningTotalLabel ? (
+          <div className="mt-3 space-y-2 border-t border-[#e4daf5] pt-3">
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="min-w-0 font-semibold text-[#1c133b]">
+                {followingAmount != null ? "First session total" : "Total"}
+                {setupFeePence > 0 && setupFeePerHourPence > 0 ? (
+                  <span className="font-normal text-[#5a5470]">
+                    {" "}
+                    (incl. a {formatHourlyRate(setupFeePerHourPence)} setup fee)
+                  </span>
+                ) : null}
+              </span>
+              <span className="shrink-0 font-semibold tabular-nums text-[#1c133b]">
+                {cleaningTotalLabel}
+              </span>
+            </div>
+            {followingAmount != null && followingAmount > 0 ? (
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="min-w-0 font-semibold text-[#1c133b]">
+                  Following sessions total
+                </span>
+                <span className="shrink-0 font-semibold tabular-nums text-[#1c133b]">
+                  {formatMoney(followingAmount)}
+                </span>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
       </BasketSection>
 
       {promo ? (

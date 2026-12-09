@@ -7,6 +7,7 @@ import {
   visaTypeLabel,
   rightToWorkRestrictionLabel,
 } from "@/lib/cleaner/right-to-work";
+import { withCleanerShare } from "@/lib/cleaner/pay-display";
 import { notFound, redirect } from "next/navigation";
 
 import { CleanerApplicationRecord } from "@/components/admin/cleaner-application-record";
@@ -51,6 +52,7 @@ import {
   verificationLifecycleLabel,
 } from "@/lib/cleaner/onboarding-compliance";
 import { bookingServiceName, formatMoney } from "@/lib/customer/services";
+import { CustomerCommunicationsPanel } from "@/components/admin/customer-communications-panel";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createServerClient } from "@/lib/supabase/server";
 import type { CleanerTier, InterviewStatus } from "@/types/cleaner";
@@ -69,7 +71,9 @@ export default async function AdminCleanerPage({
   if (!user) redirect("/admin/login");
 
   const tab =
-    searchParams.tab === "earnings" || searchParams.tab === "incidents"
+    searchParams.tab === "earnings" ||
+    searchParams.tab === "incidents" ||
+    searchParams.tab === "messages"
       ? searchParams.tab
       : "overview";
 
@@ -317,7 +321,11 @@ export default async function AdminCleanerPage({
       {tab === "earnings" ? (
         <CleanerEarningsPanel
           jobs={(bookings ?? []).map((item) => ({
-            amount_cleaner: item.amount_cleaner as number | null,
+            // This cleaner's share: team jobs split the pay equally.
+            amount_cleaner: withCleanerShare({
+              allocated_cleaners: item.allocated_cleaners as number | null,
+              amount_cleaner: item.amount_cleaner as number | null,
+            }).amount_cleaner ?? null,
             id: item.id as string,
             scheduled_date: item.scheduled_date as string,
             service_type: item.service_type as string,
@@ -345,6 +353,10 @@ export default async function AdminCleanerPage({
 
       {tab === "incidents" ? (
         <CleanerIncidentsPanel rows={(incidents ?? []) as never} />
+      ) : null}
+
+      {tab === "messages" ? (
+        <CleanerMessagesTab cleanerId={params.id} fallbackRecipient={profile.email ?? "Cleaner"} />
       ) : null}
 
       {tab === "overview" ? (
@@ -828,3 +840,48 @@ function formatUkDate(isoDate: string) {
   });
 }
 
+/** Messages and in-app notifications sent to this cleaner (Messages tab only). */
+async function CleanerMessagesTab({
+  cleanerId,
+  fallbackRecipient,
+}: {
+  cleanerId: string;
+  fallbackRecipient: string;
+}) {
+  const admin = createAdminClient();
+  const [{ data: emailRows }, { data: notificationRows }] = await Promise.all([
+    admin
+      .from("email_log")
+      .select("id,channel,subject,template,status,error,recipient_email,recipient_phone,created_at")
+      .eq("user_id", cleanerId)
+      .order("created_at", { ascending: false })
+      .limit(200),
+    admin
+      .from("notifications")
+      .select("id,type,title,body,created_at")
+      .eq("user_id", cleanerId)
+      .order("created_at", { ascending: false })
+      .limit(200),
+  ]);
+  return (
+    <CustomerCommunicationsPanel
+      emails={(emailRows ?? []).map((row) => ({
+        channel: (row.channel as string | null) ?? "email",
+        createdAt: row.created_at as string,
+        error: (row.error as string | null) ?? null,
+        id: row.id as string,
+        recipient: String(row.recipient_email ?? row.recipient_phone ?? fallbackRecipient),
+        status: row.status as string,
+        subject: String(row.subject || row.template),
+      }))}
+      notifications={(notificationRows ?? []).map((row) => ({
+        body: row.body as string | null,
+        createdAt: row.created_at as string,
+        id: row.id as string,
+        title: row.title as string | null,
+        type: row.type as string | null,
+      }))}
+      who="cleaner"
+    />
+  );
+}

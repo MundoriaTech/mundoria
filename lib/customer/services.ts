@@ -857,6 +857,8 @@ export type PriceBreakdownAddOn = {
   label: string;
   /** Per-hour rate for hourly supply add-ons (for secondary copy). */
   ratePence?: number;
+  /** Hours the supply add-on is charged for (includes any free gift hour). */
+  hours?: number;
 };
 
 export type PriceBreakdown = {
@@ -870,6 +872,11 @@ export type PriceBreakdown = {
   totalPence: number;
   /** Wall-clock visit length for office; same as billableHours otherwise. */
   visitHours: number;
+  /**
+   * Hours charged for supplies and the setup fee: paid hours plus any free
+   * gift hour (office = team cleaner-hours).
+   */
+  siteHours: number;
 };
 
 /** Full visit price with line items that sum to `totalPence`. */
@@ -900,12 +907,16 @@ export function estimatePriceBreakdown(
   let billableHours: number;
   let visitHours: number;
   let labourBasePence: number;
+  // Products and equipment are charged for every hour the cleaner is on site,
+  // including a free first-visit gift hour (the gift covers labour only).
+  let supplyHours: number;
 
   if (serviceType === "office" && options?.officeSpaces?.length) {
     const quote = calculateOfficeQuote(options.officeSpaces, standard, rate);
     billableHours = quote.cleanerHours;
     visitHours = Math.max(1, quote.jobDurationHours);
     labourBasePence = quote.pricePence;
+    supplyHours = billableHours;
   } else {
     const formulaHours = estimateDuration(serviceType, standard, selectedAddOns, {
       bathrooms: options?.rooms?.bathrooms ?? address.num_bathrooms,
@@ -928,6 +939,7 @@ export function estimatePriceBreakdown(
     visitHours = Number((sessionHours + giftHours).toFixed(2));
     billableHours = Math.max(1, Number((sessionHours - freeHours).toFixed(2)));
     labourBasePence = Math.round(billableHours * rate);
+    supplyHours = Number((billableHours + giftHours).toFixed(2));
   }
 
   const labourPence = Math.round(labourBasePence * scheduleMult);
@@ -936,7 +948,7 @@ export function estimatePriceBreakdown(
     selected.has(addOn.id),
   ).map((addOn) => {
     const amountPence = addOnAmountPence(addOn, {
-      durationHours: billableHours,
+      durationHours: supplyHours,
       pricing,
       serviceType,
       standard,
@@ -947,6 +959,7 @@ export function estimatePriceBreakdown(
         hourly: true,
         id: addOn.id,
         label: addOn.label,
+        hours: supplyHours,
         ratePence: productSupplyRatePence(
           serviceDefinition(serviceType).category,
           pricing,
@@ -959,6 +972,7 @@ export function estimatePriceBreakdown(
         hourly: true,
         id: addOn.id,
         label: addOn.label,
+        hours: supplyHours,
         ratePence: equipmentSupplyRatePence(serviceType, pricing),
       };
     }
@@ -978,6 +992,7 @@ export function estimatePriceBreakdown(
     ratePence: rate,
     scheduleLabel,
     scheduleMult,
+    siteHours: supplyHours,
     totalPence: labourPence + addOnTotal,
     visitHours,
   };

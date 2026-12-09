@@ -166,13 +166,13 @@ export default async function AdminCustomerPage({
       )
       .eq("user_id", params.id)
       .order("created_at", { ascending: false })
-      .limit(40),
+      .limit(200),
     admin
       .from("notifications")
       .select("id,type,title,body,created_at")
       .eq("user_id", params.id)
       .order("created_at", { ascending: false })
-      .limit(40),
+      .limit(200),
     admin
       .from("financial_documents")
       .select("id,number,total_pence,issued_at,booking_id")

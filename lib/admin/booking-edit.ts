@@ -9,6 +9,7 @@ import {
   serviceDefinition,
   standardLabel,
 } from "@/lib/customer/services";
+import { setupFeeForHours } from "@/lib/bookings/setup-fee";
 import { splitBookingAmount } from "@/lib/payments/cleaner-pay";
 import type { createAdminClient } from "@/lib/supabase/admin";
 import type { Address, CleaningStandard, ServiceType } from "@/types/customer";
@@ -56,7 +57,7 @@ export const bookingEditSchema = z.object({
 export type BookingEditInput = z.infer<typeof bookingEditSchema>;
 
 export const EDIT_BOOKING_SELECT =
-  "id,status,payment_status,customer_id,cleaner_id,service_type,is_recurring,cleaning_standard,estimated_duration_hours,offer_free_hours,offer_kind,discount_pence,setup_fee_pence,promo_code_id,amount_total,amount_cleaner,amount_platform,allocated_cleaners,cleaner_hours,commercial_spaces,booked_num_bedrooms,booked_num_bathrooms,booked_num_other_rooms,scheduled_date,scheduled_start_time,address_id,special_instructions,access_instructions,stripe_payment_intent_id,stripe_payment_method_id,address:addresses(*)";
+  "id,status,payment_status,customer_id,cleaner_id,service_type,is_recurring,cleaning_standard,estimated_duration_hours,offer_free_hours,offer_kind,discount_pence,setup_fee_pence,promo_code_id,amount_total,amount_cleaner,amount_platform,cleaner_hourly_rate_pence,allocated_cleaners,cleaner_hours,commercial_spaces,booked_num_bedrooms,booked_num_bathrooms,booked_num_other_rooms,scheduled_date,scheduled_start_time,address_id,special_instructions,access_instructions,stripe_payment_intent_id,stripe_payment_method_id,address:addresses(*)";
 
 export type EditableBooking = {
   access_instructions: string | null;
@@ -66,6 +67,7 @@ export type EditableBooking = {
   amount_cleaner: number | null;
   amount_platform: number | null;
   amount_total: number | null;
+  cleaner_hourly_rate_pence?: number | null;
   booked_num_bathrooms: number | null;
   booked_num_bedrooms: number | null;
   booked_num_other_rooms: number | null;
@@ -295,6 +297,8 @@ export async function planBookingEdit(
   const oldDiscountPence = Math.max(0, Number(booking.discount_pence ?? 0));
   let newTotalPence = oldTotalPence;
   let newDiscountPence = oldDiscountPence;
+  const oldSetupFeePence = Math.max(0, Number(booking.setup_fee_pence ?? 0));
+  let newSetupFeePence = oldSetupFeePence;
   let addOnRowsOut: BookingEditPlan["addOnRows"] = null;
   const pricingRelevant = !isOffice && (sizeChanged || timeChanged || addressChanged);
 
@@ -355,8 +359,12 @@ export async function planBookingEdit(
       time: newTime,
     });
 
-    // The setup fee is a fixed line: keep it out of the discount maths.
-    const setupFee = Math.max(0, Number(booking.setup_fee_pence ?? 0));
+    // The setup fee is its own line: keep it out of the discount maths. A fee
+    // priced per hour follows the new hours; an older flat fee stays as it was.
+    const setupFee = oldSetupFeePence;
+    const perHourFee =
+      setupFee > 0 && setupFee === setupFeeForHours(before.siteHours);
+    newSetupFeePence = perHourFee ? setupFeeForHours(after.siteHours) : setupFee;
     const oldBase = oldTotalPence - setupFee + oldDiscountPence;
     const newBase = Math.max(100, oldBase + (after.totalPence - before.totalPence));
     // Percentage discounts follow the new price; fixed ones stay as they were.
@@ -373,7 +381,7 @@ export async function planBookingEdit(
       percentage && oldBase > 0
         ? Math.round((oldDiscountPence * newBase) / oldBase)
         : Math.min(oldDiscountPence, newBase - 100);
-    newTotalPence = Math.max(100, newBase - newDiscountPence) + setupFee;
+    newTotalPence = Math.max(100, newBase - newDiscountPence) + newSetupFeePence;
 
     if (addOnsChanged || sizeChanged) {
       addOnRowsOut = after.addOns.map((addOn) => ({
@@ -393,16 +401,23 @@ export async function planBookingEdit(
     allocatedCleaners: booking.allocated_cleaners,
     cleanerHours: booking.cleaner_hours,
     estimatedDurationHours: newDuration,
+    hourlyRatePence: booking.cleaner_hourly_rate_pence,
   });
   const priceChanged = newTotalPence !== oldTotalPence;
   if (priceChanged || newDuration !== oldDuration) {
     updates.amount_total = newTotalPence;
     updates.discount_pence = newDiscountPence;
+    if (newSetupFeePence !== oldSetupFeePence) {
+      updates.setup_fee_pence = newSetupFeePence;
+    }
     updates.amount_cleaner = split.amount_cleaner;
     updates.amount_platform = split.amount_platform;
   }
   if (priceChanged) {
     changes.push({ field: "Price", from: money(oldTotalPence), to: money(newTotalPence) });
+  }
+  if (newSetupFeePence !== oldSetupFeePence) {
+    changes.push({ field: "Setup fee", from: money(oldSetupFeePence), to: money(newSetupFeePence) });
   }
   if (split.amount_cleaner !== oldCleanerPence && booking.cleaner_id) {
     changes.push({ field: "Cleaner pay", from: money(oldCleanerPence), to: money(split.amount_cleaner) });

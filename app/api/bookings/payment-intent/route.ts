@@ -31,7 +31,7 @@ import {
   createBookingSetupIntent,
 } from "@/lib/payments/lifecycle";
 import { claimBookingDraftForUser, getBookingDraftByToken } from "@/lib/bookings/drafts";
-import { setupFeePenceFor } from "@/lib/bookings/setup-fee";
+import { SETUP_FEE_PER_HOUR_PENCE, setupFeePenceFor } from "@/lib/bookings/setup-fee";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getStripe } from "@/lib/stripe/server";
 import type { Address } from "@/types/customer";
@@ -190,7 +190,7 @@ export async function POST(request: Request) {
     phone: profile.phone,
     serviceType: pricedServiceType,
   });
-  const breakdown = estimatePriceBreakdown(
+  const priceWithGift = (offerFreeHours: number) => estimatePriceBreakdown(
     pricedServiceType,
     pricedAddress,
     parsed.data.cleaningStandard,
@@ -201,7 +201,7 @@ export async function POST(request: Request) {
     },
     {
       durationHours: parsed.data.estimatedDurationHours,
-      offerFreeHours: offer?.freeHours ?? 0,
+      offerFreeHours,
       officeSpaces: parsed.data.officeSpaces,
       pricing,
       rooms: {
@@ -211,6 +211,7 @@ export async function POST(request: Request) {
       },
     },
   );
+  const breakdown = priceWithGift(offer?.freeHours ?? 0);
   const baseAmount = breakdown.totalPence;
   const promoDiscount = promo
     ? promo.discount_type === "percentage"
@@ -224,7 +225,12 @@ export async function POST(request: Request) {
   const discount = usePercentOffer ? percentDiscount : promoDiscount;
   const visitAmount = Math.max(100, baseAmount - discount);
   // First booking at an address pays the setup fee; discounts never touch it.
-  const setupFeePence = await setupFeePenceFor(admin, user.id, address as Address);
+  const setupFeePence = await setupFeePenceFor(
+    admin,
+    user.id,
+    address as Address,
+    breakdown.siteHours,
+  );
   const amount = visitAmount + setupFeePence;
   // The app's "Review and book" screen shows the total before any card step.
   if (new URL(request.url).searchParams.get("quote") === "1") {
@@ -234,7 +240,15 @@ export async function POST(request: Request) {
       billableHours: breakdown.billableHours,
       discount,
       promoApplied: Boolean(promo) || usePercentOffer,
+      // Regular cleaning: each later visit (no setup fee, offer or free hour).
+      followingAmount: parsed.data.isRecurring
+        ? offer
+          ? priceWithGift(0).totalPence
+          : baseAmount
+        : null,
+      setupFeeHours: setupFeePence > 0 ? breakdown.siteHours : 0,
       setupFeePence,
+      setupFeePerHourPence: SETUP_FEE_PER_HOUR_PENCE,
     });
   }
   const stripe = getStripe();

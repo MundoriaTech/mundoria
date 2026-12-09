@@ -97,10 +97,10 @@ class _CleanerEarningsState extends State<CleanerEarnings> {
           final completed = jobs.where((job) => job.status == 'completed');
           final month = completed
               .where((job) => job.date.startsWith(monthPrefix))
-              .fold<int>(0, (sum, job) => sum + (job.amountPence ?? 0));
+              .fold<int>(0, (sum, job) => sum + (job.sharePence ?? job.amountPence ?? 0));
           final week = completed
               .where((job) => job.date.compareTo(weekStart) >= 0)
-              .fold<int>(0, (sum, job) => sum + (job.amountPence ?? 0));
+              .fold<int>(0, (sum, job) => sum + (job.sharePence ?? job.amountPence ?? 0));
           return ListView(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),

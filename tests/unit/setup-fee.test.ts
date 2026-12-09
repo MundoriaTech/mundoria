@@ -1,10 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { addressSetupKey, SETUP_FEE_PENCE } from "../../lib/bookings/setup-fee";
+import { addressSetupKey, SETUP_FEE_PER_HOUR_PENCE, setupFeeForHours } from "../../lib/bookings/setup-fee";
 
-test("setup fee is £3.75", () => {
-  assert.equal(SETUP_FEE_PENCE, 375);
+test("setup fee is £3.75 per hour on site", () => {
+  assert.equal(SETUP_FEE_PER_HOUR_PENCE, 375);
+  assert.equal(setupFeeForHours(2), 750);
+  assert.equal(setupFeeForHours(4), 1500);
+  assert.equal(setupFeeForHours(2.5), 938);
+  assert.equal(setupFeeForHours(0), 0);
+  assert.equal(setupFeeForHours(null), 0);
 });
 
 test("the same address typed differently is one address", () => {

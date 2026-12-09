@@ -76,7 +76,7 @@ import { AddressForm } from "@/components/customer/address-manager";
 import {
   BOOKING_MIN_LEAD_HOURS,
   TimeSlotPicker,
-  earliestBookableDateKey,
+  earliestDateWithSlots,
   slotsFinishingByWindowEnd,
 } from "@/components/shared/time-slot-picker";
 import { Button } from "@/components/ui/button";
@@ -115,7 +115,7 @@ import {
   firstVisitOfferAppliesToService,
   firstVisitOfferSessionEligible,
 } from "@/lib/bookings/first-visit-offer";
-import { SETUP_FEE_PENCE } from "@/lib/bookings/setup-fee";
+import { SETUP_FEE_PER_HOUR_PENCE, setupFeeForHours } from "@/lib/bookings/setup-fee";
 import { rememberSignupEmail } from "@/lib/auth/signup-email-pending";
 import {
   BOOKING_STEP_STORAGE_KEY,
@@ -439,7 +439,7 @@ export function BookingWizard({
   // 20% off the first clean (Meta page callback), 0 when not eligible.
   const [percentOfferOff, setPercentOfferOff] = useState(0);
   // First booking at an address pays the setup fee (checkout decides; this mirrors it).
-  const [setupFeePence, setSetupFeePence] = useState(SETUP_FEE_PENCE);
+  const [setupFeeDueHere, setSetupFeeDueHere] = useState(true);
   const [draft, setDraft] = useState<BookingDraft>(() => {
     const seededCategory = initialDraft?.serviceCategory ?? "residential";
     const seededService =
@@ -615,7 +615,7 @@ export function BookingWizard({
     firstVisitOfferSessionEligible(draft.estimatedDurationHours)
       ? FIRST_VISIT_OFFER_FREE_HOURS
       : 0;
-  const priceBreakdown =
+  const breakdownWithGift = (offerFreeHours: number) =>
     pricedServiceType &&
     selectedStandard &&
     hasPropertySizing &&
@@ -631,7 +631,7 @@ export function BookingWizard({
           },
           {
             durationHours: draft.estimatedDurationHours,
-            offerFreeHours: appliedOfferHours,
+            offerFreeHours,
             officeSpaces: draft.officeSpaces,
             pricing,
             rooms: {
@@ -642,6 +642,10 @@ export function BookingWizard({
           },
         )
       : null;
+  const priceBreakdown = breakdownWithGift(appliedOfferHours);
+  // Later visits in a regular series: no free hour, so no supplies for it.
+  const followingBreakdown =
+    appliedOfferHours > 0 ? breakdownWithGift(0) : priceBreakdown;
   const addOnPriceContext =
     pricedServiceType && selectedStandard
       ? {
@@ -1202,14 +1206,14 @@ export function BookingWizard({
   useEffect(() => {
     const addressId = draft.addressId;
     if (!hydrated || !userId || !addressId || addressId.startsWith("guest-")) {
-      setSetupFeePence(SETUP_FEE_PENCE);
+      setSetupFeeDueHere(true);
       return;
     }
     let cancelled = false;
     void fetch(`/api/bookings/setup-fee?addressId=${encodeURIComponent(addressId)}`)
       .then((response) => response.json())
-      .then((payload: { setupFeePence?: number }) => {
-        if (!cancelled) setSetupFeePence(Math.max(0, Number(payload.setupFeePence) || 0));
+      .then((payload: { due?: boolean }) => {
+        if (!cancelled) setSetupFeeDueHere(payload.due !== false);
       })
       .catch(() => undefined);
     return () => {
@@ -1913,7 +1917,10 @@ export function BookingWizard({
   const visitAmount = percentOfferWins
     ? Math.max(100, estimatedAmount - percentOfferPence)
     : (promoAmount ?? estimatedAmount);
-  // The setup fee sits on top of the visit price; discounts never reduce it.
+  // The setup fee (£3.75 per hour on site) sits on top of the visit price;
+  // discounts never reduce it.
+  const setupFeePence =
+    setupFeeDueHere && priceBreakdown ? setupFeeForHours(priceBreakdown.siteHours) : 0;
   const displayAmount =
     visitAmount > 0 ? visitAmount + setupFeePence : visitAmount;
   const displayHourlyRatePence =
@@ -2082,6 +2089,14 @@ export function BookingWizard({
     promoDiscountPence,
     scheduledDate: draft.scheduledDate,
     setupFeePence: estimatedAmount > 0 ? setupFeePence : 0,
+    setupFeePerHourPence: SETUP_FEE_PER_HOUR_PENCE,
+    collapseCleaning: stepId === "checkout",
+    // Regular cleaning: each later visit, without the setup fee or any
+    // first-visit discount or free hour.
+    followingAmount:
+      draft.isRecurring && followingBreakdown && estimatedAmount > 0
+        ? followingBreakdown.totalPence
+        : null,
     scheduledTime: draft.scheduledTime,
     serviceLabel: service
       ? draft.serviceType === "office"
@@ -4108,7 +4123,7 @@ function DateStep({
     value: BookingDraft[K],
   ) => void;
 }) {
-  const minDate = earliestBookableDateKey(minLeadHours);
+  const minDate = earliestDateWithSlots(durationHours, minLeadHours);
   const selectedDate = isoDateOrEmpty(draft.scheduledDate);
   const selectedLabel = formatBookingDate(selectedDate, {
     weekday: "long",
@@ -4246,6 +4261,7 @@ function TimeSection({
 }: {
   draft: BookingDraft;
   durationHours: number;
+  /** Start times sooner than this are not offered at all. */
   minLeadHours: number;
   update: <K extends keyof BookingDraft>(
     key: K,
@@ -4257,7 +4273,8 @@ function TimeSection({
   const flexPromptSeenRef = useRef(false);
   const maxTimeSlots = 7; // 1 preferred + up to 6 alternates (schema limit)
 
-  // The first permitted day can still contain past / under-notice slots.
+  // Only offer start times with the full notice (UK time), so the 48-hour
+  // error at checkout can't happen; past slots are never offered.
   const allowedSlots = useMemo(
     () => slotsFinishingByWindowEnd(durationHours).filter((slot) => {
       const hours = hoursFromNow(draft.scheduledDate, slot);

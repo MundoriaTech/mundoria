@@ -68,6 +68,8 @@ export function assessReinstate(
     | "stripe_payment_method_id"
   >,
   now: Date = new Date(),
+  /** A fresh hold (or a replacement card) is already secured by the payment retry. */
+  options: { paymentSecured?: boolean } = {},
 ): ReinstateAssessment {
   const base = { needsNewDate: false, warning: null as string | null };
   if (booking.status !== "cancelled") {
@@ -80,7 +82,7 @@ export function assessReinstate(
       reason: `This visit was marked “${booking.cancellation_reason}” by the series tools, not cancelled outright. It can't be reinstated here.`,
     };
   }
-  if (booking.payment_preauth_failed_at) {
+  if (booking.payment_preauth_failed_at && !options.paymentSecured) {
     return {
       ...base,
       eligible: false,
@@ -112,14 +114,14 @@ export function assessReinstate(
         "A card hold is still active on this cancelled booking. Resolve the payment first (it should normally have been released on cancellation).",
     };
   }
-  if (booking.payment_status !== "unpaid") {
+  if (booking.payment_status !== "unpaid" && !options.paymentSecured) {
     return {
       ...base,
       eligible: false,
       reason: `Bookings with payment status “${booking.payment_status}” can't be reinstated.`,
     };
   }
-  if (!booking.stripe_payment_method_id) {
+  if (!booking.stripe_payment_method_id && !options.paymentSecured) {
     return {
       ...base,
       eligible: false,
@@ -163,6 +165,7 @@ export async function reinstateCancelledBooking({
   bookingId,
   newDate,
   newTime,
+  payment,
   scope,
 }: {
   admin: Admin;
@@ -170,6 +173,11 @@ export async function reinstateCancelledBooking({
   bookingId: string;
   newDate?: string | null;
   newTime?: string | null;
+  /**
+   * Set by the payment retry: a hold already placed on this card (held), or a
+   * replacement card for the normal hold schedule (not held). This visit only.
+   */
+  payment?: { held: boolean; intentId: string | null; paymentMethodId: string };
   scope: "series" | "visit";
 }): Promise<ReinstateResult> {
   const { data: anchorRow } = await admin
@@ -180,7 +188,8 @@ export async function reinstateCancelledBooking({
   const anchor = anchorRow as ReinstateCandidate | null;
   if (!anchor) throw new Error("Booking not found.");
 
-  const assessment = assessReinstate(anchor);
+  const paymentOptions = { paymentSecured: Boolean(payment) };
+  const assessment = assessReinstate(anchor, new Date(), paymentOptions);
   if (!assessment.eligible) throw new Error(assessment.reason ?? "This booking can't be reinstated.");
   if (assessment.needsNewDate && !newDate) {
     throw new Error("This visit's date has passed. Choose a new date and time to reinstate it.");
@@ -220,7 +229,7 @@ export async function reinstateCancelledBooking({
 
   // Series targets: this visit and later ones cancelled in the same action.
   let targets: ReinstateCandidate[] = [anchor];
-  if (scope === "series" && anchor.is_recurring) {
+  if (scope === "series" && anchor.is_recurring && !payment) {
     const rootId = anchor.parent_booking_id ?? anchor.id;
     const { data: siblings } = await admin
       .from("bookings")
@@ -245,7 +254,7 @@ export async function reinstateCancelledBooking({
 
   for (const target of targets) {
     const isAnchor = target.id === anchor.id;
-    const check = assessReinstate(target);
+    const check = assessReinstate(target, new Date(), isAnchor ? paymentOptions : {});
     if (!check.eligible) {
       skipped.push({ date: target.scheduled_date, reason: check.reason ?? "Not eligible." });
       continue;
@@ -300,9 +309,11 @@ export async function reinstateCancelledBooking({
             }
           : {}),
         status: assignCleanerId ? "matched" : "pending_match",
+        ...(isAnchor && payment ? paymentFields(payment, nowIso) : {}),
       })
       .eq("id", target.id)
       .eq("status", "cancelled")
+      .eq("payment_status", "unpaid")
       .select("id,scheduled_date")
       .maybeSingle();
     if (error) throw new Error(error.message);
@@ -334,9 +345,13 @@ export async function reinstateCancelledBooking({
     }
   }
 
-  await notifyCustomerReinstated(admin, anchor, reinstated, assignCleanerId ?? null).catch(
-    () => undefined,
-  );
+  await notifyCustomerReinstated(
+    admin,
+    anchor,
+    reinstated,
+    assignCleanerId ?? null,
+    Boolean(payment?.held),
+  ).catch(() => undefined);
 
   return {
     assignedCleanerId: assignCleanerId ?? null,
@@ -346,11 +361,42 @@ export async function reinstateCancelledBooking({
   };
 }
 
+/** Booking fields for a payment secured by the retry. */
+function paymentFields(
+  payment: { held: boolean; intentId: string | null; paymentMethodId: string },
+  nowIso: string,
+) {
+  if (payment.held) {
+    return {
+      payment_authorized_at: nowIso,
+      payment_auth_next_attempt_at: null,
+      payment_auth_stop_retries: true,
+      payment_preauth_failed_at: null,
+      payment_status: "held",
+      stripe_payment_intent_id: payment.intentId,
+      stripe_payment_method_id: payment.paymentMethodId,
+    };
+  }
+  // New card, hold later on the normal schedule (set up again when a
+  // cleaner accepts).
+  return {
+    payment_auth_attempt_count: 0,
+    payment_auth_deadline_at: null,
+    payment_auth_next_attempt_at: null,
+    payment_auth_stop_retries: false,
+    payment_auth_window_opens_at: null,
+    payment_preauth_failed_at: null,
+    stripe_payment_intent_id: null,
+    stripe_payment_method_id: payment.paymentMethodId,
+  };
+}
+
 async function notifyCustomerReinstated(
   admin: Admin,
   anchor: ReinstateCandidate,
   reinstated: Array<{ date: string; id: string }>,
   assignCleanerId: string | null,
+  paymentHeld = false,
 ) {
   const { data: customer } = await admin
     .from("profiles")
@@ -389,7 +435,7 @@ async function notifyCustomerReinstated(
       cleanerName
         ? `We've offered it to ${cleanerName}; we'll confirm as soon as they accept.`
         : "We're finding you a cleaner and will confirm as soon as one accepts."
-    } Nothing has been charged.`,
+    } ${paymentHeld ? "Your payment is held on your card and taken the day after your clean." : "Nothing has been charged."}`,
     { booking_id: first.id },
   );
 
@@ -403,6 +449,7 @@ async function notifyCustomerReinstated(
         bookingUrl: `${appUrl}/booking/${first.id}`,
         cleanerName: cleanerName ?? undefined,
         fullName: customer.full_name,
+        paymentHeld,
         scheduledDate: first.date,
         scheduledTime: String(firstBooking?.scheduled_start_time ?? anchor.scheduled_start_time).slice(0, 5),
         serviceName,

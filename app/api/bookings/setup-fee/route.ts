@@ -1,17 +1,20 @@
 import { NextResponse } from "next/server";
 
-import { SETUP_FEE_PENCE, setupFeePenceFor } from "@/lib/bookings/setup-fee";
+import { SETUP_FEE_PER_HOUR_PENCE, setupFeeDue } from "@/lib/bookings/setup-fee";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getRequestUser } from "@/lib/supabase/request-client";
 
-/** Whether the next booking at this address pays the setup fee (display only; checkout decides). */
+/**
+ * Whether the next booking at this address pays the setup fee, and its hourly
+ * rate (display only; checkout decides). The fee is the rate × hours on site.
+ */
 export async function GET(request: Request) {
   const { user } = await getRequestUser(request);
   const addressId = new URL(request.url).searchParams.get("addressId");
+  const due = (value: boolean) =>
+    NextResponse.json({ due: value, perHourPence: SETUP_FEE_PER_HOUR_PENCE });
   // Guests have no saved addresses yet, so a first booking pays it.
-  if (!user || !addressId) {
-    return NextResponse.json({ setupFeePence: SETUP_FEE_PENCE });
-  }
+  if (!user || !addressId) return due(true);
   const admin = createAdminClient();
   const { data: address } = await admin
     .from("addresses")
@@ -19,8 +22,6 @@ export async function GET(request: Request) {
     .eq("id", addressId)
     .eq("customer_id", user.id)
     .maybeSingle();
-  if (!address) return NextResponse.json({ setupFeePence: SETUP_FEE_PENCE });
-  return NextResponse.json({
-    setupFeePence: await setupFeePenceFor(admin, user.id, address),
-  });
+  if (!address) return due(true);
+  return due(await setupFeeDue(admin, user.id, address));
 }

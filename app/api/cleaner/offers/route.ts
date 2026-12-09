@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { getAvailableJobs } from "@/lib/cleaner/server";
+import { cleanerPayForOne } from "@/lib/payments/cleaner-pay";
 import { getRequestUser } from "@/lib/supabase/request-client";
 
 export async function GET(request: Request) {
@@ -13,6 +14,8 @@ export async function GET(request: Request) {
   return NextResponse.json({
     offers: jobs.map((job) => ({
       amountCleaner: job.amount_cleaner,
+      // What this cleaner earns: their share, hours and hourly rate.
+      pay: cleanerPayForOne(job),
       city: job.address?.city ?? null,
       id: job.id,
       postcode: job.address?.postcode ?? null,

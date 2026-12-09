@@ -3,6 +3,25 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:mundoria_core/mundoria_core.dart';
 
+/// 4.0 -> "4h", 2.5 -> "2.5h".
+String _hours(double hours) {
+  final text = hours == hours.roundToDouble()
+      ? hours.toStringAsFixed(0)
+      : hours.toStringAsFixed(2).replaceAll(RegExp(r'0+$'), '');
+  return '${text}h';
+}
+
+/// "You earn £52.00 · 4h × £13.00/h" for a job offer.
+String _offerPay(Map<String, dynamic> pay) {
+  final pence = pay['pence'] is num ? (pay['pence'] as num).round() : null;
+  final rate = pay['ratePence'] is num ? (pay['ratePence'] as num).round() : null;
+  final hours = pay['hours'] is num ? (pay['hours'] as num).toDouble() : null;
+  final detail = rate != null && hours != null
+      ? ' · ${_hours(hours)} × ${formatPence(rate)}/h${pay['customRate'] == true ? ' (special rate)' : ''}'
+      : '';
+  return 'You earn ${formatPence(pence)}$detail';
+}
+
 void openCleanerJob(BuildContext context, MundoriaSession session, Visit visit) {
   Navigator.of(context).push(
     MaterialPageRoute<void>(
@@ -128,6 +147,13 @@ class _OffersPanelState extends State<OffersPanel> {
                       ),
                       style: const TextStyle(color: MundoriaColors.muted),
                     ),
+                    if (offer['pay'] is Map) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        _offerPay(Map<String, dynamic>.from(offer['pay'] as Map)),
+                        style: const TextStyle(fontWeight: FontWeight.w700, color: MundoriaColors.ink),
+                      ),
+                    ],
                     const SizedBox(height: 8),
                     Row(
                       children: [
@@ -262,7 +288,12 @@ class _CleanerJobPageState extends State<CleanerJobPage> {
           Text(formatVisitWhen(visit.date, visit.startTime)),
           if (visit.place.isNotEmpty) Text(visit.place),
           Text(statusLabel(visit.status), style: const TextStyle(color: MundoriaColors.orange)),
-          Text(formatPence(visit.amountPence), style: const TextStyle(fontWeight: FontWeight.w700)),
+          Text(formatPence(visit.sharePence ?? visit.amountPence), style: const TextStyle(fontWeight: FontWeight.w700)),
+          if (visit.ratePence != null && visit.paidHours != null)
+            Text(
+              '${_hours(visit.paidHours!)} × ${formatPence(visit.ratePence)}/h${visit.customRate ? ' (special rate for this job)' : ''}',
+              style: const TextStyle(color: MundoriaColors.muted),
+            ),
           const SizedBox(height: 16),
           BookingThread(session: widget.session, bookingId: visit.id),
           const SizedBox(height: 12),

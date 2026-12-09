@@ -54,6 +54,16 @@ export async function POST(request: Request) {
   switch (event.type) {
     case "payment_intent.amount_capturable_updated": {
       const intent = event.data.object;
+      // A customer approved a restore hold: finish restoring the booking even
+      // if they closed the page before it did (idempotent).
+      if (intent.metadata?.restore === "customer" && intent.metadata?.booking_id) {
+        const { completeCustomerRestore } = await import("@/lib/bookings/payment-retry");
+        await completeCustomerRestore({
+          bookingId: intent.metadata.booking_id,
+          intentId: intent.id,
+        }).catch(() => undefined);
+        break;
+      }
       const { data: booking } = await admin
         .from("bookings")
         .update({ payment_status: "held" })

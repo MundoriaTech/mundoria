@@ -243,7 +243,7 @@ export async function chargeApprovedExtraTime(bookingId: string) {
       .eq("status", "approved"),
     admin
       .from("bookings")
-      .select("customer_id,cleaner_id,stripe_payment_method_id")
+      .select("customer_id,cleaner_id,cleaner_hourly_rate_pence,stripe_payment_method_id")
       .eq("id", bookingId)
       .single(),
   ]);
@@ -275,8 +275,11 @@ export async function chargeApprovedExtraTime(bookingId: string) {
         cleanerId: booking.cleaner_id as string,
         grossPence: total,
         kind: "extra_time",
-        // The cleaner earns £13 an hour for the extra time, not a share of the charge.
-        netPence: extraTimeCleanerPence(minutes),
+        // The cleaner earns their hourly rate for the extra time, not a share of the charge.
+        netPence: extraTimeCleanerPence(
+          minutes,
+          booking.cleaner_hourly_rate_pence as number | null,
+        ),
       });
     }
     return { chargedPence: total };

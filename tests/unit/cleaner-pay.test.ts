@@ -3,6 +3,9 @@ import { test } from "node:test";
 
 import {
   CLEANER_HOURLY_RATE_PENCE,
+  cleanerPayPence,
+  cleanerRatePence,
+  extraTimeCleanerPence,
   splitBookingAmount,
 } from "../../lib/payments/cleaner-pay";
 
@@ -26,4 +29,17 @@ test("first-visit free hour can leave platform negative so checkout can still in
     split.amount_cleaner + split.amount_platform,
     customerTotal,
   );
+});
+
+test("a custom hourly rate replaces the standard rate", () => {
+  assert.equal(cleanerRatePence(null), 1300);
+  assert.equal(cleanerRatePence(1500), 1500);
+  assert.equal(cleanerPayPence({ estimatedDurationHours: 4, hourlyRatePence: 1500 }), 6000);
+  assert.equal(cleanerPayPence({ estimatedDurationHours: 3, allocatedCleaners: 2, hourlyRatePence: 1500 }), 9000);
+  assert.deepEqual(splitBookingAmount(8055, { estimatedDurationHours: 4, hourlyRatePence: 1500 }), {
+    amount_cleaner: 6000,
+    amount_platform: 2055,
+  });
+  assert.equal(extraTimeCleanerPence(30, 1500), 750);
+  assert.equal(extraTimeCleanerPence(30), 650);
 });

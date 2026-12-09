@@ -1,3 +1,7 @@
+"use client";
+
+import { ListPager, usePagedList } from "@/components/admin/list-pager";
+
 export type EmailLogEntry = {
   channel?: string | null;
   createdAt: string;
@@ -28,21 +32,26 @@ function when(iso: string) {
   });
 }
 
-/** Messages sent about this booking (email, SMS, push) and whether they arrived. */
-export function BookingEmailLog({ entries }: { entries: EmailLogEntry[] }) {
+/** Messages sent (email, SMS, push) and whether they arrived, 10 per page. */
+export function BookingEmailLog({
+  description = "Email, SMS and push about this booking, and whether delivery succeeded.",
+  entries,
+}: {
+  description?: string;
+  entries: EmailLogEntry[];
+}) {
+  const paged = usePagedList(entries, 10);
   return (
     <section className="rounded-xl border bg-card p-5">
       <h2 className="font-semibold">Messages sent</h2>
-      <p className="mt-1 text-sm text-muted-foreground">
-        Email, SMS and push about this booking, and whether delivery succeeded.
-      </p>
+      <p className="mt-1 text-sm text-muted-foreground">{description}</p>
       {entries.length === 0 ? (
         <p className="mt-4 text-sm text-muted-foreground">
           No messages recorded yet.
         </p>
       ) : (
         <ul className="mt-4 divide-y text-sm">
-          {entries.map((entry) => {
+          {paged.rows.map((entry) => {
             const status = STATUS[entry.status] ?? STATUS.sent;
             const channel = entry.channel || "email";
             return (
@@ -72,6 +81,7 @@ export function BookingEmailLog({ entries }: { entries: EmailLogEntry[] }) {
           })}
         </ul>
       )}
+      <ListPager {...paged} />
     </section>
   );
 }

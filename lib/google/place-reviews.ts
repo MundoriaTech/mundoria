@@ -46,12 +46,31 @@ function apiKey() {
   return key || null;
 }
 
-function mapPlace(place: PlacePayload): GooglePlaceReviews | null {
-  if (!place.rating || !place.userRatingCount) return null;
-  // Guard against a mis-set GOOGLE_PLACE_ID pointing at another business.
-  if (place.displayName?.text && !/mundoria/i.test(place.displayName.text)) {
+/**
+ * The listing behind GOOGLE_REVIEWS_LISTING_URL (g.page/r/CVyDBOZJcK_9EBM
+ * encodes this Maps CID). Google returns it in googleMapsUri as ?cid=…, so a
+ * listing is ours when the CID matches, whatever name Google shows for it.
+ */
+const OUR_CID = "18279952875214111580";
+
+function cidOf(uri: string | undefined) {
+  if (!uri) return null;
+  try {
+    return new URL(uri).searchParams.get("cid");
+  } catch {
     return null;
   }
+}
+
+function isOurs(place: PlacePayload) {
+  if (cidOf(place.googleMapsUri) === OUR_CID) return true;
+  return /mundoria/i.test(place.displayName?.text ?? "");
+}
+
+function mapPlace(place: PlacePayload, trusted = false): GooglePlaceReviews | null {
+  if (!place.rating || !place.userRatingCount) return null;
+  // Guard against a mis-set GOOGLE_PLACE_ID pointing at another business.
+  if (!trusted && !isOurs(place)) return null;
   const reviews = (place.reviews ?? [])
     .map((review, index) => ({
       author: review.authorAttribution?.displayName?.trim() || "Google user",
@@ -79,115 +98,147 @@ export type GoogleReviewsStatus =
   | "no_api_key"
   | "place_search_failed"
   | "place_not_found"
-  | "details_failed"
-  | "not_mundoria"
   | "no_rating"
   | "error";
 
-let lastStatus: GoogleReviewsStatus = "ok";
-let lastHttp: number | null = null;
-/** Public name of a listing that isn't ours (to spot a mis-set GOOGLE_PLACE_ID). */
-let lastWrongName: string | null = null;
+/** Public facts about a listing we looked at (for diagnosing GOOGLE_PLACE_ID). */
+export type GoogleListingCandidate = {
+  cid: string | null;
+  id: string;
+  isOurListing: boolean;
+  name: string | null;
+  rating: number | null;
+  reviewCount: number | null;
+  source: "configured" | "search";
+};
 
-async function placeDetails(id: string, key: string) {
+const DETAIL_FIELDS = "id,displayName,rating,userRatingCount,googleMapsUri,reviews";
+
+async function placeDetails(id: string, key: string): Promise<PlacePayload | null> {
   const response = await fetch(
     `https://places.googleapis.com/v1/places/${encodeURIComponent(id)}`,
     {
-      headers: {
-        "X-Goog-Api-Key": key,
-        "X-Goog-FieldMask":
-          "id,displayName,rating,userRatingCount,googleMapsUri,reviews",
-      },
+      headers: { "X-Goog-Api-Key": key, "X-Goog-FieldMask": DETAIL_FIELDS },
       next: { revalidate: 3600 },
     },
   );
-  if (!response.ok) {
-    lastStatus = "details_failed";
-    lastHttp = response.status;
-    return null;
-  }
-  const place = (await response.json()) as PlacePayload;
-  const mapped = mapPlace(place);
-  if (!mapped) {
-    const wrong = Boolean(place.displayName?.text && !/mundoria/i.test(place.displayName.text));
-    lastStatus = wrong ? "not_mundoria" : "no_rating";
-    if (wrong) lastWrongName = place.displayName?.text ?? null;
-  }
-  return mapped;
+  if (!response.ok) return null;
+  return (await response.json()) as PlacePayload;
 }
 
-async function searchMundoriaPlaceId(key: string) {
-  const response = await fetch(
-    "https://places.googleapis.com/v1/places:searchText",
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Goog-Api-Key": key,
-        "X-Goog-FieldMask": "places.id,places.displayName",
-      },
-      body: JSON.stringify({
-        pageSize: 5,
-        textQuery: LISTING_QUERY,
-      }),
-      next: { revalidate: 3600 },
+async function searchPlaces(key: string, textQuery: string): Promise<PlacePayload[] | null> {
+  const response = await fetch("https://places.googleapis.com/v1/places:searchText", {
+    body: JSON.stringify({ pageSize: 10, textQuery }),
+    headers: {
+      "Content-Type": "application/json",
+      "X-Goog-Api-Key": key,
+      "X-Goog-FieldMask":
+        "places.id,places.displayName,places.rating,places.userRatingCount,places.googleMapsUri",
     },
-  );
-  if (!response.ok) {
-    lastStatus = "place_search_failed";
-    lastHttp = response.status;
-    return null;
-  }
-  const payload = (await response.json()) as {
-    places?: Array<{ displayName?: { text?: string }; id?: string }>;
+    method: "POST",
+    next: { revalidate: 3600 },
+  });
+  if (!response.ok) return null;
+  return ((await response.json()) as { places?: PlacePayload[] }).places ?? [];
+}
+
+function candidate(place: PlacePayload, source: GoogleListingCandidate["source"]): GoogleListingCandidate {
+  return {
+    cid: cidOf(place.googleMapsUri),
+    id: place.id ?? "",
+    isOurListing: cidOf(place.googleMapsUri) === OUR_CID,
+    name: place.displayName?.text ?? null,
+    rating: place.rating ?? null,
+    reviewCount: place.userRatingCount ?? null,
+    source,
   };
-  // Never fall back to the first search result: that can be a different
-  // business, whose rating and review count would then be shown as ours.
-  const match = payload.places?.find((place) =>
-    /mundoria/i.test(place.displayName?.text ?? ""),
-  );
-  if (!match?.id) lastStatus = "place_not_found";
-  return match?.id ?? null;
+}
+
+/**
+ * The Place ID for our listing's CID, via the legacy Places API (which accepts
+ * ?cid=); the new API has no CID lookup. Null if that API isn't enabled.
+ */
+async function placeIdForOurCid(key: string): Promise<string | null> {
+  const url = new URL("https://maps.googleapis.com/maps/api/place/details/json");
+  url.searchParams.set("cid", OUR_CID);
+  url.searchParams.set("fields", "place_id");
+  url.searchParams.set("key", key);
+  const response = await fetch(url, { next: { revalidate: 3600 } });
+  if (!response.ok) return null;
+  const payload = (await response.json()) as { result?: { place_id?: string } };
+  return payload.result?.place_id ?? null;
 }
 
 export async function getGooglePlaceReviews(): Promise<GooglePlaceReviews | null> {
   return (await getGooglePlaceReviewsWithStatus()).reviews;
 }
 
-/** Listing plus a coarse reason code when it couldn't be loaded. */
+/**
+ * The Mundoria listing's reviews. Tries GOOGLE_PLACE_ID, then searches Google
+ * and picks the listing whose CID matches our review link (or, failing that,
+ * one named Mundoria with a rating). Reports the right Place ID when
+ * GOOGLE_PLACE_ID is set to something else.
+ */
 export async function getGooglePlaceReviewsWithStatus(): Promise<{
-  /** The Mundoria listing's Place ID, when GOOGLE_PLACE_ID is set to something else. */
+  candidates?: GoogleListingCandidate[];
   correctPlaceId?: string;
-  http: number | null;
-  listingName?: string | null;
   reviews: GooglePlaceReviews | null;
   status: GoogleReviewsStatus;
 }> {
-  lastStatus = "ok";
-  lastHttp = null;
-  lastWrongName = null;
   const key = apiKey();
-  if (!key) return { http: null, reviews: null, status: "no_api_key" };
+  if (!key) return { reviews: null, status: "no_api_key" };
   try {
     const configured = process.env.GOOGLE_PLACE_ID?.trim() || null;
+    const candidates: GoogleListingCandidate[] = [];
     if (configured) {
-      const reviews = await placeDetails(configured, key);
-      if (reviews) return { http: null, reviews, status: "ok" };
+      const place = await placeDetails(configured, key);
+      if (place) {
+        candidates.push(candidate(place, "configured"));
+        const reviews = mapPlace(place);
+        if (reviews) return { reviews, status: "ok" };
+      }
     }
-    // No ID set, or the set ID isn't the Mundoria listing (it pointed at
-    // "8 Mill Ln"): find the listing by name, and report its ID so
-    // GOOGLE_PLACE_ID can be corrected.
-    const wrongName = lastWrongName;
-    const found = await searchMundoriaPlaceId(key);
-    const reviews = found ? await placeDetails(found, key) : null;
+
+    // Most direct: the listing our review link points at.
+    const byCid = await placeIdForOurCid(key).catch(() => null);
+    if (byCid && byCid !== configured) {
+      const place = await placeDetails(byCid, key);
+      if (place) {
+        candidates.push({ ...candidate(place, "search"), isOurListing: true });
+        // Found by our own CID, so it is our listing whatever its name.
+        const reviews = mapPlace(place, true);
+        if (reviews) return { correctPlaceId: byCid, reviews, status: "ok" };
+      }
+    }
+
+    const results = [
+      ...((await searchPlaces(key, LISTING_QUERY)) ?? []),
+      ...((await searchPlaces(key, "Mundoria cleaning")) ?? []),
+    ];
+    if (!results.length) {
+      return { candidates, reviews: null, status: candidates.length ? "place_not_found" : "place_search_failed" };
+    }
+    const seen = new Set(candidates.map((item) => item.id));
+    for (const place of results) {
+      if (place.id && !seen.has(place.id)) {
+        seen.add(place.id);
+        candidates.push(candidate(place, "search"));
+      }
+    }
+    const pick =
+      results.find((place) => cidOf(place.googleMapsUri) === OUR_CID) ??
+      results.find((place) => /mundoria/i.test(place.displayName?.text ?? "") && place.userRatingCount);
+    if (!pick?.id) return { candidates, reviews: null, status: "place_not_found" };
+
+    const details = await placeDetails(pick.id, key);
+    const reviews = details ? mapPlace(details) : null;
     return {
-      correctPlaceId: configured && found && found !== configured ? found : undefined,
-      http: lastHttp,
-      listingName: wrongName,
+      candidates: reviews ? undefined : candidates,
+      correctPlaceId: pick.id !== configured ? pick.id : undefined,
       reviews,
-      status: reviews ? "ok" : lastStatus,
+      status: reviews ? "ok" : "no_rating",
     };
   } catch {
-    return { http: null, reviews: null, status: "error" };
+    return { reviews: null, status: "error" };
   }
 }

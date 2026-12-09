@@ -704,6 +704,11 @@ async function promoteToConfirmed(bookingId: string) {
   }
 }
 
+function restorableAfterCancel(date: string, time: string) {
+  const start = bookingStartUtc(date, time.slice(0, 5));
+  return Boolean(start && start.getTime() > Date.now() + 3 * 3600_000);
+}
+
 export async function cancelUnpaidAwaitingPayment(
   bookingId: string,
   reason: string,
@@ -813,6 +818,11 @@ export async function cancelUnpaidAwaitingPayment(
           bookingId,
           bookingUrl: `${url}/booking/${bookingId}`,
           reason,
+          // The customer can update their card and restore it themselves
+          // while there's still time before the visit.
+          restoreUrl: restorableAfterCancel(booking.scheduled_date, String(booking.scheduled_start_time))
+            ? `${url}/booking/${bookingId}/restore`
+            : undefined,
           scheduledDate: booking.scheduled_date,
           scheduledTime: String(booking.scheduled_start_time).slice(0, 5),
         },

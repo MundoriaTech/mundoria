@@ -2,9 +2,18 @@ import type { createAdminClient } from "@/lib/supabase/admin";
 
 type AdminClient = ReturnType<typeof createAdminClient>;
 
-/** Charged once per address, on the first booking there (one-off or regular). */
-export const SETUP_FEE_PENCE = 375;
+/**
+ * Charged once per address, on the first booking there (one-off or regular):
+ * £3.75 for every hour on site, the free gift hour included.
+ */
+export const SETUP_FEE_PER_HOUR_PENCE = 375;
 export const SETUP_FEE_LABEL = "Setup fee";
+
+export function setupFeeForHours(hours: number | null | undefined) {
+  const h = Number(hours ?? 0);
+  if (!Number.isFinite(h) || h <= 0) return 0;
+  return Math.round(h * SETUP_FEE_PER_HOUR_PENCE);
+}
 
 /**
  * One key per real address, so re-adding the same address as a new row
@@ -53,8 +62,11 @@ export async function setupFeePenceFor(
   admin: AdminClient,
   customerId: string,
   address: { address_line_1?: string | null; postcode?: string | null },
+  siteHours: number,
 ) {
-  return (await setupFeeDue(admin, customerId, address)) ? SETUP_FEE_PENCE : 0;
+  return (await setupFeeDue(admin, customerId, address))
+    ? setupFeeForHours(siteHours)
+    : 0;
 }
 
 /** The booking carrying the fee now holds this address's setup. */

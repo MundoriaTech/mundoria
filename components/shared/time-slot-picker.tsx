@@ -1,6 +1,6 @@
 "use client";
 
-import { BOOKING_MIN_LEAD_HOURS } from "@/lib/bookings/lead-time";
+import { BOOKING_MIN_LEAD_HOURS, hoursFromNow } from "@/lib/bookings/lead-time";
 import { londonDateParts } from "@/lib/payments/uk-schedule";
 import { cn } from "@/lib/utils";
 
@@ -82,6 +82,29 @@ export function slotsFinishingByWindowEnd(
     if (earliestMs == null || !dateKey) return true;
     return slotStartLocal(dateKey, slot).getTime() >= earliestMs;
   });
+}
+
+/**
+ * First date that still has a start time at least `minLeadHours` away for a
+ * visit this long. Late in the day the 48-hour floor lands after the last
+ * start time, so that day has nothing left to offer and is skipped.
+ */
+export function earliestDateWithSlots(
+  durationHours: number,
+  minLeadHours: number = BOOKING_MIN_LEAD_HOURS,
+  now: Date = new Date(),
+) {
+  const lead = Math.max(0, minLeadHours);
+  const first = earliestBookableDateKey(lead, now);
+  // Same UK-time test the time picker uses for each slot.
+  const hasSlot = slotsFinishingByWindowEnd(durationHours || 2).some((slot) => {
+    const hours = hoursFromNow(first, slot, now);
+    return hours > 0 && hours >= lead;
+  });
+  if (hasSlot) return first;
+  const [year, month, day] = first.split("-").map(Number);
+  // Calendar arithmetic on the date key only (no time zone involved).
+  return new Date(Date.UTC(year, month - 1, day + 1)).toISOString().slice(0, 10);
 }
 
 export function TimeSlotPicker({

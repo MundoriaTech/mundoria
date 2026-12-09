@@ -377,8 +377,9 @@ export async function POST(request: Request) {
 
   if (selectedAddOnDefs.length) {
     const sessionHours = parsed.data.estimatedDurationHours ?? 0;
+    // Supplies cover the free gift hour too; the gift is labour only.
     const supplyHours =
-      officeQuote?.cleanerHours ?? Math.max(1, sessionHours);
+      officeQuote?.cleanerHours ?? (Math.max(1, sessionHours) + offerFreeHours);
     const { error: addOnError } = await admin.from("booking_add_ons").insert(
       selectedAddOnDefs.map((addOn) => ({
         add_on_id: addOn.id,

@@ -160,7 +160,11 @@ export async function getBookingPaymentConsole(
       : paymentStatus === "refunded"
         ? unavailable("This booking has been refunded.")
         : bookingStatus === "cancelled"
-          ? unavailable("This booking is cancelled.")
+          ? unavailable(
+              booking.payment_preauth_failed_at && paymentStatus === "unpaid"
+                ? "Cancelled because the card hold failed: use “Retry payment and reinstate” in the Reinstate booking panel below."
+                : "This booking is cancelled.",
+            )
           : !booking.stripe_payment_method_id
             ? unavailable("The customer has no saved card to authorise.")
             : booking.payment_auth_stop_retries
