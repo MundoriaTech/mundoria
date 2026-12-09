@@ -3,7 +3,7 @@ import type { ExtraTimeRow } from "@/lib/bookings/extra-time";
 import { notFound } from "next/navigation";
 
 import { JobDetail } from "@/components/cleaner/job-detail";
-import { cleanerPayForDisplay, withCleanerShare } from "@/lib/cleaner/pay-display";
+import { withCleanerShare } from "@/lib/cleaner/pay-display";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createServerClient } from "@/lib/supabase/server";
 import type { CleanerJob } from "@/types/cleaner";
@@ -49,7 +49,6 @@ export default async function CleanerJobPage({
   job.add_ons = (addOns ?? []) as BookingAddOn[];
   // Everyone on a team job, lead included, is paid an equal share.
   job.amount_cleaner = withCleanerShare(job).amount_cleaner ?? null;
-  job.amount_cleaner = await cleanerPayForDisplay(job.id, user!.id, job.amount_cleaner);
 
   const { data: extraTime } = await createAdminClient()
     .from("booking_time_extensions").select("id,minutes,amount_pence,reason,status,created_at,decided_at").eq("booking_id", job.id).order("created_at", { ascending: false });

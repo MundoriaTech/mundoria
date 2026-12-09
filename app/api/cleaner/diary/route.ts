@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { diaryPlanError } from "@/lib/cleaner/diary-dates";
-import { applyCleanerPayDisplay, withCleanerShare } from "@/lib/cleaner/pay-display";
+import { withCleanerShare } from "@/lib/cleaner/pay-display";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 const eventSchema = z.object({
@@ -50,7 +50,7 @@ export async function GET(request: Request) {
   return NextResponse.json({
     absences: absences ?? [],
     events: events ?? [],
-    jobs: (await applyCleanerPayDisplay((jobs ?? []).map(withCleanerShare), user.id)).map(presentJob),
+    jobs: (jobs ?? []).map(withCleanerShare).map(presentJob),
   });
 }
 
