@@ -67,10 +67,10 @@ function isOurs(place: PlacePayload) {
   return /mundoria/i.test(place.displayName?.text ?? "");
 }
 
-function mapPlace(place: PlacePayload): GooglePlaceReviews | null {
+function mapPlace(place: PlacePayload, trusted = false): GooglePlaceReviews | null {
   if (!place.rating || !place.userRatingCount) return null;
   // Guard against a mis-set GOOGLE_PLACE_ID pointing at another business.
-  if (!isOurs(place)) return null;
+  if (!trusted && !isOurs(place)) return null;
   const reviews = (place.reviews ?? [])
     .map((review, index) => ({
       author: review.authorAttribution?.displayName?.trim() || "Google user",
@@ -103,6 +103,7 @@ export type GoogleReviewsStatus =
 
 /** Public facts about a listing we looked at (for diagnosing GOOGLE_PLACE_ID). */
 export type GoogleListingCandidate = {
+  cid: string | null;
   id: string;
   isOurListing: boolean;
   name: string | null;
@@ -143,6 +144,7 @@ async function searchPlaces(key: string, textQuery: string): Promise<PlacePayloa
 
 function candidate(place: PlacePayload, source: GoogleListingCandidate["source"]): GoogleListingCandidate {
   return {
+    cid: cidOf(place.googleMapsUri),
     id: place.id ?? "",
     isOurListing: cidOf(place.googleMapsUri) === OUR_CID,
     name: place.displayName?.text ?? null,
@@ -150,6 +152,21 @@ function candidate(place: PlacePayload, source: GoogleListingCandidate["source"]
     reviewCount: place.userRatingCount ?? null,
     source,
   };
+}
+
+/**
+ * The Place ID for our listing's CID, via the legacy Places API (which accepts
+ * ?cid=); the new API has no CID lookup. Null if that API isn't enabled.
+ */
+async function placeIdForOurCid(key: string): Promise<string | null> {
+  const url = new URL("https://maps.googleapis.com/maps/api/place/details/json");
+  url.searchParams.set("cid", OUR_CID);
+  url.searchParams.set("fields", "place_id");
+  url.searchParams.set("key", key);
+  const response = await fetch(url, { next: { revalidate: 3600 } });
+  if (!response.ok) return null;
+  const payload = (await response.json()) as { result?: { place_id?: string } };
+  return payload.result?.place_id ?? null;
 }
 
 export async function getGooglePlaceReviews(): Promise<GooglePlaceReviews | null> {
@@ -179,6 +196,18 @@ export async function getGooglePlaceReviewsWithStatus(): Promise<{
         candidates.push(candidate(place, "configured"));
         const reviews = mapPlace(place);
         if (reviews) return { reviews, status: "ok" };
+      }
+    }
+
+    // Most direct: the listing our review link points at.
+    const byCid = await placeIdForOurCid(key).catch(() => null);
+    if (byCid && byCid !== configured) {
+      const place = await placeDetails(byCid, key);
+      if (place) {
+        candidates.push({ ...candidate(place, "search"), isOurListing: true });
+        // Found by our own CID, so it is our listing whatever its name.
+        const reviews = mapPlace(place, true);
+        if (reviews) return { correctPlaceId: byCid, reviews, status: "ok" };
       }
     }
 
