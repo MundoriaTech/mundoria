@@ -43,6 +43,19 @@ type EnrollmentRow = {
 const ENROLLMENT_COLUMNS = "id,lead_id,journey,step_index,status,next_run_at,context,created_at";
 const minutes = (n: number) => n * 60 * 1000;
 
+/**
+ * A follow-up step this far past its time is stopped, not sent. Normal delays
+ * (sending hours, weekly limit, paused automation) keep moving next_run_at
+ * forward, so only a backlog (e.g. the cron not running for weeks) gets here:
+ * a "finish your booking" email three weeks late does more harm than good.
+ */
+export const STALE_STEP_MS = 7 * 24 * 60 * 60 * 1000;
+
+export function isStaleStep(nextRunAt: string | null | undefined, now = Date.now()) {
+  const due = Date.parse(String(nextRunAt ?? ""));
+  return Number.isFinite(due) && now - due > STALE_STEP_MS;
+}
+
 /** Start a journey for a lead unless one is already running (or it already ran, when `once`). */
 export async function enrollLead(
   lead: LeadRow,
@@ -148,6 +161,17 @@ async function runStep(enrollment: EnrollmentRow) {
   // Once they've written back, the conversation (AI or a person) takes over.
   if (lead.last_inbound_at && lead.last_inbound_at > enrollment.created_at) return finish("stopped", "replied");
   if (lead.automation_paused) return reschedule(new Date(Date.now() + minutes(60)));
+
+  if (isStaleStep(enrollment.next_run_at)) {
+    const days = Math.floor((Date.now() - Date.parse(enrollment.next_run_at)) / minutes(24 * 60));
+    await logLeadEvent(
+      lead.id,
+      "journey.stale",
+      `Automatic follow-ups stopped: the next step was ${days} days overdue, too late to send. Contact them by hand if still relevant.`,
+      { journey: enrollment.journey, stepIndex: enrollment.step_index },
+    );
+    return finish("stopped", "stale");
+  }
 
   const definition = JOURNEYS[enrollment.journey];
   const step = definition?.steps[enrollment.step_index];
