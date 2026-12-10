@@ -15,6 +15,28 @@ type Step =
 const NOT_ENABLED =
   "Authenticator sign-in isn't switched on for Mundoria yet. In Supabase, open Authentication → Multi-Factor and enable Authenticator app (TOTP), then reload this page.";
 
+/**
+ * Remove unfinished authenticator setups. The server does it (reliable); the
+ * browser's own unenroll is the fallback. Leftover setups meant an admin's
+ * app could hold an older Mundoria entry whose codes never matched.
+ */
+async function clearPendingFactors(
+  supabase: ReturnType<typeof createBrowserClient>,
+  factors: Array<{ factor_type: string; id: string; status: string }>,
+) {
+  const pending = factors.filter(
+    (factor) => factor.factor_type === "totp" && factor.status !== "verified",
+  );
+  if (!pending.length) return;
+  const response = await fetch("/api/auth/mfa/clear-pending", { method: "POST" }).catch(
+    () => null,
+  );
+  if (response?.ok) return;
+  for (const factor of pending) {
+    await supabase.auth.mfa.unenroll({ factorId: factor.id }).catch(() => undefined);
+  }
+}
+
 const ENROLL_STORAGE_KEY = "mundoria-admin-totp-enroll";
 
 type StoredEnroll = {
@@ -123,11 +145,7 @@ export function AdminTwoFactor({ redirectTo }: { redirectTo: string }) {
       }
 
       // Clear half-finished setups so a fresh QR code can be made.
-      for (const factor of factors?.all ?? []) {
-        if (factor.factor_type === "totp" && factor.status !== "verified") {
-          await supabase.auth.mfa.unenroll({ factorId: factor.id });
-        }
-      }
+      await clearPendingFactors(supabase, factors?.all ?? []);
       clearStoredEnroll();
       const { data: enrolled, error: enrollError } = await supabase.auth.mfa.enroll({
         factorType: "totp",
@@ -204,11 +222,7 @@ export function AdminTwoFactor({ redirectTo }: { redirectTo: string }) {
     clearStoredEnroll();
     const supabase = createBrowserClient();
     const { data: factors } = await supabase.auth.mfa.listFactors();
-    for (const factor of factors?.all ?? []) {
-      if (factor.factor_type === "totp" && factor.status !== "verified") {
-        await supabase.auth.mfa.unenroll({ factorId: factor.id });
-      }
-    }
+    await clearPendingFactors(supabase, factors?.all ?? []);
     const {
       data: { user },
     } = await supabase.auth.getUser();
