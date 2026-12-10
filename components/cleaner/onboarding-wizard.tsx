@@ -815,6 +815,29 @@ export function OnboardingWizard({
     }
   }, [draftKey]);
 
+  // The quiz pass isn't kept in saved progress. Ask the server as soon as
+  // onboarding opens, so the checklist and "Submit for review" know the quiz
+  // is done without the cleaner having to reopen it (they were looping back).
+  useEffect(() => {
+    if (preview) return;
+    let cancelled = false;
+    void fetch("/api/cleaner/skills-exam")
+      .then((response) => (response.ok ? response.json() : null))
+      .then((status: { passed?: boolean } | null) => {
+        if (!cancelled && status?.passed) {
+          setData((current) =>
+            current.skills_exam_passed_check
+              ? current
+              : { ...current, skills_exam_passed_check: true },
+          );
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [preview]);
+
   useEffect(() => {
     window.localStorage.setItem(draftKey, JSON.stringify(data));
   }, [data, draftKey]);
@@ -1230,7 +1253,7 @@ export function OnboardingWizard({
         setExpanded(step.id);
         setFieldIssue(validationError);
         setNotice({
-          message: "Finish the highlighted step, then try again.",
+          message: `Still to do in “${step.label}”: ${validationError}`,
           title: "Couldn’t submit your application",
         });
         return;
@@ -1459,8 +1482,9 @@ export function OnboardingWizard({
       return;
     }
     if (isLastStep && !allComplete) {
-      const firstOpen = STEPS.find((step) => !isStepComplete(step.id, data));
-      if (firstOpen) toggleStep(firstOpen.id);
+      // submit() opens the first unfinished step and says exactly what's
+      // missing there, instead of jumping back without explanation.
+      void submit();
       return;
     }
     continueFromStep();
@@ -1975,8 +1999,11 @@ export function OnboardingWizard({
           Save &amp; finish later
         </button>
         {savedNote ? (
-          <p className="mx-auto mt-1 max-w-[1200px] text-center text-[11px] leading-4 text-[#5a5470]">
-            {savedNote}
+          <p
+            className="mx-auto mt-2 max-w-[1200px] rounded-xl border-2 border-[#1c133b]/25 bg-[#f3eee4] px-3 py-2 text-center text-[13px] leading-5 text-[#1c133b] md:hidden"
+            role="status"
+          >
+            ✓ {savedNote}
           </p>
         ) : null}
         {isLastStep && !allComplete ? (
