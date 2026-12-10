@@ -1,5 +1,6 @@
 "use client";
 
+import { prepareDocumentUpload } from "@/lib/storage/prepare-document-upload";
 import { NotificationBell } from "@/components/shared/notification-bell";
 import {
   CalendarDays,
@@ -1064,13 +1065,16 @@ export function OnboardingWizard({
       });
       return;
     }
-    if (file.size > 10 * 1024 * 1024) {
+    // Phone photos (HEIC, or over 10 MB) become a readable JPEG first.
+    const prepared = await prepareDocumentUpload(file);
+    if (!prepared.ok || (kind === "headshot" && prepared.file.size > 5 * 1024 * 1024)) {
       setNotice({
-        message: "Files must be 10 MB or smaller.",
+        message: prepared.ok ? "Choose a smaller photo (5 MB or less)." : prepared.message,
         title: "Couldn’t upload that file",
       });
       return;
     }
+    file = prepared.file;
 
     if (kind === "utr" || kind === "insurance" || kind === "dbs") {
       const quality = assessDocumentFile(file);

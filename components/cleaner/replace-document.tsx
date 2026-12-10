@@ -1,5 +1,6 @@
 "use client";
 
+import { prepareDocumentUpload } from "@/lib/storage/prepare-document-upload";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
@@ -66,14 +67,27 @@ export function ReplaceDocument({
       const uploadFiles = async () => {
         const paths: string[] = [];
         for (let index = 0; index < files.length; index += 1) {
-          const file = files[index];
+          // Phone photos (HEIC, or over 10 MB) become a readable JPEG first;
+          // anything unusable gets a plain explanation, not a storage error.
+          const prepared = await prepareDocumentUpload(files[index]);
+          if (!prepared.ok) {
+            setError(prepared.message);
+            return null;
+          }
+          const file = prepared.file;
           const safeName = sanitiseCleanerUploadFileName(file.name);
           const path = `${userId}/${kind}-replacement-${Date.now()}-${index + 1}-${safeName}`;
           const { error: uploadError } = await supabase.storage
             .from("cleaner-documents")
             .upload(path, file, { upsert: false });
           if (uploadError) {
-            setError(uploadError.message || "Upload failed. Try again.");
+            setError(
+              /mime|type/i.test(uploadError.message)
+                ? "That file type isn't supported. Upload a PDF, or a photo (JPG or PNG)."
+                : /size|exceed|large/i.test(uploadError.message)
+                  ? "That file is over 10 MB. Upload a smaller file or a photo of each page."
+                  : uploadError.message || "Upload failed. Try again.",
+            );
             return null;
           }
           paths.push(path);
