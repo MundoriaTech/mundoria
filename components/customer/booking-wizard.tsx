@@ -711,9 +711,9 @@ export function BookingWizard({
   // Landing on checkout signed in (back from Google, a reset or confirm email,
   // or another browser): did their booking survive the trip through sign-in?
   const authReturnRef = useRef<{ checkout: boolean; sameBrowser: boolean } | null>(null);
+  // Runs before the restore effect below (effects run in order), which clears
+  // the same-browser marker.
   useEffect(() => {
-    allowBookingPersist = true;
-    persistBookingRef.current = true;
     try {
       authReturnRef.current = {
         checkout: new URLSearchParams(window.location.search).get("step") === "checkout",
@@ -722,6 +722,10 @@ export function BookingWizard({
     } catch {
       authReturnRef.current = null;
     }
+  }, []);
+  useEffect(() => {
+    allowBookingPersist = true;
+    persistBookingRef.current = true;
     try {
       if (fresh) {
         const keptAddress = readStoredAddressFields();
