@@ -81,6 +81,7 @@ import {
 } from "@/components/shared/time-slot-picker";
 import { Button } from "@/components/ui/button";
 import { trackCrmEvent } from "@/lib/analytics/crm-events";
+import { trackBookingAuth } from "@/lib/analytics/booking-auth-events";
 import {
   trackMetaAddPaymentInfo,
   trackMetaInitiateCheckout,
@@ -119,6 +120,7 @@ import { rememberSignupEmail } from "@/lib/auth/signup-email-pending";
 import {
   BOOKING_STEP_STORAGE_KEY,
   clearBookingAuthReturn,
+  hasBookingAuthReturn,
   isBookingAuthReturnPath,
 } from "@/lib/customer/booking-auth-return";
 import {
@@ -686,9 +688,40 @@ export function BookingWizard({
     selectedAddOns: draft.selectedAddOns,
     serviceType: draft.serviceType,
   });
+  const authReturnReportedRef = useRef(false);
+  useEffect(() => {
+    if (!hydrated || !userId || authReturnReportedRef.current) return;
+    const landing = authReturnRef.current;
+    if (!landing?.checkout) return;
+    authReturnReportedRef.current = true;
+    const parts = [
+      Boolean(draft.addressId || draft.guestAddress),
+      Boolean(draft.serviceType),
+      Boolean(draft.scheduledDate),
+      Boolean(draft.scheduledTime),
+    ];
+    const kept = parts.filter(Boolean).length;
+    trackBookingAuth("checkout_return", {
+      restored: kept === parts.length ? "full" : kept === 0 ? "none" : "partial",
+      sameBrowser: landing.sameBrowser,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, right after restore
+  }, [hydrated, userId]);
+
+  // Landing on checkout signed in (back from Google, a reset or confirm email,
+  // or another browser): did their booking survive the trip through sign-in?
+  const authReturnRef = useRef<{ checkout: boolean; sameBrowser: boolean } | null>(null);
   useEffect(() => {
     allowBookingPersist = true;
     persistBookingRef.current = true;
+    try {
+      authReturnRef.current = {
+        checkout: new URLSearchParams(window.location.search).get("step") === "checkout",
+        sameBrowser: hasBookingAuthReturn(),
+      };
+    } catch {
+      authReturnRef.current = null;
+    }
     try {
       if (fresh) {
         const keptAddress = readStoredAddressFields();

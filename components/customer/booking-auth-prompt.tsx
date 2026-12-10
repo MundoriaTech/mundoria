@@ -36,6 +36,7 @@ import { createBrowserClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import { isUserRole } from "@/types/auth";
 import { getAttribution } from "@/lib/analytics/attribution";
+import { authErrorReason, trackBookingAuth } from "@/lib/analytics/booking-auth-events";
 
 export type BookingAuthMode = "ask" | "create" | "signin";
 
@@ -76,6 +77,12 @@ export function BookingAuthPrompt({
     if (trimmed && trimmed !== email) setEmail(trimmed);
   }, [email, initialEmail]);
 
+  // Where people stop at this step: shown, tried, failed (why), or left.
+  useEffect(() => {
+    trackBookingAuth("gate_view", { mode, verify: initialVerifyPending });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per visit to this step
+  }, []);
+
   useEffect(() => {
     if (!initialVerifyPending) return;
     const stored = readSignupEmail();
@@ -96,6 +103,7 @@ export function BookingAuthPrompt({
     const trimmed = rawEmail.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
       setMessage("Enter a valid email address.");
+      trackBookingAuth("email_checked", { result: "invalid" });
       return;
     }
     setEmail(trimmed);
@@ -117,6 +125,7 @@ export function BookingAuthPrompt({
       }
       if (result.exists) {
         if (result.role && result.role !== "customer") {
+          trackBookingAuth("email_checked", { result: "blocked" });
           setMessage(
             result.role === "cleaner"
               ? "Cleaner accounts can’t book. Use a customer email instead."
@@ -124,11 +133,14 @@ export function BookingAuthPrompt({
           );
           return;
         }
+        trackBookingAuth("email_checked", { result: "signin" });
         setMode("signin");
         return;
       }
+      trackBookingAuth("email_checked", { result: "create" });
       setMode("create");
     } catch (error) {
+      trackBookingAuth("email_checked", { result: "error" });
       setMessage(
         error instanceof Error ? error.message : "Unable to check that email.",
       );
@@ -162,13 +174,16 @@ export function BookingAuthPrompt({
     setBusy(true);
     setMessage(null);
     setPasswordError(undefined);
+    trackBookingAuth("signup_submit");
     const phone = storedPhone(nationalFromPhone(nationalNumber));
     if (phone.replace(/\D/g, "").length < 10) {
+      trackBookingAuth("signup_error", { reason: "invalid_phone" });
       setMessage("Enter a valid phone number.");
       setBusy(false);
       return;
     }
     if (!passwordMeetsRequirements(password)) {
+      trackBookingAuth("signup_error", { reason: "weak_password" });
       setPasswordError(
         "Use 8+ characters with uppercase, lowercase, a number, and a symbol.",
       );
@@ -198,6 +213,7 @@ export function BookingAuthPrompt({
       };
 
       if (result.code === "email_taken") {
+        trackBookingAuth("signup_error", { reason: "email_taken" });
         setMode("signin");
         setBusy(false);
         return;
@@ -215,6 +231,7 @@ export function BookingAuthPrompt({
           password,
         });
         if (signInError) {
+          trackBookingAuth("signup_error", { reason: `after_signup_${authErrorReason(signInError.message)}` });
           rememberSignupEmail(email.trim());
           setPassword("");
           setSuccessMessage(
@@ -223,6 +240,7 @@ export function BookingAuthPrompt({
           onModeChange("signin");
           return;
         }
+        trackBookingAuth("signup_success");
         markBookingAuthReturn();
         // Pin checkout in the URL/storage, then refresh session in place so the
         // wizard does not rebuild history from earlier steps.
@@ -231,6 +249,7 @@ export function BookingAuthPrompt({
         return;
       }
 
+      trackBookingAuth("signup_needs_confirm");
       rememberSignupEmail(email.trim());
       setPassword("");
       setPasswordError(undefined);
@@ -238,6 +257,9 @@ export function BookingAuthPrompt({
       setSuccessMessage(SIGNUP_VERIFY_MESSAGE);
       onModeChange("signin");
     } catch (error) {
+      trackBookingAuth("signup_error", {
+        reason: authErrorReason(error instanceof Error ? error.message : null),
+      });
       setMessage(
         error instanceof Error ? error.message : "Unable to create your account.",
       );
@@ -250,6 +272,7 @@ export function BookingAuthPrompt({
     event.preventDefault();
     setBusy(true);
     setMessage(null);
+    trackBookingAuth("signin_submit");
     try {
       const supabase = createBrowserClient();
       const { data, error } = await supabase.auth.signInWithPassword({
@@ -266,6 +289,7 @@ export function BookingAuthPrompt({
 
       if (profile && isUserRole(profile.role) && profile.role !== "customer") {
         await supabase.auth.signOut();
+        trackBookingAuth("signin_error", { reason: "not_customer" });
         setMessage(
           profile.role === "cleaner"
             ? "Cleaner accounts can’t book. Create or sign in with a customer account instead."
@@ -275,6 +299,7 @@ export function BookingAuthPrompt({
         return;
       }
 
+      trackBookingAuth("signin_success");
       trackCrmEvent("login_success", {
         action: "sign_in",
         customer_id: data.user.id,
@@ -283,6 +308,9 @@ export function BookingAuthPrompt({
       syncBookingCheckoutUrl();
       router.refresh();
     } catch (error) {
+      trackBookingAuth("signin_error", {
+        reason: authErrorReason(error instanceof Error ? error.message : null),
+      });
       setMessage(error instanceof Error ? error.message : "Unable to sign in.");
       setBusy(false);
     }
@@ -340,6 +368,7 @@ export function BookingAuthPrompt({
                 label="Use Google"
                 next={RETURN_PATH}
                 onBeforeRedirect={() => {
+                  trackBookingAuth("oauth_start");
                   markBookingAuthReturn();
                   rememberBookingCheckoutStep();
                 }}
@@ -463,6 +492,7 @@ export function BookingAuthPrompt({
             label="Use Google"
             next={RETURN_PATH}
             onBeforeRedirect={() => {
+              trackBookingAuth("oauth_start");
               markBookingAuthReturn();
               rememberBookingCheckoutStep();
             }}
@@ -472,7 +502,10 @@ export function BookingAuthPrompt({
             <Link
               className="hover:text-foreground"
               href={`/forgot-password?redirectTo=${encodeURIComponent(RETURN_PATH)}`}
-              onClick={markBookingAuthReturn}
+              onClick={() => {
+                trackBookingAuth("forgot_click");
+                markBookingAuthReturn();
+              }}
             >
               Forgot password?
             </Link>
