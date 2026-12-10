@@ -3,8 +3,9 @@ import type { createAdminClient } from "@/lib/supabase/admin";
 type AdminClient = ReturnType<typeof createAdminClient>;
 
 /**
- * Charged once per address, on the first booking there (one-off or regular):
- * £3.75 for every hour on site, the free gift hour included.
+ * Regular cleaning only: charged once per address, on the first regular
+ * clean there (one-off cleans never pay it), at £3.75 for every hour on site,
+ * the free gift hour included.
  */
 export const SETUP_FEE_PER_HOUR_PENCE = 375;
 export const SETUP_FEE_LABEL = "Setup fee";
@@ -58,12 +59,19 @@ export async function setupFeeDue(
   return booking.status === "cancelled" && booking.payment_status !== "released";
 }
 
+/** Only regular (recurring) cleans pay the setup fee; one-offs never do. */
+export function setupFeeAppliesTo(booking: { isRecurring: boolean }) {
+  return booking.isRecurring;
+}
+
 export async function setupFeePenceFor(
   admin: AdminClient,
   customerId: string,
   address: { address_line_1?: string | null; postcode?: string | null },
   siteHours: number,
+  isRecurring: boolean,
 ) {
+  if (!setupFeeAppliesTo({ isRecurring })) return 0;
   return (await setupFeeDue(admin, customerId, address))
     ? setupFeeForHours(siteHours)
     : 0;

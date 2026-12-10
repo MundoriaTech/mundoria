@@ -856,9 +856,25 @@ export function BookingDetail({
             autoFocus
             className="min-h-24 w-full rounded-2xl border border-[#d9ccef] bg-white px-4 py-3 text-sm text-[#1c133b] outline-none ring-[#6a45b8] placeholder:text-[#6f6a82] focus:ring-2"
             onChange={(event) => setReason(event.target.value)}
-            placeholder="Cancellation reason. Write “I want another pro” to search again instead of cancelling a one-off."
+            placeholder="Tell us why you’re cancelling"
             value={reason}
           />
+          {canChangePro ? (
+            <p className="mt-2 text-sm leading-6 text-[#5a5470]">
+              Just want a different cleaner?{" "}
+              <button
+                className="font-semibold text-[#6a45b8] underline-offset-2 hover:underline"
+                onClick={() => {
+                  setShowCancel(false);
+                  void changePro();
+                }}
+                type="button"
+              >
+                Change cleaner instead
+              </button>{" "}
+              and keep your booking.
+            </p>
+          ) : null}
           {error ? (
             <div className="mt-2">
               <ActionError message={error} title="Couldn’t cancel this booking" />

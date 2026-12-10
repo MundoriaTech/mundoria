@@ -8,7 +8,7 @@ import {
 } from "@/lib/bookings/cancel-booking";
 import { canCustomerChangeSchedule } from "@/lib/bookings/schedule";
 import { sendBrandedEmail } from "@/lib/email/send-email";
-import { changePro, cancelSeriesVisits } from "@/lib/bookings/series-actions";
+import { cancelSeriesVisits } from "@/lib/bookings/series-actions";
 import { refundBookingPayment } from "@/lib/payments/service";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getStripe } from "@/lib/stripe/server";
@@ -56,18 +56,9 @@ export async function POST(
     );
   }
 
-  if (/another pro|different pro|change pro/i.test(parsed.data.reason)) {
-    try {
-      await changePro({ bookingId: params.id, customerId: user.id });
-    } catch (error) {
-      return NextResponse.json(
-        { error: error instanceof Error ? error.message : "Unable to change pro." },
-        { status: 400 },
-      );
-    }
-    return NextResponse.json({ changedPro: true, success: true });
-  }
-
+  // Cancelling always cancels. The reason is free text for our records and is
+  // never read as an instruction: a cleaner change has its own endpoint
+  // (POST /api/bookings/[id]/change-pro) and its own button.
   if (parsed.data.scope === "series" && booking.is_recurring) {
     try {
       const result = await cancelSeriesVisits({

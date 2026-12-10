@@ -71,13 +71,15 @@ export function bookingCheckoutSignInPath(
   options: { verify?: boolean; error?: string } = {},
 ) {
   const raw = (redirectTo ?? "").trim();
-  if (!raw.startsWith("/booking")) return null;
   const [pathname, query = ""] = raw.split("?");
+  // Only the new-booking wizard has its own sign-in step. Any other booking
+  // page (a booking from an email, its restore link, /bookings) needs the
+  // normal login form: sending it back with ?auth=signin loops through the
+  // middleware to /login forever and the customer can never sign in.
+  if (pathname !== "/booking/new") return null;
   const params = new URLSearchParams(query);
-  if (pathname.startsWith("/booking/new")) {
-    // Auth gate owns its own step URL; never share checkout with payment.
-    params.set("step", "auth");
-  }
+  // Auth gate owns its own step URL; never share checkout with payment.
+  params.set("step", "auth");
   params.set("auth", "signin");
   if (options.verify) params.set("verify", "1");
   if (options.error) params.set("error", options.error);

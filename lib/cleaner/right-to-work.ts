@@ -91,10 +91,20 @@ export function isValidShareCode(value: string | null | undefined) {
 
 /** Cleaners must be at least 18. */
 export function isAdultDateOfBirth(value: string | null | undefined, now = new Date()) {
+  if (!isPlausibleDateOfBirth(value, now)) return false;
+  const [y, m, d] = value!.split("-").map(Number);
+  const eighteenth = new Date(Date.UTC(y + 18, m - 1, d));
+  return eighteenth.getTime() <= now.getTime();
+}
+
+/** A real calendar date (no 31 February) within the last 100 years. */
+export function isPlausibleDateOfBirth(value: string | null | undefined, now = new Date()) {
   if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const [y, m, d] = value.split("-").map(Number);
-  const eighteenth = new Date(Date.UTC(y + 18, m - 1, d));
-  return eighteenth.getTime() <= now.getTime() && y > 1900;
+  const date = new Date(Date.UTC(y, m - 1, d));
+  const real =
+    date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
+  return real && y >= now.getUTCFullYear() - 100 && date.getTime() <= now.getTime();
 }
 
 /** Problem with the right-to-work answers, or null when complete. */
@@ -109,6 +119,9 @@ export function rightToWorkIssue(input: {
     return "Choose how you can prove your right to work in the UK.";
   }
   if (!input.date_of_birth) return "Enter your date of birth.";
+  if (!isPlausibleDateOfBirth(input.date_of_birth)) {
+    return "Enter a valid date of birth.";
+  }
   if (!isAdultDateOfBirth(input.date_of_birth)) {
     return "You need to be at least 18 to work with Mundoria.";
   }

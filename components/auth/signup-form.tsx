@@ -404,7 +404,7 @@ export function SignupForm({
         role={role}
       />
       <Divider />
-      <form className="space-y-5" onSubmit={onSubmit}>
+      <form className="space-y-5" data-journey="signup-form" onSubmit={onSubmit}>
         <FormStatus message={formError} title="Couldn’t create your account" />
 
         <FormField error={errors.full_name} htmlFor="full_name" label="Full name">

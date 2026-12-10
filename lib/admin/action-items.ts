@@ -467,6 +467,12 @@ async function cronStaleSignals(): Promise<ActionItemSignal[]> {
 
 async function integrationDegradedSignals(): Promise<ActionItemSignal[]> {
   const signals: ActionItemSignal[] = [];
+  // A blocked team inbox silently drops every internal alert emailed to it.
+  const { teamInboxBlockedSignals } = await import("@/lib/email/team-inbox");
+  signals.push(...(await teamInboxBlockedSignals().catch(() => [])));
+  // Signed-out journeys (sign-in, booking links) broken on the live site.
+  const { journeyHealthSignals } = await import("@/lib/health/journey-monitor");
+  signals.push(...(await journeyHealthSignals().catch(() => [])));
   const zoho = await zohoSyncBacklog().catch(() => null);
   if (
     zoho &&

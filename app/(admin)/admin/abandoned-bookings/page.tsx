@@ -1,5 +1,7 @@
 import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import { AbandonedBookingLeadsTable } from "@/components/admin/abandoned-booking-leads-table";
+import { BookingAuthFunnelCard } from "@/components/admin/booking-auth-funnel-card";
+import { loadBookingAuthFunnel } from "@/lib/admin/booking-auth-funnel";
 import { frequencyLabelForBooking } from "@/lib/customer/booking-flow";
 import { formatServiceName, SERVICE_ADD_ONS } from "@/lib/customer/services";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -163,8 +165,11 @@ export default async function AdminAbandonedBookingsPage() {
     };
   });
 
+  const authFunnel = await loadBookingAuthFunnel(14).catch(() => null);
+
   return (
     <div className="min-w-0">
+      <BookingAuthFunnelCard funnel={authFunnel} />
       {error ? (
         <p className="text-sm text-[#9a3412]">
           Abandoned booking leads could not be loaded. Apply the latest database

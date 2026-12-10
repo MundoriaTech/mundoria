@@ -14,7 +14,8 @@
     "test:unit": "node --import tsx --test tests/unit/*.test.ts",
     "test:booking-handover": "TZ=UTC node tests/regression/booking-handover.cjs .",
     "test:ui": "playwright test",
-    "dev:ui": "MUNDORIA_LOCAL_VALIDATION=1 MUNDORIA_UI_TESTS=1 NEXT_TELEMETRY_DISABLED=1 next dev"
+    "dev:ui": "MUNDORIA_LOCAL_VALIDATION=1 MUNDORIA_UI_TESTS=1 NEXT_TELEMETRY_DISABLED=1 next dev",
+    "check:journeys": "tsx scripts/check-journeys.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.9.0",

@@ -1492,12 +1492,12 @@ export const SITE_FAQ_CATALOGUE: CatalogueSection[] = [
       {
         question: "Are there hidden fees?",
         answer:
-          "There should not be.\n\nIf something affects the price of your booking, we want it shown clearly before you confirm.\n\nThat includes the cleaning rate, the estimated time, any selected products or equipment, and the setup fee of £3.75 per hour on your first booking at an address.\n\nIf another charge becomes necessary because the booking itself changes, that should also be explained before you agree to it.\n\nClear pricing is much easier to live with than a cheap-looking price followed by surprises.",
+          "There should not be.\n\nIf something affects the price of your booking, we want it shown clearly before you confirm.\n\nThat includes the cleaning rate, the estimated time, any selected products or equipment, and, for regular cleaning, the setup fee of £3.75 per hour on your first regular clean at an address.\n\nIf another charge becomes necessary because the booking itself changes, that should also be explained before you agree to it.\n\nClear pricing is much easier to live with than a cheap-looking price followed by surprises.",
       },
       {
         question: "Does Mundoria charge a booking fee?",
         answer:
-          "There is no fee on every booking, only a setup fee of £3.75 per hour of the visit the first time you book at an address (for example £7.50 on a 2-hour clean).\n\nYou pay it once for that address, not on later bookings there. If you cancel a regular clean and book at that address again later, the setup fee applies again.\n\nWhat you see before you confirm is the cleaning rate for the estimated time, any products or equipment you have selected, and the setup fee if it applies.",
+          "There is no fee on every booking. Regular cleaning has a setup fee of £3.75 per hour of the visit, on your first regular clean at an address (for example £7.50 on a 2-hour clean). One-off cleans never have a setup fee.\n\nYou pay it once for that address, not on later visits there. If you cancel a regular clean and start a new one at that address later, the setup fee applies again.\n\nWhat you see before you confirm is the cleaning rate for the estimated time, any products or equipment you have selected, and the setup fee if it applies.",
       },
       {
         question: "Does Mundoria charge extra at weekends?",

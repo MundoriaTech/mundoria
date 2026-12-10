@@ -82,6 +82,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { hoursFromNow } from "@/lib/bookings/lead-time";
 import { trackCrmEvent } from "@/lib/analytics/crm-events";
+import { trackBookingAuth } from "@/lib/analytics/booking-auth-events";
 import {
   trackMetaAddPaymentInfo,
   trackMetaInitiateCheckout,
@@ -120,6 +121,7 @@ import { rememberSignupEmail } from "@/lib/auth/signup-email-pending";
 import {
   BOOKING_STEP_STORAGE_KEY,
   clearBookingAuthReturn,
+  hasBookingAuthReturn,
   isBookingAuthReturnPath,
 } from "@/lib/customer/booking-auth-return";
 import {
@@ -438,7 +440,8 @@ export function BookingWizard({
   const [firstVisitOfferEligible, setFirstVisitOfferEligible] = useState(false);
   // 20% off the first clean (Meta page callback), 0 when not eligible.
   const [percentOfferOff, setPercentOfferOff] = useState(0);
-  // First booking at an address pays the setup fee (checkout decides; this mirrors it).
+  // The first regular clean at an address pays the setup fee; one-offs never
+  // do (checkout decides; this mirrors it).
   const [setupFeeDueHere, setSetupFeeDueHere] = useState(true);
   const [draft, setDraft] = useState<BookingDraft>(() => {
     const seededCategory = initialDraft?.serviceCategory ?? "residential";
@@ -690,6 +693,41 @@ export function BookingWizard({
     selectedAddOns: draft.selectedAddOns,
     serviceType: draft.serviceType,
   });
+  const authReturnReportedRef = useRef(false);
+  useEffect(() => {
+    if (!hydrated || !userId || authReturnReportedRef.current) return;
+    const landing = authReturnRef.current;
+    if (!landing?.checkout) return;
+    authReturnReportedRef.current = true;
+    const parts = [
+      Boolean(draft.addressId || draft.guestAddress),
+      Boolean(draft.serviceType),
+      Boolean(draft.scheduledDate),
+      Boolean(draft.scheduledTime),
+    ];
+    const kept = parts.filter(Boolean).length;
+    trackBookingAuth("checkout_return", {
+      restored: kept === parts.length ? "full" : kept === 0 ? "none" : "partial",
+      sameBrowser: landing.sameBrowser,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, right after restore
+  }, [hydrated, userId]);
+
+  // Landing on checkout signed in (back from Google, a reset or confirm email,
+  // or another browser): did their booking survive the trip through sign-in?
+  const authReturnRef = useRef<{ checkout: boolean; sameBrowser: boolean } | null>(null);
+  // Runs before the restore effect below (effects run in order), which clears
+  // the same-browser marker.
+  useEffect(() => {
+    try {
+      authReturnRef.current = {
+        checkout: new URLSearchParams(window.location.search).get("step") === "checkout",
+        sameBrowser: hasBookingAuthReturn(),
+      };
+    } catch {
+      authReturnRef.current = null;
+    }
+  }, []);
   useEffect(() => {
     allowBookingPersist = true;
     persistBookingRef.current = true;
@@ -1920,7 +1958,9 @@ export function BookingWizard({
   // The setup fee (£3.75 per hour on site) sits on top of the visit price;
   // discounts never reduce it.
   const setupFeePence =
-    setupFeeDueHere && priceBreakdown ? setupFeeForHours(priceBreakdown.siteHours) : 0;
+    setupFeeDueHere && draft.isRecurring && priceBreakdown
+      ? setupFeeForHours(priceBreakdown.siteHours)
+      : 0;
   const displayAmount =
     visitAmount > 0 ? visitAmount + setupFeePence : visitAmount;
   const displayHourlyRatePence =
@@ -2431,6 +2471,8 @@ export function BookingWizard({
       signedIn={Boolean(userId)}
     >
       <div
+        // Marker for the signed-out journey check (lib/health/signed-out-journeys.ts).
+        data-journey="booking-wizard"
         className={cn(
           // WeCasa funnel: 1140px shell. Extra mobile pad clears sticky Next bar + help line.
           "booking-content mx-auto box-border w-full max-w-[1140px] flex-1 px-5 pt-6 pb-[calc(7.5rem+env(safe-area-inset-bottom))] sm:pt-8 md:px-5 md:pt-6 lg:pb-10 xl:px-0",

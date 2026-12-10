@@ -128,7 +128,12 @@ export function LoginForm({
         </>
       ) : null}
 
-      <form className="space-y-5" onSubmit={onSubmit}>
+      <form
+        className="space-y-5"
+        // Marker for the signed-out journey check (lib/health/signed-out-journeys.ts).
+        data-journey={`login-form-${requiredRole ?? "customer"}`}
+        onSubmit={onSubmit}
+      >
         <FormStatus message={formError} title="Couldn’t sign you in" />
         <FormStatus message={initialMessage ?? null} tone="success" />
 
