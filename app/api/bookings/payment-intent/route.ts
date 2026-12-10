@@ -228,12 +228,14 @@ export async function POST(request: Request) {
   if (usePercentOffer) promo = null;
   const discount = usePercentOffer ? percentDiscount : promoDiscount;
   const visitAmount = Math.max(100, baseAmount - discount);
-  // First booking at an address pays the setup fee; discounts never touch it.
+  // The first regular clean at an address pays the setup fee (one-offs never
+  // do); discounts never touch it.
   const setupFeePence = await setupFeePenceFor(
     admin,
     user.id,
     address as Address,
     breakdown.siteHours,
+    parsed.data.isRecurring,
   );
   const amount = visitAmount + setupFeePence;
   // The app's "Review and book" screen shows the total before any card step.

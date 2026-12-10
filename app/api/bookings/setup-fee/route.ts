@@ -5,7 +5,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getRequestUser } from "@/lib/supabase/request-client";
 
 /**
- * Whether the next booking at this address pays the setup fee, and its hourly
+ * Whether the next regular clean at this address pays the setup fee (one-offs
+ * never do; the wizard checks that), and its hourly
  * rate (display only; checkout decides). The fee is the rate × hours on site.
  */
 export async function GET(request: Request) {

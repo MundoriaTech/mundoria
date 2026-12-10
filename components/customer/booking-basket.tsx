@@ -60,7 +60,7 @@ type BasketProps = {
   promoDiscountLabel?: string;
   scheduledDate: string;
   scheduledTime: string;
-  /** One-off address setup fee (already inside `amount`). */
+  /** Address setup fee on a first regular clean (already inside `amount`). */
   setupFeePence?: number;
   /** Setup fee rate, shown as "incl. a £3.75/h setup fee" on the total. */
   setupFeePerHourPence?: number;

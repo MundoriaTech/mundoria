@@ -434,7 +434,8 @@ export function BookingWizard({
   const [firstVisitOfferEligible, setFirstVisitOfferEligible] = useState(false);
   // 20% off the first clean (Meta page callback), 0 when not eligible.
   const [percentOfferOff, setPercentOfferOff] = useState(0);
-  // First booking at an address pays the setup fee (checkout decides; this mirrors it).
+  // The first regular clean at an address pays the setup fee; one-offs never
+  // do (checkout decides; this mirrors it).
   const [setupFeeDueHere, setSetupFeeDueHere] = useState(true);
   const [draft, setDraft] = useState<BookingDraft>(() => {
     const seededCategory = initialDraft?.serviceCategory ?? "residential";
@@ -1886,7 +1887,9 @@ export function BookingWizard({
   // The setup fee (£3.75 per hour on site) sits on top of the visit price;
   // discounts never reduce it.
   const setupFeePence =
-    setupFeeDueHere && priceBreakdown ? setupFeeForHours(priceBreakdown.siteHours) : 0;
+    setupFeeDueHere && draft.isRecurring && priceBreakdown
+      ? setupFeeForHours(priceBreakdown.siteHours)
+      : 0;
   const displayAmount =
     visitAmount > 0 ? visitAmount + setupFeePence : visitAmount;
   const displayHourlyRatePence =
