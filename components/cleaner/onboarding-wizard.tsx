@@ -801,6 +801,9 @@ export function OnboardingWizard({
           const restored = sanitizeOnboardingData({
             ...current,
             ...(JSON.parse(saved) as Partial<OnboardingData>),
+            // Saved progress never vouches for the quiz; the server does
+            // (the skills-exam check after this restore).
+            skills_exam_passed_check: false,
           });
           // A slot saved in an earlier visit may have passed since: drop it so
           // the wizard never shows a past interview as booked.
@@ -4019,8 +4022,11 @@ function sanitizeOnboardingData(value: OnboardingData): OnboardingData {
       .map((service) => service.trim())
       .filter(Boolean),
     skills_exam_answers: sanitizeExamAnswers(value.skills_exam_answers),
-    // Re-checked with the server after a reload.
-    skills_exam_passed_check: false,
+    // Keep the pass. This runs on every check before submitting; resetting it
+    // here made "Check your answers first" block every application. A reload
+    // starts unchecked (see the restore below) and the server re-confirms it;
+    // the server also re-marks the answers on submit.
+    skills_exam_passed_check: Boolean(value.skills_exam_passed_check),
     specialised_equipment: stringList(value.specialised_equipment),
     specialised_training: String(value.specialised_training ?? "").trim(),
     training_agreements: CHARTER_AGREEMENTS.map(
@@ -4464,3 +4470,6 @@ function CoverageMap({
     />
   );
 }
+
+/** For unit tests only: the form's own clean-up and per-step checks. */
+export const onboardingChecksForTests = { sanitizeOnboardingData, validateStep };
