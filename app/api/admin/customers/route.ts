@@ -4,6 +4,8 @@ import { z } from "zod";
 
 import { logAdminAction, requireAdmin } from "@/lib/admin/auth";
 import { buildAppAuthLink, resolveAppUrl } from "@/lib/auth/send-auth-link-email";
+import { bookingDurationSchema } from "@/lib/bookings/duration";
+import { stampPreparedSchedule } from "@/lib/bookings/prepared-booking";
 import { dashboardForRole } from "@/lib/auth/redirects";
 import { bookingDraftResumeUrl, upsertBookingDraftLead } from "@/lib/bookings/drafts";
 import {
@@ -34,12 +36,12 @@ const bookingSchema = z.object({
   accessNotes: z.string().trim().max(500).optional().default(""),
   addOns: z.array(z.string()).max(20).default([]),
   /** Other start times that would also work (up to 6). */
-  alternateTimes: z.array(z.string().regex(/^\d{2}:\d{2}$/)).max(6).optional().default([]),
+  alternateTimes: z.array(z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)).max(6).optional().default([]),
   bathrooms: z.number().int().min(1).max(10),
   bedrooms: z.number().int().min(0).max(12),
   city: z.string().trim().min(2, "Enter the town or city."),
   cleaningStandard: z.enum(["essential", "enhanced", "comprehensive"]).optional(),
-  durationHours: z.number().min(1).max(12),
+  durationHours: bookingDurationSchema,
   frequency: z.enum(["once", "weekly", "fortnightly", "monthly"]),
   hasPets: z.boolean(),
   house: z.string().trim().min(1, "Enter the house or flat number / name."),
@@ -49,8 +51,8 @@ const bookingSchema = z.object({
   preferredCleanerId: z.string().uuid().nullable().optional(),
   promoCode: z.string().trim().max(40).optional().default(""),
   propertyType: z.enum(["house", "flat", "other"]),
-  scheduledDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose a date."),
-  scheduledTime: z.string().regex(/^\d{2}:\d{2}$/, "Choose a start time."),
+  scheduledDate: z.string().date("Choose a valid date."),
+  scheduledTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Choose a start time."),
   serviceType: z.enum(ASSISTED_SERVICES),
   street: z.string().trim().min(2, "Enter the street."),
 });
@@ -256,10 +258,11 @@ export async function POST(request: Request) {
         email: input.email,
         userId: customerId,
       });
-      await admin
+      const { error: preparedError } = await admin
         .from("booking_drafts")
-        .update({ prepared_at: new Date().toISOString(), prepared_by: auth.user.id })
+        .update({ draft: stampPreparedSchedule(draft), prepared_at: new Date().toISOString(), prepared_by: auth.user.id })
         .eq("id", saved.id);
+      if (preparedError) throw new Error(preparedError.message);
       draftUrl = bookingDraftResumeUrl(saved.resume_token as string);
       draftPath = new URL(draftUrl).pathname + new URL(draftUrl).search;
     } catch (error) {

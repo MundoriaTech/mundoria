@@ -295,11 +295,19 @@ export default async function NewBookingPage({
     const row = await getBookingDraftByToken(searchParams.draft).catch(
       () => null,
     );
+    if (!row || row.completed_at) {
+      if (row?.completed_booking_id && user?.id === row.user_id) redirect(`/booking/${row.completed_booking_id}`);
+      return <p className="mx-auto max-w-xl p-8" data-journey="draft-unavailable">This booking link is no longer available. Sign in to view your bookings, or contact Mundoria for an updated link.</p>;
+    }
+    if (user && row.user_id && user.id !== row.user_id) {
+      return <p className="mx-auto max-w-xl p-8" data-journey="draft-other-customer">This booking was prepared for a different customer account. Sign out and use the email address that received the booking link.</p>;
+    }
     if (row && !row.completed_at) {
       const savedDraft = (row.draft ?? {}) as Partial<BookingDraft>;
       initialDraft = { ...(initialDraft ?? {}), ...savedDraft };
       resumePrepared = Boolean(row.prepared_by);
       if (
+        row.user_id &&
         savedDraft.addressId &&
         !addresses.some((address) => address.id === savedDraft.addressId)
       ) {
@@ -307,6 +315,7 @@ export default async function NewBookingPage({
           .from("addresses")
           .select("*")
           .eq("id", savedDraft.addressId)
+          .eq("customer_id", row.user_id)
           .maybeSingle();
         if (draftAddress) {
           addresses = [draftAddress as Address, ...addresses];
@@ -349,6 +358,7 @@ export default async function NewBookingPage({
       requestedPro={requestedProName(searchParams.pro)}
       requestedProCoverage={requestedProCoverage(searchParams.cover)}
       resumePrepared={resumePrepared}
+      resumeToken={searchParams.draft ?? null}
       returnTo={returnTo}
       suggestFromHistory={!searchParams.rebook}
       userId={user?.id ?? null}

@@ -5,10 +5,10 @@ import { useState } from "react";
 
 import {
   dateOptions,
-  LENGTHS,
   selectClass,
   timeOptions,
 } from "@/components/admin/booking-edit-panel";
+import { BOOKING_DURATION_OPTIONS } from "@/lib/bookings/duration";
 import { AppModal } from "@/components/shared/app-modal";
 import { useFeedback } from "@/components/shared/feedback-provider";
 import { Button } from "@/components/ui/button";
@@ -224,8 +224,7 @@ export function DraftEditor({
               aria-label="Length"
               className={selectClass}
               onChange={(value) => set("durationHours", Number(value))}
-              options={Array.from(new Set([...LENGTHS, values.durationHours]))
-                .sort((a, b) => a - b)
+              options={BOOKING_DURATION_OPTIONS
                 .map((hours) => ({ label: `${hours} hours`, value: String(hours) }))}
               value={String(values.durationHours)}
             />

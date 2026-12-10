@@ -30,12 +30,12 @@ import {
   confirmBookingSetupIntentWithSavedCard,
   createBookingSetupIntent,
 } from "@/lib/payments/lifecycle";
-import { getBookingDraftByToken } from "@/lib/bookings/drafts";
+import { claimBookingDraftForUser, getBookingDraftByToken } from "@/lib/bookings/drafts";
 import { SETUP_FEE_PER_HOUR_PENCE, setupFeePenceFor } from "@/lib/bookings/setup-fee";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getStripe } from "@/lib/stripe/server";
 import type { Address } from "@/types/customer";
-import { BOOKING_MIN_LEAD_HOURS, hoursFromNow } from "@/lib/bookings/lead-time";
+import { bookingNoticeError, isPreparedScheduleForCustomer } from "@/lib/bookings/prepared-booking";
 
 export async function POST(request: Request) {
   const parsed = bookingDraftSchema.safeParse(await request.json());
@@ -103,25 +103,21 @@ export async function POST(request: Request) {
   // prepared for this customer, which they are continuing from the resume
   // link — those may start inside the usual notice, so long as the start
   // is still in the future.
-  const leadHours = hoursFromNow(parsed.data.scheduledDate, parsed.data.scheduledTime);
-  if (leadHours < BOOKING_MIN_LEAD_HOURS) {
-    let preparedExempt = false;
-    if (parsed.data.resumeToken && leadHours > 0) {
-      const draft = await getBookingDraftByToken(parsed.data.resumeToken).catch(
-        () => null,
-      );
-      preparedExempt = Boolean(
-        draft?.prepared_by && !draft.completed_at && draft.user_id === user.id,
-      );
-    }
-    if (!preparedExempt) {
-      return NextResponse.json(
-        {
-          error: `Choose a time at least ${BOOKING_MIN_LEAD_HOURS} hours from now.`,
-        },
-        { status: 400 },
-      );
-    }
+  let resumedDraft = parsed.data.resumeToken
+    ? await getBookingDraftByToken(parsed.data.resumeToken).catch(() => null)
+    : null;
+  // An admin may also prepare a guest's unfinished booking. Finish the
+  // ownership handover here instead of racing the browser's background claim.
+  if (resumedDraft && !resumedDraft.user_id && !resumedDraft.completed_at &&
+      profile.role === "customer" &&
+      resumedDraft.email.toLowerCase() === profile.email?.toLowerCase()) {
+    await claimBookingDraftForUser(parsed.data.resumeToken!, user.id).catch(() => null);
+    resumedDraft = await getBookingDraftByToken(parsed.data.resumeToken!).catch(() => null);
+  }
+  const preparedExempt = isPreparedScheduleForCustomer(resumedDraft, user.id, parsed.data);
+  const noticeError = bookingNoticeError(parsed.data, preparedExempt);
+  if (noticeError) {
+    return NextResponse.json({ error: noticeError }, { status: 400 });
   }
 
   if (profile.role !== "customer") {
@@ -276,6 +272,8 @@ export async function POST(request: Request) {
   }
 
   const metadata = {
+    prepared_draft_id: preparedExempt ? resumedDraft!.id : "",
+    requested_hours: String(parsed.data.estimatedDurationHours),
     address_id: parsed.data.addressId,
     billed_hours: String(breakdown.billableHours),
     cleaning_standard: parsed.data.cleaningStandard,

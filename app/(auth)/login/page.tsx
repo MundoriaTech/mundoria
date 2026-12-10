@@ -26,6 +26,7 @@ export default function LoginPage({ searchParams }: LoginPageProps) {
     const next = safeRedirectPath(searchParams.redirectTo, "");
     const bookingHref = bookingCheckoutSignInPath(next, {
       verify: searchParams.verify === "1",
+      error: searchParams.error,
     });
     if (bookingHref) redirect(bookingHref);
   }

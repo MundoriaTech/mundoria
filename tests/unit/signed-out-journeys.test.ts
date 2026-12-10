@@ -81,3 +81,24 @@ test("fails on server errors and on pages missing the form", async () => {
   const blank = site({ "/booking/abc": middleware, "/login": () => page("<p>hi</p>") });
   assert.match((await checkJourney("https://example.test", journey, blank)).problem ?? "", /isn't on it/);
 });
+
+test("fails when a booking link token is dropped on the way", async () => {
+  const keep: Journey = {
+    expectMarker: "draft-unavailable",
+    expectParams: { draft: "tok" },
+    expectPath: "/booking/new",
+    id: "keep",
+    start: "/login?redirectTo=%2Fbooking%2Fnew%3Fdraft%3Dtok",
+    title: "Sign in from a prepared-booking link",
+  };
+  const dropping = site({
+    "/login": () => redirect("/booking/new?step=auth"),
+    "/booking/new": () => page('<p data-journey="draft-unavailable"></p>'),
+  });
+  assert.match((await checkJourney("https://example.test", keep, dropping)).problem ?? "", /Lost draft/);
+  const keeping = site({
+    "/login": () => redirect("/booking/new?step=auth&draft=tok&auth=signin"),
+    "/booking/new": () => page('<p data-journey="draft-unavailable"></p>'),
+  });
+  assert.equal((await checkJourney("https://example.test", keep, keeping)).ok, true);
+});

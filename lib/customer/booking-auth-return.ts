@@ -1,6 +1,13 @@
 /** Resume payment checkout after signup / sign-in / Google OAuth. */
 export const BOOKING_CHECKOUT_RETURN_PATH = "/booking/new?step=checkout";
 
+/** Carry the server-loadable draft through OAuth, password reset and sign-in. */
+export function bookingCheckoutReturnPath(resumeToken?: string | null) {
+  const params = new URLSearchParams({ step: "checkout" });
+  if (resumeToken) params.set("draft", resumeToken);
+  return `/booking/new?${params}`;
+}
+
 /** In-wizard account gate (separate URL from payment checkout). */
 export const BOOKING_AUTH_PATH = "/booking/new?step=auth";
 
@@ -61,7 +68,7 @@ export function syncBookingCheckoutUrl() {
  */
 export function bookingCheckoutSignInPath(
   redirectTo: string | null | undefined,
-  options: { verify?: boolean } = {},
+  options: { verify?: boolean; error?: string } = {},
 ) {
   const raw = (redirectTo ?? "").trim();
   const [pathname, query = ""] = raw.split("?");
@@ -75,6 +82,7 @@ export function bookingCheckoutSignInPath(
   params.set("step", "auth");
   params.set("auth", "signin");
   if (options.verify) params.set("verify", "1");
+  if (options.error) params.set("error", options.error);
   const qs = params.toString();
   return qs ? `${pathname}?${qs}` : pathname;
 }

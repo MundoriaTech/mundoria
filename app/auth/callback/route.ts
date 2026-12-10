@@ -12,6 +12,7 @@ import {
 } from "@/lib/auth/oauth-intent";
 import { pickDefaultAvatar } from "@/lib/avatars/default-pack";
 import { dashboardForRole, redirectForRole } from "@/lib/auth/redirects";
+import { authRetryPath } from "@/lib/auth/retry-path";
 import { notifyEmailChangeCompleted } from "@/lib/auth/notify-email-changed";
 import { sendAccountWelcomeIfNeeded } from "@/lib/auth/welcome-email";
 import { trackUserActivity } from "@/lib/analytics/user-activity";
@@ -80,7 +81,7 @@ async function completeAuth(requestUrl: URL, params: URLSearchParams) {
     sessionError = error;
   } else {
     return clearOAuthIntent(
-      redirect(new URL("/login?error=Unable%20to%20complete%20sign-in", requestUrl.origin)),
+      redirect(new URL(authRetryPath(requestedNext), requestUrl.origin)),
       requestUrl.protocol === "https:",
     );
   }
@@ -220,10 +221,10 @@ async function completeAuth(requestUrl: URL, params: URLSearchParams) {
   }
 
   // A used or expired reset link: offer a fresh one rather than a dead end.
-  const failure =
-    otpTypeRaw === "recovery"
-      ? "/forgot-password?expired=1"
-      : "/login?error=That%20link%20has%20expired%20or%20was%20already%20used.%20Please%20sign%20in%20or%20request%20a%20new%20one.";
+  const failure = authRetryPath(requestedNext, {
+    recovery: otpTypeRaw === "recovery",
+    expired: true,
+  });
   return clearOAuthIntent(
     redirect(new URL(failure, requestUrl.origin)),
     requestUrl.protocol === "https:",

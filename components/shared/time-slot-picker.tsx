@@ -1,6 +1,7 @@
 "use client";
 
-import { BOOKING_MIN_LEAD_HOURS } from "@/lib/bookings/lead-time";
+import { BOOKING_MIN_LEAD_HOURS, hoursFromNow } from "@/lib/bookings/lead-time";
+import { londonDateParts } from "@/lib/payments/uk-schedule";
 import { cn } from "@/lib/utils";
 
 export { BOOKING_MIN_LEAD_HOURS };
@@ -22,7 +23,8 @@ export function earliestBookableDateKey(
   const earliest = new Date(
     now.getTime() + Math.max(0, minLeadHours) * 60 * 60 * 1000,
   );
-  return localDateKey(earliest);
+  const { year, month, day } = londonDateParts(earliest);
+  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
 function formatMinutes(totalMinutes: number) {
@@ -34,13 +36,6 @@ function formatMinutes(totalMinutes: number) {
 function slotToMinutes(slot: string) {
   const [hour, minute] = slot.split(":").map(Number);
   return hour * 60 + minute;
-}
-
-function localDateKey(date: Date) {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
 }
 
 function slotStartLocal(dateKey: string, slot: string) {
@@ -99,13 +94,17 @@ export function earliestDateWithSlots(
   minLeadHours: number = BOOKING_MIN_LEAD_HOURS,
   now: Date = new Date(),
 ) {
-  const lead = Math.max(0.01, minLeadHours);
+  const lead = Math.max(0, minLeadHours);
   const first = earliestBookableDateKey(lead, now);
-  if (slotsFinishingByWindowEnd(durationHours || 2, { date: first, minLeadHours: lead, now }).length) {
-    return first;
-  }
+  // Same UK-time test the time picker uses for each slot.
+  const hasSlot = slotsFinishingByWindowEnd(durationHours || 2).some((slot) => {
+    const hours = hoursFromNow(first, slot, now);
+    return hours > 0 && hours >= lead;
+  });
+  if (hasSlot) return first;
   const [year, month, day] = first.split("-").map(Number);
-  return localDateKey(new Date(year, month - 1, day + 1));
+  // Calendar arithmetic on the date key only (no time zone involved).
+  return new Date(Date.UTC(year, month - 1, day + 1)).toISOString().slice(0, 10);
 }
 
 export function TimeSlotPicker({

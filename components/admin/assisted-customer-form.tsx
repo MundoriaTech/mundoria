@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { RoundCheckbox } from "@/components/ui/round-checkbox";
 import { SERVICES, SERVICE_ADD_ONS } from "@/lib/customer/services";
 import { dayWindowSlots } from "@/components/shared/time-slot-picker";
+import { MIN_BOOKING_HOURS, MAX_BOOKING_HOURS } from "@/lib/bookings/duration";
 
 const ASSISTED_SERVICES = SERVICES.filter((service) =>
   ["residential", "moving_home", "short_term_rental"].includes(service.category),
@@ -277,7 +278,7 @@ export function AssistedCustomerForm() {
                 ) : null}
               </Field>
               <Field label="Session length (hours)">
-                <Input max={12} min={1} onChange={(e) => setB("durationHours", e.target.value)} required step={0.5} type="number" value={booking.durationHours} />
+                <Input max={MAX_BOOKING_HOURS} min={MIN_BOOKING_HOURS} onChange={(e) => setB("durationHours", e.target.value)} required step={0.5} type="number" value={booking.durationHours} />
               </Field>
               <Field label="How often">
                 <SimpleSelect className={selectClass} onChange={(v) => setB("frequency", v)} options={[{ label: "One visit", value: "once" }, { label: "Weekly", value: "weekly" }, { label: "Fortnightly", value: "fortnightly" }, { label: "Monthly", value: "monthly" }]} value={booking.frequency} />

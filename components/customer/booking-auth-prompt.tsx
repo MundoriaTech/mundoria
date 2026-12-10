@@ -18,7 +18,7 @@ import {
   SIGNUP_VERIFY_MESSAGE,
 } from "@/lib/auth/signup-email-pending";
 import {
-  BOOKING_CHECKOUT_RETURN_PATH,
+  bookingCheckoutReturnPath,
   markBookingAuthReturn,
   rememberBookingCheckoutStep,
   syncBookingCheckoutUrl,
@@ -40,12 +40,12 @@ import { authErrorReason, trackBookingAuth } from "@/lib/analytics/booking-auth-
 
 export type BookingAuthMode = "ask" | "create" | "signin";
 
-const RETURN_PATH = BOOKING_CHECKOUT_RETURN_PATH;
-
 export function BookingAuthPrompt({
   hideTitle = false,
   initialEmail = "",
   initialVerifyPending = false,
+  initialError = null,
+  resumeToken = null,
   mode,
   onModeChange,
 }: {
@@ -54,17 +54,20 @@ export function BookingAuthPrompt({
   initialEmail?: string;
   /** Landing from email-confirmation signup, open sign-in with success copy. */
   initialVerifyPending?: boolean;
+  initialError?: string | null;
+  resumeToken?: string | null;
   mode: BookingAuthMode;
   onModeChange: (mode: BookingAuthMode) => void;
 }) {
   const router = useRouter();
+  const returnPath = bookingCheckoutReturnPath(resumeToken);
   const [email, setEmail] = useState(() => initialEmail.trim().toLowerCase());
   const [fullName, setFullName] = useState("");
   const [nationalNumber, setNationalNumber] = useState("");
   const [password, setPassword] = useState("");
   const [passwordError, setPasswordError] = useState<string | undefined>();
   const [marketingOptIn, setMarketingOptIn] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(initialError);
   const [successMessage, setSuccessMessage] = useState<string | null>(
     initialVerifyPending ? SIGNUP_VERIFY_MESSAGE : null,
   );
@@ -197,7 +200,7 @@ export function BookingAuthPrompt({
           email: email.trim(),
           full_name: fullName.trim(),
           marketing_opt_in: marketingOptIn,
-          next: RETURN_PATH,
+          next: returnPath,
           password,
           phone,
           referral_code: "",
@@ -366,7 +369,7 @@ export function BookingAuthPrompt({
 
               <OAuthButton
                 label="Use Google"
-                next={RETURN_PATH}
+                next={returnPath}
                 onBeforeRedirect={() => {
                   trackBookingAuth("oauth_start");
                   markBookingAuthReturn();
@@ -490,7 +493,7 @@ export function BookingAuthPrompt({
           </Button>
           <OAuthButton
             label="Use Google"
-            next={RETURN_PATH}
+            next={returnPath}
             onBeforeRedirect={() => {
               trackBookingAuth("oauth_start");
               markBookingAuthReturn();
@@ -501,7 +504,7 @@ export function BookingAuthPrompt({
           <div className="flex justify-between gap-3 text-sm text-muted-foreground">
             <Link
               className="hover:text-foreground"
-              href={`/forgot-password?redirectTo=${encodeURIComponent(RETURN_PATH)}`}
+              href={`/forgot-password?redirectTo=${encodeURIComponent(returnPath)}`}
               onClick={() => {
                 trackBookingAuth("forgot_click");
                 markBookingAuthReturn();

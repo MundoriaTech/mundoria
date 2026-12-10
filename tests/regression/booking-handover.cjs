@@ -1,0 +1,353 @@
+/* Regression tests of actual booking/auth handlers against synthetic services.
+ * Usage: npm run test:booking-handover
+ * No network, real credentials, customer records, email or payment operations.
+ */
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const { createRequire } = require('node:module');
+const root = path.resolve(process.argv[2]);
+const native = createRequire(path.join(root, 'package.json'));
+const ts = native('typescript');
+const { z } = native('zod');
+const U = '11111111-1111-4111-8111-111111111111';
+const A = '22222222-2222-4222-8222-222222222222';
+const B = '33333333-3333-4333-8333-333333333333';
+const other = '44444444-4444-4444-8444-444444444444';
+const noNetwork = () => { throw new Error('NETWORK IS DISABLED IN QA'); };
+function makeDb(state) {
+  return {from(table) {
+    const query = {table, op:'select', filters:[], value:null};
+    const chain = {};
+    for (const method of ['select','order','limit','range']) chain[method] = () => chain;
+    for (const method of ['eq','neq','is','in','not','lt','gte']) chain[method] = (...args) => {query.filters.push([method,...args]);return chain;};
+    for (const method of ['insert','update','upsert','delete']) chain[method] = value => {query.op=method;query.value=value;return chain;};
+    function result() {
+      state.queries.push(structuredClone(query));
+      if (table === 'user_activity_events' && state.failActivity) throw new Error('Injected analytics storage outage');
+      if (query.op !== 'select') {
+        state.writes.push(structuredClone(query));
+        if (table === 'bookings' && query.op === 'insert') {
+          state.bookings.push({id:B,...query.value});
+          if (state.concurrentInsert) {
+            state.concurrentInsert=false;
+            return {data:null,error:{code:'23505',message:'Another request already committed this SetupIntent'}};
+          }
+          return {data:state.bookings.at(-1),error:null};
+        }
+        return {data:{id:B,...query.value},error:null};
+      }
+      let data = table === 'profiles' ? state.profile : table === 'cleaner_profiles' ? state.cleaner : table === 'addresses' ? state.address : table === 'booking_drafts' ? state.draft : table === 'bookings' ? state.bookings.find(row=>query.filters.every(([op,k,v])=>op !== 'eq' || row[k] === v)) ?? null : null;
+      if (data && !query.filters.every(([op,k,v])=>op !== 'eq' || data[k] === v)) data=null;
+      return {data,error:null};
+    }
+    chain.single = chain.maybeSingle = async()=>result();
+    chain.then = (ok,bad)=>Promise.resolve(result()).then(ok,bad);
+    return chain;
+  }};
+}
+function setup(changes={}) {
+  const state={
+    profile:{id:U,role:'customer',closed_at:null,restricted_at:null,email:'qa@seed.mundoria.local',full_name:'Mundoria QA',phone:null,stripe_customer_id:'cus_qa',notification_preferences:{email:false,sms:false}},
+    address:{id:A,customer_id:U,address_line_1:'23 Colmore Row',city:'Birmingham',postcode:'B3 2BS',num_bedrooms:1,num_bathrooms:1,num_other_rooms:0,property_type:'house'},
+    bookings:[],writes:[],queries:[],changedPro:0,
+    metadata:{supabase_user_id:U,address_id:A,service_type:'one_off',cleaning_standard:'essential',selected_add_ons:'',amount_pence:'4400',work_hours:'2',scheduled_date:'2027-01-15',scheduled_time:'09:00'},
+    ...changes,
+  };
+  const db=makeDb(state);
+  class Clock extends Date {
+    constructor(...args){super(...(args.length?args:[state.now??'2026-12-08T12:00:00Z']));}
+    static now(){return Date.parse(state.now??'2026-12-08T12:00:00Z');}
+  }
+  const stubs={
+    'next/server':{NextResponse:{json:(value,opts={})=>new Response(JSON.stringify(value),{status:opts.status??200,headers:{'content-type':'application/json'}}),redirect:(url,status)=>Object.assign(new Response(null,{status,headers:{location:String(url)}}),{cookies:{set:()=>{}}})}},
+    'next/headers':{cookies:()=>({get:()=>undefined})},
+    '@sentry/nextjs':{captureException:()=>{}},
+    'twilio':noNetwork,
+    'lucide-react':{},
+    '@supabase/supabase-js':{createClient:noNetwork},
+    '@supabase/auth-helpers-nextjs':{createRouteHandlerClient:()=>({auth:{verifyOtp:async()=>({error:state.authError?new Error(state.authError):null}),exchangeCodeForSession:async()=>({error:state.authError?new Error(state.authError):null}),getUser:async()=>({data:{user:state.unauthenticated?null:{id:U,email:state.profile.email,user_metadata:{}}}}),mfa:{getAuthenticatorAssuranceLevel:async()=>({data:{currentLevel:state.aal??'aal2'}})}}})},
+    '@/lib/supabase/admin':{createAdminClient:()=>db},
+    '@/lib/supabase/server':{createServerClient:()=>({ ...db, auth:{getUser:async()=>({data:{user:null}})} })},
+    '@/lib/seo/site':{buildPrivateMetadata:()=>({})},
+    '@/components/customer/booking-wizard':{BookingWizard:()=>null},
+    '@/lib/bookings/drafts':{
+      getBookingDraftByToken:async()=>state.draft,
+      claimBookingDraftForUser:async (_token,userId)=>{
+        if(state.draft && !state.draft.user_id && !state.draft.completed_at) state.draft.user_id=userId;
+        return state.draft?.user_id===userId ? state.draft : null;
+      },
+      completeBookingDraft:async input=>{
+        (state.draftCompletions??=[]).push(input);
+        if(state.draft?.user_id===input.userId && state.draft?.resume_token===input.resumeToken) {
+          state.draft.completed_at='2026-12-08T12:00:00Z';
+          state.draft.completed_booking_id=input.bookingId;
+        }
+      },
+    },
+    'next/navigation':{redirect:(url)=>{throw new Error('REDIRECT '+url);}},
+    '@/lib/supabase/request-client':{getRequestUser:async()=>({user:state.unauthenticated?null:{id:U},supabase:db})},
+    '@/lib/stripe/server':{getStripe:()=>({setupIntents:{retrieve:async()=>({id:'seti_qa',status:'succeeded',payment_method:'pm_qa',metadata:state.metadata})}})},
+    '@/lib/payments/lifecycle':{
+      getPaymentTimingSettings:async()=>({payment_auth_open_hours_before:48}),
+      createBookingSetupIntent:async input=>{state.metadata={...input.metadata,supabase_user_id:U,amount_pence:String(input.amount)};return {id:'seti_qa',client_secret:'synthetic-only'};},
+      confirmBookingSetupIntentWithSavedCard:async input=>{state.metadata={...input.metadata,supabase_user_id:U,amount_pence:String(input.amount)};return {id:'seti_qa',status:'succeeded'};},
+    },
+    '@/lib/bookings/recurring':{createRecurringFollowOnBookings:async()=>[]},
+    '@/lib/sales/attribution':{attributeBooking:async()=>{}},
+    '@/lib/bookings/redeem-first-visit-offer':{resolveFirstVisitOffer:async()=>null,resolvePercentOffer:async()=>null,stampFirstVisitOfferLead:async()=>{}},
+    '@/lib/email/send-email':{sendBrandedEmail:async()=>false},
+    '@/lib/matching/engine':{runMatchingEngine:async()=>({matched:false})},
+    '@/lib/zoho/booking-email':{usesZohoBookingEmailPreview:()=>false,sendZohoBookingEmailPreview:async()=>{}},
+    '@/lib/zoho/booking-notes':{noteBookingInZoho:async()=>{}},
+    '@/lib/zoho/crm':{upsertZohoContact:async()=>{}},
+    '@/lib/bookings/cancel-booking':{cancellationWriteFields:()=>({status:'cancelled'}),planCancellationFee:async()=>({totalPence:4400,feePence:0,refundPence:4400})},
+    '@/lib/bookings/series-actions':{changePro:async()=>{state.changedPro++;},cancelSeriesVisits:async()=>({})},
+    '@/lib/payments/service':{refundBookingPayment:async()=>{}},
+    '@/lib/notifications/admin':{alertAdmins:async()=>{}},
+    '@/lib/auth/notify-email-changed':{notifyEmailChangeCompleted:async()=>{}},
+    '@/lib/auth/welcome-email':{sendAccountWelcomeIfNeeded:async()=>{}},
+    '@/lib/auth/notify-admin-signup':{notifyAdminUserSignedUp:async()=>{}},
+    '@/lib/outreach/engine':{captureSignupLead:async()=>{}},
+  };
+  const cache=new Map();
+  function load(name) {
+    if (Object.hasOwn(stubs,name)) return stubs[name];
+    if(name==='zod')return {z};
+    let file=name.startsWith('@/') ? path.join(root,name.slice(2)) : path.isAbsolute(name) ? name : path.join(root,name);
+    if(!fs.existsSync(file)) file += fs.existsSync(file+'.ts')?'.ts':'.tsx';
+    if(cache.has(file))return cache.get(file).exports;
+    const source=fs.readFileSync(file,'utf8');
+    const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true,jsx:ts.JsxEmit.ReactJSX}}).outputText;
+    const mod={exports:{}};cache.set(file,mod);
+    const requireSource=specifier=>{
+      if (Object.hasOwn(stubs,specifier)||specifier==='zod'||specifier.startsWith('@/')) return load(specifier);
+      if(specifier.startsWith('.'))return load(path.resolve(path.dirname(file),specifier));
+      if(specifier==='crypto'||specifier==='node:crypto')return require('node:crypto');
+      if(specifier==='react/jsx-runtime')return native(specifier);
+      throw new Error('Unstubbed dependency '+specifier+' in '+file);
+    };
+    vm.runInNewContext('(function(require,module,exports){'+code+'\n})',{Response,Request,URL,URLSearchParams,Date:Clock,Intl,Set,Map,Buffer,structuredClone,console,process:{env:{}},fetch:noNetwork},{filename:file})(requireSource,mod,mod.exports);
+    return mod.exports;
+  }
+  return {state,load,stubs};
+}
+function extractInitializer(relative,name,bindings={}) {
+  const source=fs.readFileSync(path.join(root,relative),'utf8');
+  const tree=ts.createSourceFile(relative,source,ts.ScriptTarget.Latest,true);
+  let initializer;
+  function visit(node) {if(ts.isVariableDeclaration(node)&&node.name.getText(tree)===name)initializer=node.initializer.getText(tree);ts.forEachChild(node,visit);}
+  visit(tree);
+  if(!initializer)throw new Error('Missing '+name);
+  return vm.runInNewContext('('+initializer+')',{z,...bindings});
+}
+const payload={addressId:A,cleaningStandard:'essential',isRecurring:false,preferSameCleaner:false,promoCode:'',recurrencePattern:null,scheduledDate:'2027-01-15',scheduledTime:'09:00',estimatedDurationHours:2,serviceCategory:'residential',serviceType:'one_off',specialInstructions:'',setupIntentId:'seti_qa'};
+const rows=[];
+async function check(id,scenario,expected,fn) {
+  try {const actual=await fn();rows.push({id,scenario,expected,actual,pass:actual.pass});}
+  catch(error){rows.push({id,scenario,expected,pass:false,harnessError:String(error.stack)});}
+}
+async function book(ctx,changes={}) {
+  const route=ctx.load('app/api/bookings/route.ts');
+  try {const r=await route.POST(new Request('https://qa.invalid/api/bookings',{method:'POST',body:JSON.stringify({...payload,...changes}),headers:{'content-type':'application/json'}}));return {status:r.status,body:await r.json()};}
+  catch(error){return {thrown:String(error)};}
+}
+(async()=>{
+await check('ISO-01','Valid customer booking','Accepted once',async()=>{const c=setup();const r=await book(c);return {...r,bookings:c.state.bookings.length,pass:r.status===200&&c.state.bookings.length===1};});
+await check('ISO-02','Retry identical confirmed setup intent','No duplicate booking',async()=>{const c=setup();await book(c);const r=await book(c);return {...r,bookings:c.state.bookings.length,pass:r.status===200&&r.body.reused===true&&c.state.bookings.length===1};});
+await check('ISO-03','Unauthenticated booking submission','401 and no booking',async()=>{const c=setup({unauthenticated:true});const r=await book(c);return {...r,pass:r.status===401&&c.state.bookings.length===0};});
+await check('ISO-04','Cleaner account tries customer booking','403 and no booking',async()=>{const c=setup();c.state.profile.role='cleaner';const r=await book(c);return {...r,pass:r.status===403&&c.state.bookings.length===0};});
+await check('ISO-05','Restricted customer tries booking','403 and no booking',async()=>{const c=setup();c.state.profile.restricted_at='2026-12-01';const r=await book(c);return {...r,pass:r.status===403&&c.state.bookings.length===0};});
+await check('ISO-06','Setup intent belongs to another customer','Rejected',async()=>{const c=setup();c.state.metadata.supabase_user_id=other;const r=await book(c);return {...r,pass:r.status===400&&c.state.bookings.length===0};});
+await check('ISO-07','Change add-ons after card confirmation','Rejected',async()=>{const c=setup();const r=await book(c,{selectedAddOns:['oven']});return {...r,pass:r.status===400&&c.state.bookings.length===0};});
+await check('ISO-08','Increase two-hour quote to twelve hours before final booking','Reject or recalculate quote',async()=>{const c=setup();const r=await book(c,{estimatedDurationHours:12});return {...r,saved:c.state.bookings.map(b=>({hours:b.estimated_duration_hours,amountPence:b.amount_total})),pass:c.state.bookings.length===0};});
+await check('ISO-09','Change confirmed quote date into the past','Reject stale/past date',async()=>{const c=setup();const r=await book(c,{scheduledDate:'2020-01-01'});return {...r,saved:c.state.bookings.map(b=>({date:b.scheduled_date,amountPence:b.amount_total})),pass:c.state.bookings.length===0};});
+await check('ISO-10','Analytics fails after booking was committed','Customer still receives booking success',async()=>{const c=setup({failActivity:true});const r=await book(c);return {...r,bookings:c.state.bookings.length,pass:r.status===200&&c.state.bookings.length===1};});
+await check('ISO-11','Admin edits draft to 13 hours using offered duration','Admin and checkout enforce same maximum',async()=>{const adminSchema=extractInitializer('app/api/admin/booking-drafts/[id]/route.ts','schema',{bookingDurationSchema:setup().load('lib/bookings/duration.ts').bookingDurationSchema});const c=setup();const checkout=c.load('lib/customer/booking-schema.ts').bookingDraftSchema;const adminInput={addOns:[],addressId:A,bathrooms:1,bedrooms:1,cleaningStandard:'essential',durationHours:13,frequency:'once',notify:false,scheduledDate:'2027-01-15',scheduledTime:'09:00',specialInstructions:''};const adminOk=adminSchema.safeParse(adminInput).success;const r=checkout.safeParse({...payload,estimatedDurationHours:13});return {adminAccepted:adminOk,checkoutAccepted:r.success,checkoutError:r.success?null:r.error.issues[0].message,pass:!adminOk||r.success};});
+await check('ISO-14','Summer booking: 15 June 09:00 UK vs 13 June 08:30 UTC','47.5 hours remain',async()=>{const f=setup().load('lib/bookings/lead-time.ts').hoursFromNow;const h=f('2027-06-15','09:00',new Date('2027-06-13T08:30:00Z'));return {hours:h,pass:h===47.5};});
+await check('ISO-16','Winter lead-time control','48.5 hours remain',async()=>{const f=setup().load('lib/bookings/lead-time.ts').hoursFromNow;const h=f('2027-01-15','09:00',new Date('2027-01-13T08:30:00Z'));return {hours:h,pass:h===48.5};});
+await check('ISO-17','Impossible booking clock 29:90','Invalid clock rejected by request schema',async()=>{const r=setup().load('lib/customer/booking-schema.ts').bookingDraftSchema.safeParse({...payload,scheduledTime:'29:90'});return {accepted:r.success,pass:!r.success};});
+await check('ISO-18','Impossible date 30 February','Invalid date rejected by request schema',async()=>{const r=setup().load('lib/customer/booking-schema.ts').bookingDraftSchema.safeParse({...payload,scheduledDate:'2027-02-30'});return {accepted:r.success,pass:!r.success};});
+await check('ISO-19','Redirect after login to /\\qa.invalid','Remain on Mundoria',async()=>{const f=setup().load('lib/auth/redirects.ts').safeRedirectPath;const candidate='/\\qa.invalid';const result=f(candidate,'/dashboard');const target=new URL(result,'https://www.mundoria.co.uk');return {sanitized:result,target:target.origin,pass:target.origin==='https://www.mundoria.co.uk'};});
+await check('ISO-20','Protocol-relative redirect //qa.invalid','Remain on Mundoria',async()=>{const f=setup().load('lib/auth/redirects.ts').safeRedirectPath;const result=f('//qa.invalid','/dashboard');return {sanitized:result,pass:result==='/dashboard'};});
+await check('ISO-26','Guest resume sent to checkout','Remaps into authentication gate',async()=>{const f=setup().load('lib/customer/booking-flow.ts').resolveFlowStepIndex;const steps=['address','date','auth'];const i=f(steps,'checkout');return {step:steps[i],pass:steps[i]==='auth'};});
+await check('ISO-27','Authenticated return to former auth step','Remaps into checkout',async()=>{const f=setup().load('lib/customer/booking-flow.ts').resolveFlowStepIndex;const steps=['address','date','checkout'];const i=f(steps,'auth');return {step:steps[i],pass:steps[i]==='checkout'};});
+await check('ISO-28','Signed-out admin-prepared draft: refresh after successful resume','Prepared address and short-notice permission survive refresh',async()=>{
+    const c=setup({draft:{user_id:U,prepared_by:other,current_step:'checkout',completed_at:null,draft:{...payload,guestAddress:null}}});
+    const page=c.load('app/booking/new/page.tsx').default;
+    const first=(await page({searchParams:{draft:'synthetic-token',step:'auth'}})).props;
+    const source=fs.readFileSync(path.join(root,'components/customer/booking-wizard.tsx'),'utf8');
+    const tree=ts.createSourceFile('wizard.tsx',source,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
+    let effect;
+    function visit(node){if(ts.isCallExpression(node)&&node.expression.getText(tree)==='useEffect'&&node.arguments[0]?.getText(tree).includes('setPreparedResume(Boolean(result.preparedByAdmin))'))effect=node.arguments[0].getText(tree);ts.forEachChild(node,visit);}
+    visit(tree);if(!effect)throw new Error('Resume effect not found');
+    let finalUrl='';
+    const flow=c.load('lib/customer/booking-flow.ts');
+    const scope={hydrated:true,URLSearchParams,window:{location:{search:'?draft=synthetic-token&step=auth',pathname:'/booking/new'},history:{state:null,replaceState:(_a,_b,url)=>{finalUrl=url;}}},fetch:async()=>({ok:true,json:async()=>({draft:c.state.draft.draft,preparedByAdmin:true,currentStep:'checkout',resumeToken:'synthetic-token'})}),setPreparedResume:()=>{},writeDraftResumeToken:()=>{},setDraftResumeToken:()=>{},setDraft:()=>{},blankDraft:{},isBookingFlowStepId:flow.isBookingFlowStepId,resolveFlowStepIndex:flow.resolveFlowStepIndex,flowStepsRef:{current:['address','date','auth']},historyWriteModeRef:{current:''},setStepIndex:()=>{}};
+    const compiled=ts.transpileModule('const callback = '+effect+'; callback();',{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
+    vm.runInNewContext(compiled,scope);
+    for(let i=0;i<6;i++)await Promise.resolve();
+    const query=Object.fromEntries(new URL(finalUrl,'https://qa.invalid').searchParams);
+    const reloaded=(await page({searchParams:query})).props;
+    return {before:{addresses:first.initialAddresses.length,prepared:first.resumePrepared},urlAfterResume:finalUrl,afterRefresh:{addresses:reloaded.initialAddresses.length,prepared:reloaded.resumePrepared},pass:reloaded.initialAddresses.length===first.initialAddresses.length&&reloaded.resumePrepared===first.resumePrepared};
+  });
+await check('ISO-34','Closed customer account tries booking','403 and no booking',async()=>{const c=setup();c.state.profile.closed_at='2026-12-01';const r=await book(c);return {...r,pass:r.status===403&&c.state.bookings.length===0};});
+await check('ISO-35','Customer uses another customer address','Rejected and no booking',async()=>{const c=setup();c.state.address.customer_id=other;const r=await book(c);return {...r,pass:r.status>=400&&c.state.bookings.length===0};});
+await check('ISO-36','Change quoted service before final booking','Rejected and no booking',async()=>{const c=setup();const r=await book(c,{serviceType:'deep_clean'});return {...r,pass:r.status>=400&&c.state.bookings.length===0};});
+await check('ISO-37','Change quoted cleaning standard before final booking','Rejected and no booking',async()=>{const c=setup();const r=await book(c,{cleaningStandard:'comprehensive'});return {...r,pass:r.status>=400&&c.state.bookings.length===0};});
+const sameDay={...payload,scheduledDate:'2026-12-08',scheduledTime:'15:00',resumeToken:'synthetic-resume-token-123456'};
+function preparedContext(overrides={}) {
+ const c=setup();
+ c.state.draft={id:'draft_qa',user_id:U,prepared_by:other,completed_at:null,resume_token:sameDay.resumeToken,draft:{...sameDay,adminApprovedSchedule:{scheduledDate:sameDay.scheduledDate,scheduledTime:sameDay.scheduledTime}},...overrides};
+ c.state.metadata={...c.state.metadata,scheduled_date:sameDay.scheduledDate,scheduled_time:sameDay.scheduledTime};
+ return c;
+}
+async function quote(c,input){const response=await c.load('app/api/bookings/payment-intent/route.ts').POST(new Request('https://qa.invalid/api/bookings/payment-intent',{method:'POST',body:JSON.stringify(input)}));return {status:response.status,body:await response.json()};}
+await check('HANDOVER-01','Same-day admin booking, card setup then final confirmation','One booking, approved slot retained',async()=>{const c=preparedContext();const q=await quote(c,sameDay);const r=await book(c,sameDay);return {quote:q,status:r.status,bookings:c.state.bookings.length,pass:q.status===200&&r.status===200&&c.state.bookings.length===1};});
+await check('HANDOVER-02','Ordinary customer requests same-day setup','400 before card setup',async()=>{const c=setup();const r=await quote(c,{...sameDay,resumeToken:undefined});return {...r,pass:r.status===400&&/48 hours/.test(r.body.error)};});
+await check('HANDOVER-03','Another customer uses the prepared token','Short-notice setup refused',async()=>{const c=preparedContext({user_id:other});const r=await quote(c,sameDay);return {...r,pass:r.status===400};});
+await check('HANDOVER-04','Customer changes admin-approved short-notice time','Short-notice setup refused',async()=>{const c=preparedContext();const r=await quote(c,{...sameDay,scheduledTime:'16:00'});return {...r,pass:r.status===400};});
+await check('HANDOVER-05','Same-day final confirmation without admin approval','No booking created',async()=>{const c=preparedContext({prepared_by:null});const r=await book(c,sameDay);return {...r,pass:r.status===400&&c.state.bookings.length===0};});
+await check('HANDOVER-06','Prepared booking starts in the past','Refused even with approval',async()=>{const c=preparedContext();c.state.now='2026-12-08T16:00:00Z';const r=await quote(c,sameDay);return {...r,pass:r.status===400&&/future/.test(r.body.error)};});
+await check('HANDOVER-07','Confirm same-day booking again after draft completed','Existing booking returned; no duplicate',async()=>{const c=preparedContext();await book(c,sameDay);c.state.draft.completed_at='2026-12-08T12:01:00Z';const r=await book(c,sameDay);return {...r,bookings:c.state.bookings.length,pass:r.status===200&&r.body.reused===true&&c.state.bookings.length===1};});
+await check('HANDOVER-08','Expired password-setup callback','Fresh reset route keeps original booking',async()=>{const c=setup({authError:'expired'});const next='/update-password?next='+encodeURIComponent('/booking/new?draft=synthetic-resume-token-123456');const r=await c.load('app/auth/callback/route.ts').POST(new Request('https://qa.invalid/auth/callback',{method:'POST',body:new URLSearchParams({token_hash:'synthetic',type:'recovery',next})}));const target=new URL(r.headers.get('location'));return {status:r.status,path:target.pathname,returnTo:target.searchParams.get('redirectTo'),pass:r.status===303&&target.pathname==='/forgot-password'&&target.searchParams.get('redirectTo')==='/booking/new?draft=synthetic-resume-token-123456'};});
+await check('HANDOVER-09','Reused sign-in token callback','Sign-in route keeps original booking',async()=>{const c=setup({authError:'already used'});const next='/booking/new?step=checkout&draft=synthetic-resume-token-123456';const r=await c.load('app/auth/callback/route.ts').POST(new Request('https://qa.invalid/auth/callback',{method:'POST',body:new URLSearchParams({token_hash:'synthetic',type:'magiclink',next})}));const target=new URL(r.headers.get('location'));return {status:r.status,path:target.pathname,pass:r.status===303&&target.pathname==='/login'&&target.searchParams.get('redirectTo')===next};});
+await check('HANDOVER-10','Successful email confirmation callback','Continue at checkout with original token',async()=>{const c=setup();const next='/booking/new?step=checkout&draft=synthetic-resume-token-123456';const r=await c.load('app/auth/callback/route.ts').POST(new Request('https://qa.invalid/auth/callback',{method:'POST',body:new URLSearchParams({token_hash:'synthetic',type:'magiclink',next})}));return {status:r.status,path:r.headers.get('location'),pass:r.status===303&&r.headers.get('location')==='https://qa.invalid'+next};});
+await check('HANDOVER-11','Another signed-in customer claims prepared draft','No ownership update',async()=>{const c=preparedContext({user_id:other});delete c.stubs['@/lib/bookings/drafts'];const r=await c.load('lib/bookings/drafts.ts').claimBookingDraftForUser(sameDay.resumeToken,U);return {claimed:Boolean(r),writes:c.state.writes.length,pass:!r&&c.state.writes.length===0};});
+await check('HANDOVER-12','Another signed-in customer autosaves prepared draft','No ownership update',async()=>{const c=preparedContext({user_id:other});delete c.stubs['@/lib/bookings/drafts'];let error;try{await c.load('lib/bookings/drafts.ts').upsertBookingDraftLead({draft:sameDay,email:'qa@seed.mundoria.local',resumeToken:sameDay.resumeToken,userId:U});}catch(e){error=e.message;}return {error,writes:c.state.writes.length,pass:Boolean(error)&&c.state.writes.length===0};});
+await check('HANDOVER-13','Continuation opens with blocked browser storage','Server draft and auth step restore without local data',async()=>{
+ const relative='components/customer/booking-wizard.tsx';const source=fs.readFileSync(path.join(root,relative),'utf8');const tree=ts.createSourceFile(relative,source,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);let effect;
+ function visit(node){if(ts.isCallExpression(node)&&node.expression.getText(tree)==='useEffect'&&node.arguments[0]?.getText(tree).includes('if (!fresh && resumeToken && initialDraft)'))effect=node.arguments[0].getText(tree);ts.forEachChild(node,visit);}visit(tree);
+ if(!effect)throw Error('Hydration effect missing');
+ const c=preparedContext();const flow=c.load('lib/customer/booking-flow.ts');const state={};
+ const scope={URLSearchParams,allowBookingPersist:false,persistBookingRef:{current:false},fresh:false,resumeToken:sameDay.resumeToken,initialDraft:sameDay,resumePrepared:true,blankDraft:extractInitializer(relative,'blankDraft'),getFlowSteps:flow.getFlowSteps,resolveFlowStepIndex:flow.resolveFlowStepIndex,entryLock:undefined,knownCleaners:[],userId:null,window:{location:{search:'?step=auth&draft='+sameDay.resumeToken},localStorage:{getItem:()=>{throw Error('storage blocked');},setItem:()=>{throw Error('storage blocked');}}},setDraft:value=>{state.draft=value;},setPreparedResume:value=>{state.prepared=value;},setDraftResumeToken:value=>{state.token=value;},setStepIndex:value=>{state.step=value;},setAuthMode:()=>{},setAuthVerifyPending:()=>{},setAuthError:()=>{},writeDraftResumeToken:()=>{},setHydrated:value=>{state.hydrated=value;}};
+ vm.runInNewContext(ts.transpileModule('const run='+effect+';run();',{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText,scope);
+ const steps=flow.getFlowSteps({...scope.blankDraft,...sameDay},{entryLock:undefined,includeCleanerChoice:false,signedIn:false});
+ return {prepared:state.prepared,tokenRetained:state.token===sameDay.resumeToken,addressId:state.draft.addressId,step:steps[state.step],pass:state.hydrated&&state.prepared&&state.draft.addressId===A&&state.draft.scheduledTime==='15:00'&&steps[state.step]==='auth'};
+});
+await check('HANDOVER-14','Prepared draft contains another customer saved address','Server page does not expose that address',async()=>{const c=preparedContext();c.state.address.customer_id=other;const rendered=await c.load('app/booking/new/page.tsx').default({searchParams:{draft:sameDay.resumeToken,step:'auth'}});return {addressCount:rendered.props.initialAddresses.length,pass:rendered.props.initialAddresses.length===0};});
+await check('HANDOVER-15','Concurrent confirmation loses the unique SetupIntent insert race','Return the booking that won; no retry duplicate',async()=>{const c=preparedContext();c.state.concurrentInsert=true;const r=await book(c,sameDay);return {...r,bookings:c.state.bookings.length,pass:r.status===200&&r.body.reused===true&&c.state.bookings.length===1};});
+await check('HANDOVER-16','Unavailable continuation token','Explain unavailable link without starting a different booking',async()=>{const c=setup({draft:null});const page=await c.load('app/booking/new/page.tsx').default({searchParams:{draft:'synthetic-unavailable-token',step:'auth'}});return {message:page.props.children,pass:typeof page.props.children==='string'&&page.props.children.includes('no longer available')};});
+
+// Execute the real checkout submit/finish functions, including their synchronous
+// click guard. These tests do not replace a browser/Stripe test-mode smoke test.
+function checkoutHarness(c, { loseFirstResponse = false } = {}) {
+  const relative = 'components/customer/booking-wizard.tsx';
+  const source = fs.readFileSync(path.join(root, relative), 'utf8');
+  const tree = ts.createSourceFile(relative, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const functions = [];
+  function visit(node) {
+    if (ts.isFunctionDeclaration(node) && ['pay', 'finishBooking'].includes(node.name?.text)) {
+      functions.push(node.getText(tree));
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(tree);
+  if (functions.length !== 2) throw Error('Checkout handlers not found');
+  const calls = { setup: 0, confirmation: [], navigations: [], errors: [] };
+  const scope = {
+    pendingConfirmationRef: { current: null },
+    draftResumeTokenRef: { current: sameDay.resumeToken },
+    draftResumeToken: sameDay.resumeToken,
+    draftRef: { current: sameDay },
+    payingRef: { current: false },
+    processing: false,
+    stripe: {}, elements: null,
+    selectedSavedCard: { id: 'pm_qa' }, selectedPaymentMethodId: 'pm_qa',
+    amountPence: 4400,
+    ensureSavedAddress: async () => c.state.address,
+    bookingPayload: () => sameDay,
+    setError: error => calls.errors.push(error),
+    setProcessing: value => { scope.processing = value; },
+    setPaymentPhase: () => {},
+    trackClientActivity: () => {}, trackMetaPurchase: () => {}, trackCrmEvent: () => {},
+    clearBookingStorage: () => {},
+    router: { replace: url => calls.navigations.push(url), refresh: () => {} },
+    fetch: async (url, options) => {
+      if (url === '/api/bookings/payment-intent') {
+        calls.setup++;
+        const result = await quote(c, JSON.parse(options.body));
+        return new Response(JSON.stringify(result.body), { status: result.status });
+      }
+      if (url === '/api/bookings') {
+        const input = JSON.parse(options.body);
+        calls.confirmation.push(input);
+        const result = await book(c, input);
+        if (loseFirstResponse && calls.confirmation.length === 1) throw Error('Simulated connection loss after commit');
+        return new Response(JSON.stringify(result.body), { status: result.status });
+      }
+      if (url.endsWith('/complete')) return new Response('{}');
+      throw Error('Unexpected checkout request: ' + url);
+    },
+  };
+  vm.runInNewContext(ts.transpileModule(functions.join('\n'), {
+    compilerOptions: { target: ts.ScriptTarget.ES2022 },
+  }).outputText, scope);
+  return { calls, scope, submit: () => scope.pay({ preventDefault() {} }) };
+}
+
+await check('HANDOVER-17', 'Double-click the real checkout submit handler', 'One setup, one confirmation and one booking', async () => {
+  const c = preparedContext();
+  const h = checkoutHarness(c);
+  await Promise.all([h.submit(), h.submit()]);
+  return { setups: h.calls.setup, confirmations: h.calls.confirmation.length, bookings: c.state.bookings.length, errors: h.calls.errors,
+    pass: h.calls.setup === 1 && h.calls.confirmation.length === 1 && c.state.bookings.length === 1 };
+});
+
+await check('HANDOVER-18', 'Lose the success response then click Check booking', 'Reuse the confirmed attempt and return the same booking', async () => {
+  const c = preparedContext();
+  const h = checkoutHarness(c, { loseFirstResponse: true });
+  await h.submit();
+  const retained = Boolean(h.scope.pendingConfirmationRef.current);
+  await h.submit();
+  return { retained, setups: h.calls.setup, confirmations: h.calls.confirmation.length,
+    bookings: c.state.bookings.length, navigations: h.calls.navigations,
+    pass: retained && h.calls.setup === 1 && h.calls.confirmation.length === 2 &&
+      JSON.stringify(h.calls.confirmation[0]) === JSON.stringify(h.calls.confirmation[1]) &&
+      c.state.bookings.length === 1 && h.calls.navigations.length === 1 };
+});
+
+await check('HANDOVER-19', 'Server creates booking before the browser completes its draft', 'Draft points to booking even if the response is lost', async () => {
+  const c = preparedContext();
+  const r = await book(c, sameDay);
+  return { status: r.status, closed: Boolean(c.state.draft.completed_at), booking: c.state.draft.completed_booking_id,
+    pass: r.status === 200 && Boolean(c.state.draft.completed_at) && c.state.draft.completed_booking_id === r.body.bookingId };
+});
+
+await check('HANDOVER-20', 'Complete a draft using another customer booking', 'No draft is changed', async () => {
+  const c = preparedContext();
+  c.state.bookings.push({ id: B, customer_id: other });
+  delete c.stubs['@/lib/bookings/drafts'];
+  let error;
+  try { await c.load('lib/bookings/drafts.ts').completeBookingDraft({ bookingId: B, resumeToken: sameDay.resumeToken, userId: U }); }
+  catch (e) { error = e.message; }
+  return { error, writes: c.state.writes.length, pass: Boolean(error) && c.state.writes.length === 0 };
+});
+
+await check('HANDOVER-21', 'Complete an owned booking with a different customer draft token', 'Update remains scoped to the authenticated customer', async () => {
+  const c = preparedContext({ user_id: other });
+  c.state.bookings.push({ id: B, customer_id: U });
+  delete c.stubs['@/lib/bookings/drafts'];
+  await c.load('lib/bookings/drafts.ts').completeBookingDraft({ bookingId: B, resumeToken: sameDay.resumeToken, userId: U });
+  const writes = c.state.writes.filter(q => q.table === 'booking_drafts');
+  return { updates: writes.length, pass: writes.length > 0 && writes.every(q => q.filters.some(([op, key, value]) => op === 'eq' && key === 'user_id' && value === U)) };
+});
+
+await check('HANDOVER-22', 'Admin-prepared guest draft reaches checkout before the background claim', 'Matching customer can confirm the approved same-day booking', async () => {
+  const c = preparedContext({ user_id: null, email: 'qa@seed.mundoria.local' });
+  const q = await quote(c, sameDay);
+  const r = await book(c, sameDay);
+  return { quoteStatus: q.status, bookingStatus: r.status, owner: c.state.draft.user_id,
+    pass: q.status === 200 && r.status === 200 && c.state.draft.user_id === U };
+});
+
+await check('HANDOVER-23', 'Another email tries to claim a guest draft during card setup', 'No automatic handover or short-notice approval', async () => {
+  const c = preparedContext({ user_id: null, email: 'another@seed.mundoria.local' });
+  const q = await quote(c, sameDay);
+  return { status: q.status, owner: c.state.draft.user_id,
+    pass: q.status === 400 && c.state.draft.user_id === null };
+});
+for(const row of rows) console.log(JSON.stringify(row));
+console.log(JSON.stringify({total:rows.length,passed:rows.filter(r=>r.pass).length,failed:rows.filter(r=>!r.pass).length}));
+process.exitCode=rows.some(r=>!r.pass)?1:0;
+})();

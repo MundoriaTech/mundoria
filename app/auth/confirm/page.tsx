@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { AuthShell } from "@/components/auth/auth-shell";
 import { Button } from "@/components/ui/button";
 import { buildPrivateMetadata } from "@/lib/seo/site";
+import { authReturnDestination, authRetryPath } from "@/lib/auth/retry-path";
 
 export const metadata = buildPrivateMetadata("Continue");
 
@@ -39,13 +40,15 @@ export default function AuthConfirmPage({
   const tokenHash = searchParams.token_hash;
   const type = searchParams.type ?? "";
   const copy = COPY[type];
-  if (!tokenHash || !copy) redirect("/login");
+  if (!tokenHash || !copy) redirect(authRetryPath(searchParams.next));
+  const destination = authReturnDestination(searchParams.next);
+  const signInHref = destination ? `/login?redirectTo=${encodeURIComponent(destination)}` : "/login";
 
   return (
     <AuthShell
       description={copy.description}
       footer={
-        <Link className="font-medium text-primary hover:underline" href="/login">
+        <Link className="font-medium text-primary hover:underline" href={signInHref}>
           Back to sign in
         </Link>
       }

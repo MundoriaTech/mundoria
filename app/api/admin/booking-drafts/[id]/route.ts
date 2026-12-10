@@ -4,6 +4,8 @@ import { z } from "zod";
 import { logAdminAction, requireAdmin } from "@/lib/admin/auth";
 import { buildAppAuthLink, resolveAppUrl } from "@/lib/auth/send-auth-link-email";
 import { bookingDraftResumeUrl } from "@/lib/bookings/drafts";
+import { bookingDurationSchema } from "@/lib/bookings/duration";
+import { stampPreparedSchedule } from "@/lib/bookings/prepared-booking";
 import { bookingServiceName, SERVICE_ADD_ONS, serviceDefinition } from "@/lib/customer/services";
 import { sendBrandedEmail } from "@/lib/email/send-email";
 import { bookingStartUtc } from "@/lib/payments/uk-schedule";
@@ -16,7 +18,7 @@ const schema = z.object({
   bathrooms: z.number().int().min(0).max(20),
   bedrooms: z.number().int().min(0).max(20),
   cleaningStandard: z.enum(["essential", "enhanced", "comprehensive"]),
-  durationHours: z.number().min(1).max(16).multipleOf(0.5),
+  durationHours: bookingDurationSchema.multipleOf(0.5),
   frequency: z.enum(["once", "weekly", "fortnightly", "monthly"]),
   guestAddress: z
     .object({
@@ -28,8 +30,8 @@ const schema = z.object({
     .optional(),
   /** Email the customer the updated "ready to confirm" link. */
   notify: z.boolean(),
-  scheduledDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose a date."),
-  scheduledTime: z.string().regex(/^\d{2}:\d{2}$/, "Choose a start time."),
+  scheduledDate: z.string().date("Choose a valid date."),
+  scheduledTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Choose a start time."),
   specialInstructions: z.string().trim().max(2000),
 });
 
@@ -133,7 +135,7 @@ export async function PATCH(request: Request, { params }: { params: { id: string
   const now = new Date().toISOString();
   const { error } = await admin
     .from("booking_drafts")
-    .update({ current_step: "checkout", draft, prepared_at: now, prepared_by: auth.user.id, updated_at: now })
+    .update({ current_step: "checkout", draft: stampPreparedSchedule(draft), prepared_at: now, prepared_by: auth.user.id, updated_at: now })
     .eq("id", row.id)
     .is("completed_at", null);
   if (error) return NextResponse.json({ error: error.message }, { status: 400 });

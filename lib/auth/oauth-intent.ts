@@ -1,4 +1,5 @@
 import type { UserRole } from "@/types/auth";
+import { safeRedirectPath } from "@/lib/auth/redirects";
 
 export const OAUTH_ROLE_COOKIE = "mundoria_oauth_role";
 export const OAUTH_NEXT_COOKIE = "mundoria_oauth_next";
@@ -23,7 +24,7 @@ export function parseOAuthNext(value: string | null | undefined) {
   } catch {
     path = value;
   }
-  return path.startsWith("/") && !path.startsWith("//") ? path : null;
+  return safeRedirectPath(path, "") || null;
 }
 
 /** Remember the chosen account type across the Google redirect. */
