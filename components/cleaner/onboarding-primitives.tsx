@@ -238,10 +238,13 @@ export function OnboardingDateField({
   minDate,
   onChange,
   value,
+  yearSelect,
 }: {
   error?: string;
   id?: string;
   label: string;
+  /** Month/year dropdowns, for dates far from today (date of birth). */
+  yearSelect?: boolean;
   /** YYYY-MM-DD inclusive upper bound. */
   maxDate?: string;
   /** YYYY-MM-DD inclusive lower bound. */
@@ -259,6 +262,7 @@ export function OnboardingDateField({
       min={minDate ?? "1990-01-01"}
       onChange={onChange}
       value={value}
+      yearSelect={yearSelect}
     />
   );
 }

@@ -77,6 +77,21 @@ function useIsMobile() {
   return mobile;
 }
 
+const MONTH_NAMES = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
+];
+
+/** An empty field opens on today's month, kept inside the allowed range. */
+function openingDate(min?: string, max?: string) {
+  const today = todayIso();
+  const floor = min ? min.slice(0, 10) : "";
+  const ceiling = max ? max.slice(0, 10) : "";
+  if (ceiling && today > ceiling) return ceiling;
+  if (floor && today < floor) return floor;
+  return today;
+}
+
 function MonthGrid({
   max,
   min,
@@ -84,6 +99,7 @@ function MonthGrid({
   selected,
   viewMonth,
   onViewMonthChange,
+  yearSelect = false,
 }: {
   max?: string;
   min?: string;
@@ -91,6 +107,7 @@ function MonthGrid({
   selected: string;
   viewMonth: Date;
   onViewMonthChange: (next: Date) => void;
+  yearSelect?: boolean;
 }) {
   const year = viewMonth.getFullYear();
   const month = viewMonth.getMonth();
@@ -127,6 +144,30 @@ function MonthGrid({
     onViewMonthChange(next);
   }
 
+  // Year dropdown: newest first, within the allowed range.
+  const firstYear = floor ? Number(floor.slice(0, 4)) : year - 100;
+  const lastYear = ceiling ? Number(ceiling.slice(0, 4)) : year + 20;
+  const yearOptions = Array.from(
+    { length: Math.max(1, lastYear - firstYear + 1) },
+    (_, index) => lastYear - index,
+  );
+  const headerSelect =
+    "h-10 rounded-lg border border-[#E1E1EA] bg-white px-2 text-[15px] font-semibold text-[#1E1848] touch-manipulation sm:h-8 sm:text-[13px]";
+
+  /** Show a chosen month/year, kept inside the allowed range. */
+  function jumpTo(nextYear: number, nextMonth: number) {
+    let next = new Date(nextYear, nextMonth, 1, 12);
+    if (floor) {
+      const earliestMonth = monthDateFromIso(`${floor.slice(0, 7)}-01`);
+      if (next < earliestMonth) next = earliestMonth;
+    }
+    if (ceiling) {
+      const latestMonth = monthDateFromIso(`${ceiling.slice(0, 7)}-01`);
+      if (next > latestMonth) next = latestMonth;
+    }
+    onViewMonthChange(next);
+  }
+
   const navBtn =
     "inline-flex h-11 w-11 items-center justify-center rounded-full text-lg text-[#1E1848] transition touch-manipulation hover:bg-[#F3F4F6] disabled:opacity-30 sm:h-9 sm:w-9 sm:text-base";
 
@@ -151,9 +192,38 @@ function MonthGrid({
         >
           ‹
         </button>
-        <p className="m-0 min-w-0 flex-1 truncate text-center text-[15px] font-semibold text-[#1E1848] sm:text-[13px]">
-          {monthLabel}
-        </p>
+        {yearSelect ? (
+          <div className="flex min-w-0 flex-1 items-center justify-center gap-1">
+            <select
+              aria-label="Month"
+              className={headerSelect}
+              onChange={(event) => jumpTo(year, Number(event.target.value))}
+              value={month}
+            >
+              {MONTH_NAMES.map((name, index) => (
+                <option key={name} value={index}>
+                  {name}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Year"
+              className={headerSelect}
+              onChange={(event) => jumpTo(Number(event.target.value), month)}
+              value={year}
+            >
+              {yearOptions.map((option) => (
+                <option key={option} value={option}>
+                  {option}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : (
+          <p className="m-0 min-w-0 flex-1 truncate text-center text-[15px] font-semibold text-[#1E1848] sm:text-[13px]">
+            {monthLabel}
+          </p>
+        )}
         <button
           aria-label="Next month"
           className={navBtn}
@@ -314,6 +384,11 @@ type SharedProps = {
   bare?: boolean;
   triggerClassName?: string;
   style?: CSSProperties;
+  /**
+   * Month and year dropdowns in the calendar header, for dates far from today
+   * (e.g. date of birth) where arrow-clicking through years isn't practical.
+   */
+  yearSelect?: boolean;
 };
 
 export function DatePickerField({
@@ -332,9 +407,11 @@ export function DatePickerField({
   style,
   triggerClassName,
   value,
+  yearSelect,
 }: SharedProps & { value: string }) {
   return (
     <PickerShell
+      yearSelect={yearSelect}
       bare={bare}
       className={className}
       disabled={disabled}
@@ -417,6 +494,7 @@ function PickerShell({
   style,
   triggerClassName,
   value,
+  yearSelect,
 }: Omit<SharedProps, "onChange"> & {
   display: string;
   mode: "date" | "datetime";
@@ -436,7 +514,7 @@ function PickerShell({
   const datePart = parseDatePart(value);
   const timePart = parseTimePart(value);
   const [viewMonth, setViewMonth] = useState(() =>
-    monthDateFromIso(datePart || min || todayIso()),
+    monthDateFromIso(datePart || openingDate(min, max)),
   );
   const empty = !display;
   const floating = Boolean(label) && !bare;
@@ -449,8 +527,8 @@ function PickerShell({
 
   useEffect(() => {
     if (!open) return;
-    setViewMonth(monthDateFromIso(datePart || min || todayIso()));
-  }, [open, datePart, min]);
+    setViewMonth(monthDateFromIso(datePart || openingDate(min, max)));
+  }, [open, datePart, min, max]);
 
   useEffect(() => {
     if (!open || useSheet) return;
@@ -533,6 +611,7 @@ function PickerShell({
         onViewMonthChange={setViewMonth}
         selected={datePart}
         viewMonth={viewMonth}
+        yearSelect={yearSelect}
       />
       {mode === "datetime" ? (
         <TimeRow

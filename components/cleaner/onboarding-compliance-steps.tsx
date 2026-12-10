@@ -136,6 +136,10 @@ export function RightToWorkSection({
   const today = new Date().toISOString().slice(0, 10);
   const latestBirth = new Date();
   latestBirth.setFullYear(latestBirth.getFullYear() - 18);
+  // Never inherit the date field's default floor (1990): it blocked anyone
+  // born before 1990 from entering their date of birth.
+  const earliestBirth = new Date();
+  earliestBirth.setFullYear(earliestBirth.getFullYear() - 100);
   return (
     <div className="space-y-4">
       <SectionHeading subtitle="UK law asks us to check that everyone working through Mundoria has the right to work in the UK.">
@@ -173,8 +177,10 @@ export function RightToWorkSection({
             id="onboarding-date-of-birth"
             label="Date of birth"
             maxDate={latestBirth.toISOString().slice(0, 10)}
+            minDate={earliestBirth.toISOString().slice(0, 10)}
             onChange={onDateOfBirth}
             value={dateOfBirth}
+            yearSelect
           />
           {route === "share_code" ? (
             <OnboardingField
