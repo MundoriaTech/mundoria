@@ -14,6 +14,8 @@
 
 /** A booking id that doesn't exist: signed-out checks never reach the data. */
 const SAMPLE_BOOKING = "00000000-0000-4000-8000-000000000000";
+/** A prepared-booking link token that doesn't exist. */
+const SAMPLE_DRAFT = "journey-check-not-a-real-draft";
 
 export type Journey = {
   id: string;
@@ -26,6 +28,8 @@ export type Journey = {
   expectPath: string;
   /** After signing in they should come back here (login ?redirectTo=). */
   expectRedirectTo?: string;
+  /** Query values the final page's URL must still carry (e.g. a booking link token). */
+  expectParams?: Record<string, string>;
 };
 
 export const SIGNED_OUT_JOURNEYS: Journey[] = [
@@ -87,6 +91,21 @@ export const SIGNED_OUT_JOURNEYS: Journey[] = [
     id: "new-booking-sign-in",
     start: `/login?redirectTo=${encodeURIComponent("/booking/new?step=checkout")}`,
     title: "Sign in during a new booking",
+  },
+  {
+    expectMarker: "draft-unavailable",
+    expectPath: "/booking/new",
+    id: "dead-booking-link",
+    start: `/booking/new?draft=${SAMPLE_DRAFT}&step=checkout`,
+    title: "Open an old or unknown prepared-booking link",
+  },
+  {
+    expectMarker: "draft-unavailable",
+    expectParams: { draft: SAMPLE_DRAFT },
+    expectPath: "/booking/new",
+    id: "sign-in-keeps-booking-link",
+    start: `/login?redirectTo=${encodeURIComponent(`/booking/new?step=checkout&draft=${SAMPLE_DRAFT}`)}`,
+    title: "Sign in from a prepared-booking link (the link must be kept)",
   },
   {
     expectMarker: "login-form-customer",
@@ -176,6 +195,11 @@ export async function checkJourney(
     if (html.includes(`data-journey="${journey.expectMarker}"`)) {
       if (url.pathname !== journey.expectPath) {
         return fail(`Ended on ${url.pathname}, expected ${journey.expectPath}`);
+      }
+      for (const [key, expected] of Object.entries(journey.expectParams ?? {})) {
+        if (url.searchParams.get(key) !== expected) {
+          return fail(`Lost ${key} on the way (ended on ${url.pathname}${url.search})`);
+        }
       }
       if (
         journey.expectRedirectTo &&

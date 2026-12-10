@@ -297,10 +297,10 @@ export default async function NewBookingPage({
     );
     if (!row || row.completed_at) {
       if (row?.completed_booking_id && user?.id === row.user_id) redirect(`/booking/${row.completed_booking_id}`);
-      return <p className="mx-auto max-w-xl p-8">This booking link is no longer available. Sign in to view your bookings, or contact Mundoria for an updated link.</p>;
+      return <p className="mx-auto max-w-xl p-8" data-journey="draft-unavailable">This booking link is no longer available. Sign in to view your bookings, or contact Mundoria for an updated link.</p>;
     }
     if (user && row.user_id && user.id !== row.user_id) {
-      return <p className="mx-auto max-w-xl p-8">This booking was prepared for a different customer account. Sign out and use the email address that received the booking link.</p>;
+      return <p className="mx-auto max-w-xl p-8" data-journey="draft-other-customer">This booking was prepared for a different customer account. Sign out and use the email address that received the booking link.</p>;
     }
     if (row && !row.completed_at) {
       const savedDraft = (row.draft ?? {}) as Partial<BookingDraft>;
