@@ -1,5 +1,6 @@
 "use client";
 
+import * as Sentry from "@sentry/nextjs";
 import { prepareDocumentUpload } from "@/lib/storage/prepare-document-upload";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -77,16 +78,30 @@ export function ReplaceDocument({
           const file = prepared.file;
           const safeName = sanitiseCleanerUploadFileName(file.name);
           const path = `${userId}/${kind}-replacement-${Date.now()}-${index + 1}-${safeName}`;
-          const { error: uploadError } = await supabase.storage
+          let { error: uploadError } = await supabase.storage
             .from("cleaner-documents")
             .upload(path, file, { upsert: false });
+          if (uploadError && /row-level security|unauthori|jwt|token|403|401/i.test(uploadError.message)) {
+            // A stale browser session sends the upload unsigned and storage
+            // refuses it. Refresh the session and try once more.
+            await supabase.auth.refreshSession().catch(() => undefined);
+            ({ error: uploadError } = await supabase.storage
+              .from("cleaner-documents")
+              .upload(path, file, { upsert: false }));
+          }
           if (uploadError) {
+            Sentry.captureMessage(`Cleaner document upload failed: ${uploadError.message}`, {
+              extra: { kind, size: file.size, type: file.type },
+              level: "warning",
+            });
             setError(
               /mime|type/i.test(uploadError.message)
                 ? "That file type isn't supported. Upload a PDF, or a photo (JPG or PNG)."
                 : /size|exceed|large/i.test(uploadError.message)
                   ? "That file is over 10 MB. Upload a smaller file or a photo of each page."
-                  : uploadError.message || "Upload failed. Try again.",
+                  : /row-level security|unauthori|jwt|token/i.test(uploadError.message)
+                    ? "Your sign-in has expired. Sign out, sign back in, then upload the file again."
+                    : uploadError.message || "Upload failed. Try again.",
             );
             return null;
           }
