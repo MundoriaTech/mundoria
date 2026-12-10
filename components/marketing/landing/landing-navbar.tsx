@@ -2,7 +2,6 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { CommandMenuTrigger } from "@/components/shared/command-menu";
 import { useSafeHover } from "@/hooks/use-safe-hover";
 import { ChevronDown, Menu, X } from "lucide-react";
 import { useEffect, useId, useState } from "react";
@@ -219,7 +218,6 @@ export function LandingNavbar({
         </nav>
 
         <div className="hidden shrink-0 items-center gap-2 lg:flex">
-          <CommandMenuTrigger />
           {headerExtra}
           {viewer ? <NotificationBell userId={viewer.id} /> : null}
           {viewer ? (

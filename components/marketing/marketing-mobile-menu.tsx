@@ -6,7 +6,6 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { useDialogFocus } from "@/hooks/use-dialog-focus";
-import { CommandMenuTrigger } from "@/components/shared/command-menu";
 import { CrmLink } from "@/components/analytics/crm-link";
 import { landingCategoryNav } from "@/components/marketing/landing/constants";
 import { LandingLogo } from "@/components/marketing/landing/landing-logo";
@@ -141,7 +140,6 @@ export function MarketingMobileMenuSheet({
                 )}
               </div>
 
-              <CommandMenuTrigger className="mb-4 justify-start" showLabel onBeforeOpen={onClose} />
               {variant === "mag" ? (
                 <section className="pb-6">
                   <h2 className="text-[17px] font-bold tracking-[-0.02em] text-[#1c133b]">
