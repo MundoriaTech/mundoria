@@ -3,7 +3,7 @@
 import { SimpleSelect } from "@/components/ui/select";
 import { Search } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { TierBadge } from "@/components/cleaner/tier-badge";
 import { MedallionAvatar } from "@/components/shared/medallion-avatar";
@@ -34,10 +34,68 @@ function digitsOnly(value: string) {
   return value.replace(/\D/g, "");
 }
 
-function areasLabel(areas: string[] | undefined) {
+function AreasSummary({
+  areas,
+  className,
+}: {
+  areas: string[] | undefined;
+  className?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLSpanElement>(null);
+  const listId = useId();
+  useEffect(() => {
+    if (!open) return;
+    function onPointerDown(event: PointerEvent) {
+      if (rootRef.current?.contains(event.target as Node)) return;
+      setOpen(false);
+    }
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") setOpen(false);
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
   if (!areas?.length) return null;
-  const shown = areas.slice(0, 4).join(", ");
-  return areas.length > 4 ? `${shown} +${areas.length - 4}` : shown;
+  const shown = areas.slice(0, 4);
+  const hidden = areas.slice(4);
+  if (!hidden.length) {
+    return <span className={className}>{shown.join(", ")}</span>;
+  }
+
+  return (
+    <span className={className ? `relative ${className}` : "relative"} ref={rootRef}>
+      {shown.join(", ")}{" "}
+      <button
+        aria-controls={listId}
+        aria-expanded={open}
+        className="inline whitespace-nowrap rounded-sm font-semibold text-[#524096] underline decoration-dotted underline-offset-2 hover:text-[#3D335F]"
+        onClick={(event) => {
+          // Row is a link — keep the click on "+N" from navigating away.
+          event.preventDefault();
+          event.stopPropagation();
+          setOpen((current) => !current);
+        }}
+        type="button"
+      >
+        +{hidden.length}
+      </button>
+      {open ? (
+        <span
+          className="absolute left-0 top-[calc(100%+4px)] z-20 min-w-[12rem] max-w-[18rem] rounded-xl border border-[#e1e1ea] bg-white p-3 text-[13px] font-medium leading-5 text-[#3D335F] shadow-[0_12px_28px_rgba(28,19,59,0.16)]"
+          id={listId}
+          role="status"
+        >
+          {areas.join(", ")}
+        </span>
+      ) : null}
+    </span>
+  );
 }
 
 function matchesCleanerSearch(cleaner: AdminCleaner, areas: string[] | undefined, raw: string) {
@@ -166,7 +224,7 @@ export function CleanersTable({
       <div className="flex flex-col gap-3 md:hidden">
         {pageItems.map((cleaner) => {
           const status = cleaner.cleaner_profiles?.status;
-          const areas = areasLabel(workingAreas[cleaner.id]);
+          const areas = workingAreas[cleaner.id];
           return (
             <Link
               className="block rounded-[14px] bg-[#F3F4F6] p-4 transition hover:bg-[#ECEAF5]"
@@ -191,7 +249,11 @@ export function CleanersTable({
                     {cleaner.cleaner_profiles ? <TierBadge size="sm" tier={cleaner.cleaner_profiles.tier} /> : null}
                   </div>
                   <p className="mt-0.5 truncate text-[13.5px] text-[#5F5F66]">{cleaner.email}</p>
-                  {areas ? <p className="mt-2 text-xs text-[#5F5F66]">Areas: {areas}</p> : null}
+                  {areas?.length ? (
+                    <p className="mt-2 text-xs text-[#5F5F66]">
+                      Areas: <AreasSummary areas={areas} />
+                    </p>
+                  ) : null}
                   <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-xs text-[#5F5F66]">
                     <span>{status ? adminCleanerStatusLabel(status) : "—"}</span>
                     <span>Score {cleaner.cleaner_profiles?.medallion_score ?? 0}</span>
@@ -222,7 +284,7 @@ export function CleanersTable({
           </div>
 
           {pageItems.map((cleaner) => {
-            const areas = areasLabel(workingAreas[cleaner.id]);
+            const areas = workingAreas[cleaner.id];
             const status = cleaner.cleaner_profiles?.status;
             return (
               <Link
@@ -257,7 +319,11 @@ export function CleanersTable({
                 </span>
                 <span className="text-[15px] text-[#3D335F]">{cleaner.phone || "—"}</span>
                 <span className="text-[14.5px] leading-snug text-[#5F5F66]">
-                  {areas ?? <span className="text-[#9999A0]">—</span>}
+                  {areas?.length ? (
+                    <AreasSummary areas={areas} />
+                  ) : (
+                    <span className="text-[#9999A0]">—</span>
+                  )}
                 </span>
                 <span>
                   {cleaner.cleaner_profiles ? <TierBadge size="sm" tier={cleaner.cleaner_profiles.tier} /> : <span className="text-[#9999A0]">—</span>}
