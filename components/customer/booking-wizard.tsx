@@ -2431,6 +2431,8 @@ export function BookingWizard({
       signedIn={Boolean(userId)}
     >
       <div
+        // Marker for the signed-out journey check (lib/health/signed-out-journeys.ts).
+        data-journey="booking-wizard"
         className={cn(
           // WeCasa funnel: 1140px shell. Extra mobile pad clears sticky Next bar + help line.
           "booking-content mx-auto box-border w-full max-w-[1140px] flex-1 px-5 pt-6 pb-[calc(7.5rem+env(safe-area-inset-bottom))] sm:pt-8 md:px-5 md:pt-6 lg:pb-10 xl:px-0",

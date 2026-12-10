@@ -329,9 +329,6 @@ export default async function NewBookingPage({
   }
 
   return (
-    <>
-      {/* Marker for the signed-out journey check (lib/health/signed-out-journeys.ts). */}
-      <span data-journey="booking-wizard" hidden />
     <BookingWizard
       cleaningHistory={cleaningHistory}
       customerEmail={customerEmail}
@@ -356,7 +353,6 @@ export default async function NewBookingPage({
       suggestFromHistory={!searchParams.rebook}
       userId={user?.id ?? null}
     />
-    </>
   );
 }
 
