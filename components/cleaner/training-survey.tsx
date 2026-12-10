@@ -57,14 +57,18 @@ export function TrainingSurvey({
   const [result, setResult] = useState<CheckResult | null>(null);
   const [lockedUntil, setLockedUntil] = useState<string | null>(null);
 
-  // A lock from an earlier visit still applies.
+  // A lock from an earlier visit still applies, and so does a pass: the pass
+  // isn't kept in the saved form, so without this a cleaner who passed, then
+  // saved or reloaded, was told to "check your answers" again on the charter.
   useEffect(() => {
     void fetch("/api/cleaner/skills-exam")
       .then((response) => (response.ok ? response.json() : null))
-      .then((status: { lockedUntil?: string | null } | null) => {
+      .then((status: { lockedUntil?: string | null; passed?: boolean } | null) => {
         if (status?.lockedUntil) setLockedUntil(status.lockedUntil);
+        if (status?.passed) onExamPassed();
       })
       .catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once when the quiz opens
   }, []);
 
   /** Marked on the server; the browser never knows the answers. */
