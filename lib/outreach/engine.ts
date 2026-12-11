@@ -192,7 +192,7 @@ async function runStep(enrollment: EnrollmentRow) {
     if (step.action === "alert_staff") {
       await alertStaffAboutLead(lead, ctx);
     } else if (step.action === "email") {
-      reached = (await sendLeadEmail(lead, step.copy(ctx), { enrollmentId: enrollment.id })).ok;
+      reached = (await sendLeadEmail(lead, step.copy(ctx), { enrollmentId: enrollment.id, eventKey: `journey:${enrollment.id}:${enrollment.step_index}` })).ok;
     } else if (step.action === "sms") {
       reached = (await sendLeadSms(lead, step.copy(ctx), { enrollmentId: enrollment.id })).ok;
     } else if (step.action === "call") {

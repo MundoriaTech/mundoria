@@ -155,8 +155,11 @@ async function runJob(row: JobRow) {
   const now = () => new Date().toISOString();
   // Only the run holding the current version may close or reschedule the
   // row; if a newer change arrived meanwhile, its own run owns the row now.
-  const settle = (fields: Record<string, unknown>) =>
-    row.id ? admin.from(TABLE).update(fields).eq("id", row.id).eq("version", row.version) : Promise.resolve();
+  const settle = async (fields: Record<string, unknown>) => {
+    if (!row.id) return;
+    const result = await admin.from(TABLE).update(fields).eq("id", row.id).eq("version", row.version);
+    if (result.error) throw new Error("ZOHO_QUEUE_CHECKPOINT_FAILED");
+  };
   try {
     await perform({ kind: row.kind, payload: row.payload } as ZohoSyncJob);
     await settle({ completed_at: now(), last_error: null });
@@ -184,6 +187,7 @@ async function runJob(row: JobRow) {
 /** Cron (run-outreach, every 5 minutes): retry due jobs, prune old finished ones. */
 export async function drainZohoSyncJobs(limit = 30) {
   const admin = createAdminClient();
+  const deadline = Date.now() + 150_000;
   const nowIso = new Date().toISOString();
   let due = admin.from(TABLE).select("id,kind,payload,attempts,version");
   if (!crmReconciliationEnabled()) due = due.neq("kind", "crm_record");
@@ -193,9 +197,10 @@ export async function drainZohoSyncJobs(limit = 30) {
     .lte("next_attempt_at", nowIso)
     .order("next_attempt_at", { ascending: true })
     .limit(limit);
-  if (error) return { error: error.code ?? "unknown" };
+  if (error) throw new Error("ZOHO_QUEUE_READ_FAILED");
   const counts = { done: 0, failed: 0, retry: 0, skipped: 0 };
   for (const row of data ?? []) {
+    if (Date.now() > deadline) break; // Leave unclaimed jobs for the next heartbeat.
     // Lease it only if nobody else did since the read (overlapping runs).
     const { data: leased } = await admin
       .from(TABLE)
@@ -215,6 +220,9 @@ export async function drainZohoSyncJobs(limit = 30) {
       version: Number(row.version ?? 0),
     });
     counts[result] += 1;
+    // A recoverable provider failure can be account-wide (rate limit/outage).
+    // Stop this batch rather than burning credits on the remaining records.
+    if (result === "retry") break;
   }
   await alertFailuresOncePerDay().catch((error) => Sentry.captureException(error));
   // Failed rows stay for review; delivered and skipped ones are pruned.
@@ -223,6 +231,9 @@ export async function drainZohoSyncJobs(limit = 30) {
     .delete()
     .not("completed_at", "is", null)
     .lt("completed_at", new Date(Date.now() - KEEP_DONE_DAYS * 24 * 60 * 60 * 1000).toISOString());
+  if (crmReconciliationEnabled()) {
+    await admin.from("zoho_crm_sync_log").delete().lt("created_at", new Date(Date.now() - KEEP_DONE_DAYS * 86400000).toISOString());
+  }
   return counts;
 }
 

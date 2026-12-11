@@ -3,6 +3,8 @@ import { Resend } from "resend";
 import twilio from "twilio";
 
 import { filterDeliverableEmails } from "@/lib/email/deliverable";
+import { claimLifecycleEmail, settleLifecycleEmail } from "@/lib/email/delivery-guard";
+import { internalAccount } from "@/lib/zoho/crm-snapshot";
 import { renderEmailTemplate } from "@/lib/email/templates";
 import {
   appUrl,
@@ -19,6 +21,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 export type SendResult = { messageId?: string; ok: boolean; reason?: string };
 
 type Meta = {
+  /** Stable enrollment + step key, never derived from email copy or run time. */
+  eventKey?: string;
   aiGenerated?: boolean;
   aiIntent?: string | null;
   enrollmentId?: string | null;
@@ -32,10 +36,21 @@ export function unsubscribeUrl(lead: Pick<LeadRow, "unsubscribe_token">) {
 
 /** Can we contact this lead on this channel right now? Returns a reason when not. */
 export async function channelBlocked(lead: LeadRow, channel: Channel, isReply = false) {
+  if (!isReply && lead.email && internalAccount(lead.email)) return "internal_or_test_account";
   if (lead.do_not_contact) return "do_not_contact";
+  if (lead.status === "unsubscribed") return "unsubscribed";
   if (channel === "email" && !lead.email) return "no_email";
   if (channel !== "email" && !toE164(lead.phone ?? "")) return "no_phone";
   if (isReply) return null; // answering someone who wrote to us is always allowed
+  if (channel === "email" && process.env.ZOHO_CRM_RECONCILIATION_ENABLED === "true") {
+    const db=createAdminClient();
+    const states=await Promise.all([
+      db.from("zoho_crm_records").select("marketing_suppressed").eq("entity_type","lead").eq("entity_id",lead.id).maybeSingle(),
+      ...(lead.profile_id ? [db.from("zoho_crm_records").select("marketing_suppressed").eq("entity_type","contact").eq("entity_id",lead.profile_id).maybeSingle()] : []),
+    ]);
+    if (states.some(s=>s.error)) return "crm_consent_unavailable";
+    if (states.some(s=>s.data?.marketing_suppressed===true)) return "crm_marketing_suppressed";
+  }
   const consents = await currentConsents(lead.id);
   const consent = consents[channel];
   if (!consent?.granted) return `no_${channel}_consent`;
@@ -68,7 +83,13 @@ export async function sendLeadEmail(
     unsubscribeUrl: unsubscribe,
   });
 
+  let claimed = false;
   try {
+    if (meta.eventKey) {
+      const claim=await claimLifecycleEmail(meta.eventKey);
+      if (!claim.claimed) return {ok:claim.sent,messageId:claim.providerId??undefined,reason:claim.sent?undefined:"duplicate_or_uncertain_delivery"};
+      claimed = true;
+    }
     const { data, error } = await new Resend(process.env.RESEND_API_KEY).emails.send({
       from: outreachFrom(),
       // One-click unsubscribe (RFC 8058), required by Gmail and Yahoo for bulk senders.
@@ -81,12 +102,15 @@ export async function sendLeadEmail(
       subject: rendered.subject,
       text: rendered.text,
       to,
-    });
+    },meta.eventKey?{idempotencyKey:meta.eventKey}:undefined);
     if (error || !data?.id) {
+      if (meta.eventKey) await settleLifecycleEmail(meta.eventKey,"failed");
       return logOutbound(lead, "email", message, meta, { ok: false, reason: error?.message ?? "send_failed" }, "failed");
     }
+    if (meta.eventKey) await settleLifecycleEmail(meta.eventKey,"sent",data.id);
     return logOutbound(lead, "email", message, meta, { messageId: data.id, ok: true }, "sent");
   } catch (error) {
+    if (meta.eventKey && claimed) await settleLifecycleEmail(meta.eventKey,"uncertain").catch(()=>undefined);
     Sentry.captureException(error);
     return logOutbound(lead, "email", message, meta, { ok: false, reason: String(error) }, "failed");
   }

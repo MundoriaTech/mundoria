@@ -51,6 +51,7 @@
     "zod": "^3.24.1"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
     "@playwright/test": "^1.65.2",
     "@types/node": "^22.10.2",
     "@types/react": "^18.3.18",

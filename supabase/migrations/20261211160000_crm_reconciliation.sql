@@ -64,7 +64,7 @@ begin
   r := case when TG_OP='DELETE' then to_jsonb(OLD) else to_jsonb(NEW) end;
   previous := case when TG_OP='UPDATE' then to_jsonb(OLD) else '{}'::jsonb end;
   if TG_TABLE_NAME='profiles' then
-    if r->>'role' in ('customer','cleaner') then perform enqueue_crm_record('contact',(r->>'id')::uuid,TG_OP='DELETE'); end if;
+    if r->>'role' in ('customer','cleaner') or previous->>'role' in ('customer','cleaner') then perform enqueue_crm_record('contact',(r->>'id')::uuid,TG_OP='DELETE'); end if;
   elsif TG_TABLE_NAME in ('cleaner_profiles','cleaner_services','cleaner_working_areas','cleaner_availability') then
     uid := (case when TG_TABLE_NAME='cleaner_profiles' then r->>'id' else r->>'cleaner_id' end)::uuid;
     perform enqueue_crm_record('contact',uid);
@@ -77,11 +77,16 @@ begin
     if TG_OP='UPDATE' and (r->>'scheduled_date',r->>'scheduled_start_time') is distinct from (previous->>'scheduled_date',previous->>'scheduled_start_time') then
       stamp := stamp || jsonb_build_object('Rescheduled_At',now());
     end if;
-    if r->>'cleaner_id' is not null and r->>'matching_status'='accepted' and
-      (previous->>'matching_status' is distinct from 'accepted' or previous->>'cleaner_id' is distinct from r->>'cleaner_id') then
-      stamp := stamp || jsonb_build_object('Cleaner_Accepted_At',now());
-    end if;
     update zoho_crm_records set milestones=milestones||stamp where entity_type='booking' and entity_id=bid;
+  elsif TG_TABLE_NAME='cleaner_job_responses' then
+    perform enqueue_crm_record('booking',(r->>'booking_id')::uuid);
+    perform enqueue_crm_record('contact',(r->>'cleaner_id')::uuid);
+  elsif TG_TABLE_NAME='support_cases' then
+    perform enqueue_crm_record('contact',(r->>'customer_id')::uuid);
+    perform enqueue_crm_record('contact',(r->>'cleaner_id')::uuid);
+  elsif TG_TABLE_NAME='payout_items' then
+    perform enqueue_crm_record('booking',(r->>'booking_id')::uuid);
+    perform enqueue_crm_record('contact',(r->>'cleaner_id')::uuid);
   elsif TG_TABLE_NAME='ratings' then perform enqueue_crm_record('booking',(r->>'booking_id')::uuid);
   elsif TG_TABLE_NAME='leads' then
     perform enqueue_crm_record('lead',(r->>'id')::uuid,TG_OP='DELETE');
@@ -109,23 +114,42 @@ begin
   return coalesce(NEW,OLD);
 end $$;
 do $$ declare t text; begin
-  foreach t in array array['profiles','cleaner_profiles','cleaner_services','cleaner_working_areas','cleaner_availability','bookings','ratings','leads','lead_consents','booking_drafts','addresses','payouts'] loop
+  foreach t in array array['profiles','cleaner_profiles','cleaner_services','cleaner_working_areas','cleaner_availability','bookings','ratings','leads','lead_consents','booking_drafts','addresses','payouts','payout_items','cleaner_job_responses','support_cases'] loop
     execute format('create trigger crm_outbox_change after insert or update or delete on public.%I for each row execute function public.capture_crm_change()',t);
   end loop;
 end $$;
 
--- No token/session data leaves auth. Only a login timestamp and account id.
-alter table public.profiles add column last_login_at timestamptz;
+-- No credentials/session data leave auth. Read-only service-role RPC exposes
+-- only email verification and last login, without adding client-writable fields.
+create function public.crm_account_metadata(p_id uuid) returns jsonb
+language sql security definer set search_path=public as $$
+  select jsonb_build_object('emailVerified',email_confirmed_at is not null,'lastLogin',last_sign_in_at)
+  from auth.users where id=p_id;
+$$;
+revoke all on function public.crm_account_metadata(uuid) from public,anon,authenticated;
+grant execute on function public.crm_account_metadata(uuid) to service_role;
 create function public.capture_crm_login() returns trigger language plpgsql security definer set search_path=public as $$
 begin
-  if NEW.last_sign_in_at is distinct from OLD.last_sign_in_at then
-    update profiles set last_login_at=NEW.last_sign_in_at where id=NEW.id;
+  if NEW.last_sign_in_at is distinct from OLD.last_sign_in_at or NEW.email_confirmed_at is distinct from OLD.email_confirmed_at then
+    perform enqueue_crm_record('contact',NEW.id);
   end if;
   return NEW;
 end $$;
-create trigger crm_login_changed after update of last_sign_in_at on auth.users
+create trigger crm_login_changed after update of last_sign_in_at,email_confirmed_at on auth.users
 for each row execute function public.capture_crm_login();
-update public.profiles p set last_login_at=u.last_sign_in_at from auth.users u where u.id=p.id;
+
+create table public.zoho_crm_sync_log (
+  id uuid primary key default gen_random_uuid(),
+  entity_type text not null,
+  entity_id uuid not null,
+  outcome text not null,
+  error_code text,
+  created_at timestamptz not null default now()
+);
+create index zoho_crm_sync_log_time_idx on public.zoho_crm_sync_log(created_at desc);
+alter table public.zoho_crm_sync_log enable row level security;
+revoke all on public.zoho_crm_sync_log from public,anon,authenticated;
+grant select,insert,delete on public.zoho_crm_sync_log to service_role;
 
 -- One transaction checkpoints each page. Cron invocations cannot overlap it.
 -- The existing 5-minute heartbeat starts a new run after 02:00 Europe/London
@@ -145,7 +169,7 @@ begin
   end if;
   t := (array['profiles','leads','bookings','booking_drafts'])[r.phase+1];
   kind := (array['contact','lead','booking','draft'])[r.phase+1];
-  for item in execute format('select id from public.%I where ($1::uuid is null or id>$1) and created_at <= $2 order by id limit $3',t)
+  for item in execute format('select id from public.%I where ($1::uuid is null or id>$1) and created_at <= $2 %s order by id limit $3',t,case when t='profiles' then 'and role in (''customer'',''cleaner'')' else '' end)
     using r.cursor_id,r.started_at,greatest(1,least(p_limit,500)) loop
     perform enqueue_crm_record(kind,item.id); last_id:=item.id; n:=n+1;
   end loop;
