@@ -130,7 +130,13 @@ const cleaner: CleanerProfile = {
 };
 
 export default async function CleanerOnboardingPreviewPage() {
-  if (process.env.NODE_ENV === "production") notFound();
+  // Local `next dev`, plus Vercel Preview deployments for design review.
+  // Block only true Production so this never ships on mundoria.co.uk.
+  const allowPreview =
+    process.env.NODE_ENV !== "production" ||
+    process.env.VERCEL_ENV === "preview" ||
+    process.env.ONBOARDING_DESIGN_PREVIEW === "1";
+  if (!allowPreview) notFound();
   const takenSlots = await loadTakenInterviewSlots();
   return (
     <OnboardingWizard
