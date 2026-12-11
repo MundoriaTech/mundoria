@@ -12,11 +12,11 @@ import { FieldError } from "@/components/shared/action-error";
 import { Input } from "@/components/ui/input";
 import { getAttribution } from "@/lib/analytics/attribution";
 import { readConsent } from "@/lib/analytics/consent";
+import { shouldSkipFreeHourPopup } from "@/lib/marketing/free-hour-popup";
 
 const STORAGE_KEY = "mundoria_free_hour_popup_dismissed_until";
 const DELAY_MS = 10_000;
 const DISMISS_DAYS = 14;
-const SKIP_PATHS = new Set(["/book-2-get-1-free", "/20-off-first-clean"]);
 
 function dismissedUntil() {
   try {
@@ -49,8 +49,23 @@ export function FreeHourOfferPopup({ bookingHref }: { bookingHref: string }) {
   const [nationalNumber, setNationalNumber] = useState("");
 
   useEffect(() => {
-    if (SKIP_PATHS.has(pathname)) return;
     if (dismissedUntil() > Date.now()) return;
+
+    const attribution = getAttribution();
+    const utmSource =
+      searchParams.get("utm_source") ?? attribution.utm_source ?? null;
+    const utmMedium =
+      searchParams.get("utm_medium") ?? attribution.utm_medium ?? null;
+    if (
+      shouldSkipFreeHourPopup({
+        landingPath: attribution.landing_path,
+        pathname,
+        utmMedium,
+        utmSource,
+      })
+    ) {
+      return;
+    }
 
     // Never open over the cookie banner: wait until the visitor has answered it.
     let timer: number | undefined;
@@ -64,7 +79,7 @@ export function FreeHourOfferPopup({ bookingHref }: { bookingHref: string }) {
       window.clearTimeout(timer);
       window.removeEventListener("mundoria:consent-updated", start);
     };
-  }, [pathname]);
+  }, [pathname, searchParams]);
 
   function close() {
     rememberDismiss();
