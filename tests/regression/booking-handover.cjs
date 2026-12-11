@@ -16,7 +16,35 @@ const B = '33333333-3333-4333-8333-333333333333';
 const other = '44444444-4444-4444-8444-444444444444';
 const noNetwork = () => { throw new Error('NETWORK IS DISABLED IN QA'); };
 function makeDb(state) {
-  return {from(table) {
+  return {
+    rpc(name, parameters) {
+      if (name !== 'submit_cleaner_application') throw new Error('Unexpected RPC ' + name);
+      return { async single() {
+        const application = parameters.p_application;
+        if (state.concurrentAppointment) {
+          state.concurrentAppointment = false;
+          state.takenInterviewSlots.push(application.interview_scheduled_at);
+          return { data: null, error: { code: '23505', message: 'duplicate key value violates unique constraint "cleaner_profiles_interview_slot_idx"' } };
+        }
+        if (state.failWorkPreferences) {
+          return { data: null, error: { code: '23514', message: 'Injected availability constraint failure' } };
+        }
+        const submitted = !state.cleaner.onboarding_complete;
+        if (submitted) {
+          Object.assign(state.cleaner, application, { onboarding_complete: true });
+          state.savedPreferences = { areas: parameters.p_areas, services: parameters.p_services, availability: parameters.p_availability };
+          state.writes.push({ table: 'cleaner_profiles', op: 'update', value: structuredClone(state.cleaner) });
+        }
+        const { application_reference, interview_scheduled_at } = state.cleaner;
+        return { data: { application_reference, interview_scheduled_at, submitted }, error: null };
+      } };
+    },
+    storage: { from: (bucket) => ({ getPublicUrl: (path) => ({ data: { publicUrl: `https://qa.invalid/storage/v1/object/public/${bucket}/${path}` } }) }) },
+    auth: { admin: { createUser: async (payload) => {
+      state.createdUsers.push(payload);
+      return { data: { user: { id: U, user_metadata: payload.user_metadata } }, error: null };
+    } } },
+    from(table) {
     const query = {table, op:'select', filters:[], value:null};
     const chain = {};
     for (const method of ['select','order','limit','range']) chain[method] = () => chain;
@@ -25,11 +53,18 @@ function makeDb(state) {
     function result(single = false) {
       state.queries.push(structuredClone(query));
       if (table === 'user_activity_events' && state.failActivity) throw new Error('Injected analytics storage outage');
+      if (table === 'email_signup_challenges') {
+        if (query.op === 'upsert') {
+          state.challenge = { id: B, created_at: state.now ?? '2026-12-08T12:00:00Z', ...state.challenge, ...query.value };
+          return { data: null, error: null };
+        }
+        if (query.op === 'delete') state.challenge = null;
+        if (query.op === 'update') Object.assign(state.challenge, query.value);
+        return { data: state.challenge ? [state.challenge] : [], count: 0, error: null };
+      }
       if (query.op !== 'select') {
-        if (table === 'cleaner_profiles' && query.op === 'update' && state.concurrentAppointment) {
-          state.concurrentAppointment = false;
-          state.takenInterviewSlots.push(query.value.interview_scheduled_at);
-          return {data:null,error:{code:'23505',message:'duplicate key value violates unique constraint "cleaner_profiles_interview_slot_idx"'}};
+        if (table === 'profiles' && state.failStripeLink && query.value?.stripe_account_id) {
+          return { data: null, error: { message: 'Injected account link failure' } };
         }
         state.writes.push(structuredClone(query));
         if (table === 'skills_exam_attempts' && query.op === 'insert') {
@@ -64,7 +99,7 @@ function setup(changes={}) {
   const state={
     profile:{id:U,role:'customer',closed_at:null,restricted_at:null,email:'qa@seed.mundoria.local',full_name:'Mundoria QA',phone:null,stripe_customer_id:'cus_qa',notification_preferences:{email:false,sms:false}},
     address:{id:A,customer_id:U,address_line_1:'23 Colmore Row',city:'Birmingham',postcode:'B3 2BS',num_bedrooms:1,num_bathrooms:1,num_other_rooms:0,property_type:'house'},
-    bookings:[],writes:[],queries:[],changedPro:0,skillsExamAttempts:[],takenInterviewSlots:[],
+    bookings:[],writes:[],queries:[],changedPro:0,skillsExamAttempts:[],takenInterviewSlots:[],createdUsers:[],sentEmails:[],
     metadata:{supabase_user_id:U,address_id:A,service_type:'one_off',cleaning_standard:'essential',selected_add_ons:'',amount_pence:'4400',work_hours:'2',scheduled_date:'2027-01-15',scheduled_time:'09:00'},
     ...changes,
   };
@@ -110,11 +145,11 @@ function setup(changes={}) {
     '@/lib/bookings/recurring':{createRecurringFollowOnBookings:async()=>[]},
     '@/lib/sales/attribution':{attributeBooking:async()=>{}},
     '@/lib/bookings/redeem-first-visit-offer':{resolveFirstVisitOffer:async()=>null,resolvePercentOffer:async()=>null,stampFirstVisitOfferLead:async()=>{}},
-    '@/lib/email/send-email':{sendBrandedEmail:async()=>false},
+    '@/lib/email/send-email':{sendBrandedEmail:async(message)=>{state.sentEmails.push(message);return true;}},
     '@/lib/matching/engine':{runMatchingEngine:async()=>({matched:false})},
     '@/lib/zoho/booking-email':{usesZohoBookingEmailPreview:()=>false,sendZohoBookingEmailPreview:async()=>{}},
     '@/lib/zoho/booking-notes':{noteBookingInZoho:async()=>{}},
-    '@/lib/zoho/crm':{upsertZohoContact:async()=>{},upsertZohoLead:async()=>{}},
+    '@/lib/zoho/crm':{upsertZohoContact:async()=>{},upsertZohoLead:async()=>{},syncSignupToZoho:async()=>{}},
     '@/lib/zoho/recruit':{upsertZohoCandidate:async()=>{}},
     '@/lib/zoho/sync-jobs':{syncCleanerToZoho:async()=>{}},
     '@/lib/cleaner/interview-availability':{listTakenInterviewSlots:async()=>state.takenInterviewSlots},
@@ -126,6 +161,7 @@ function setup(changes={}) {
     '@/lib/auth/notify-email-changed':{notifyEmailChangeCompleted:async()=>{}},
     '@/lib/auth/welcome-email':{sendAccountWelcomeIfNeeded:async()=>{}},
     '@/lib/auth/notify-admin-signup':{notifyAdminUserSignedUp:async()=>{}},
+    '@/lib/auth/send-auth-link-email':{resolveAppUrl:()=> 'https://qa.invalid'},
     '@/lib/outreach/engine':{captureSignupLead:async()=>{}},
   };
   const cache=new Map();
@@ -232,7 +268,44 @@ async function getInterviewAvailability(context) {
 function cleanerProfileWrite(context) {
   return context.state.writes.find((write) => write.table === 'cleaner_profiles' && write.op === 'update')?.value;
 }
+
+function signupRequest(route, body) {
+  return new Request('https://qa.invalid/api/auth/signup/' + route, {
+    method: 'POST', body: JSON.stringify(body),
+  });
+}
+
 (async()=>{
+for (const scenario of ['expired', 'exhausted']) {
+  await check(`SIGNUP-${scenario}`, `Cleaner requests another signup code after an ${scenario} challenge`,
+    'Resend can recover and verify the signup without re-entering account details', async () => {
+      const context = setup();
+      const { startCleanerEmailSignupOtp } = context.load('@/lib/auth/cleaner-signup-flow.ts');
+      const email = 'test-cleaner@qa.invalid';
+      await startCleanerEmailSignupOtp({
+        appUrl: 'https://qa.invalid', request: signupRequest('', {}),
+        payload: { email, full_name: 'QA Cleaner', marketing_opt_in: false, nextPath: '/cleaner/dashboard', password: 'Synthetic1!', phone: '07700900001' },
+      });
+      const { POST: verify } = context.load('app/api/auth/signup/verify-otp/route.ts');
+      const { POST: resend } = context.load('app/api/auth/signup/resend-otp/route.ts');
+      if (scenario === 'exhausted') {
+        for (let attempt = 0; attempt < 5; attempt += 1) {
+          await verify(signupRequest('verify-otp', { email, code: '000000' }));
+        }
+      }
+      context.state.now = scenario === 'expired' ? '2026-12-08T12:16:00Z' : '2026-12-08T12:02:00Z';
+      const failed = await verify(signupRequest('verify-otp', { email, code: context.state.sentEmails[0].data.otpCode }));
+      const replaced = await resend(signupRequest('resend-otp', { email }));
+      const verified = await verify(signupRequest('verify-otp', { email, code: context.state.sentEmails.at(-1).data.otpCode }));
+      return {
+        failedStatus: failed.status, resendStatus: replaced.status, verifiedStatus: verified.status,
+        pass: failed.status === (scenario === 'expired' ? 400 : 429) && replaced.ok &&
+          context.state.sentEmails.length === 2 && verified.ok && context.state.createdUsers.length === 1 &&
+          context.state.createdUsers[0].user_metadata.role === 'cleaner',
+      };
+    });
+}
+
 await check('ONBOARD-01', 'Resume onboarding with a saved pass and no quiz answers in the draft', 'Application keeps the original score', async () => {
   const created_at = '2026-12-07T14:00:00.000Z';
   const context = cleanerOnboardingContext([{ cleaner_id: U, created_at, score: 9, total: 12, passed: true, answers: { arrival: 1 } }]);
@@ -319,6 +392,82 @@ await check('ONBOARD-06', 'A saved slot is now inside the notice period', 'Retur
   return {
     status: response.status,
     pass: response.status === 400 && body.code === 'appointment_selection_required' && !cleanerProfileWrite(context),
+  };
+});
+
+await check('ONBOARD-07', 'Saving work preferences fails during submission', 'Keep the application open for an intact retry', async () => {
+  const context = cleanerOnboardingContext([{ cleaner_id: U, created_at: '2026-12-07T14:00:00Z', score: 9, total: 12, passed: true, answers: { arrival: 1 } }]);
+  context.state.failWorkPreferences = true;
+  const first = await submitCleanerApplication(context);
+  const stillDraft = !context.state.cleaner.onboarding_complete && !cleanerProfileWrite(context);
+  context.state.failWorkPreferences = false;
+  const second = await submitCleanerApplication(context);
+  return {
+    failedStatus: first.status, retryStatus: second.status,
+    pass: first.status === 503 && stillDraft && second.ok && context.state.cleaner.onboarding_complete &&
+      context.state.savedPreferences.services.includes('regular') && context.state.savedPreferences.areas[0].postcode_prefix === 'B3',
+  };
+});
+
+await check('ONBOARD-08', 'The cleaner loses the first success response and retries', 'Return the same application reference without writing a second submission', async () => {
+  const context = cleanerOnboardingContext([{ cleaner_id: U, created_at: '2026-12-07T14:00:00Z', score: 9, total: 12, passed: true, answers: { arrival: 1 } }]);
+  const first = await submitCleanerApplication(context);
+  const writesAfterFirst = context.state.writes.length;
+  const second = await submitCleanerApplication(context, { interview_scheduled_at: null });
+  const firstReceipt = await first.json();
+  const secondReceipt = await second.json();
+  return {
+    firstStatus: first.status, retryStatus: second.status,
+    pass: first.ok && second.ok && Boolean(firstReceipt.application_reference) &&
+      firstReceipt.application_reference === secondReceipt.application_reference &&
+      firstReceipt.interview_scheduled_at === secondReceipt.interview_scheduled_at &&
+      context.state.writes.length === writesAfterFirst,
+  };
+});
+
+await check('ONBOARD-09', 'The cleaner replaces a rejected headshot after submission', 'The replacement goes back to review and other checks keep their status', async () => {
+  const context = cleanerOnboardingContext();
+  Object.assign(context.state.cleaner, { onboarding_complete: true, headshot_status: 'rejected', id_document_status: 'verified' });
+  const { POST } = context.load('app/api/cleaner/documents/route.ts');
+  const response = await POST(new Request('https://qa.invalid/api/cleaner/documents', {
+    method: 'POST', body: JSON.stringify({ kind: 'headshot', paths: [U + '/replacement.jpg'] }),
+  }));
+  const saved = cleanerProfileWrite(context);
+  return {
+    status: response.status,
+    pass: response.ok && saved?.headshot_status === 'pending' && saved?.headshot_url.endsWith('/avatars/' + U + '/replacement.jpg') &&
+      !Object.hasOwn(saved, 'id_document_status'),
+  };
+});
+
+await check('ONBOARD-10', 'Cleaner opens payout setup before approval and retries after approval', 'Require approval and reuse account creation after a failed save', async () => {
+  const context = cleanerOnboardingContext();
+  Object.assign(context.state.cleaner, { onboarding_complete: true, status: 'pending' });
+  const creationKeys = [];
+  context.stubs['@/lib/stripe/cleaner-connect'] = {
+    buildCleanerExpressAccountCreateParams: (input) => input,
+    isBankFocusedConnectAccount: () => true,
+  };
+  context.stubs['@/lib/stripe/server'] = { getStripe: () => ({
+    accounts: { create: async (_, options) => {
+      creationKeys.push(options.idempotencyKey);
+      return { id: 'acct_qa', details_submitted: false, payouts_enabled: false };
+    } },
+    accountSessions: { create: async ({ account }) => ({ client_secret: account === 'acct_qa' ? 'synthetic-only' : null }) },
+  }) };
+  const { POST } = context.load('app/api/cleaner/stripe-connect/route.ts');
+  const request = () => new Request('https://qa.invalid/api/cleaner/stripe-connect', { method: 'POST' });
+  const pending = await POST(request());
+  context.state.cleaner.status = 'certified';
+  context.state.failStripeLink = true;
+  const failed = await POST(request());
+  context.state.failStripeLink = false;
+  const retried = await POST(request());
+  return {
+    pendingStatus: pending.status, failedStatus: failed.status, retryStatus: retried.status,
+    pass: pending.status === 403 && failed.status === 503 && !(await failed.json()).clientSecret &&
+      retried.ok && (await retried.json()).clientSecret === 'synthetic-only' &&
+      creationKeys.length === 2 && creationKeys[0] === creationKeys[1] && Boolean(creationKeys[0]),
   };
 });
 

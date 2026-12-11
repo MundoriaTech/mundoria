@@ -208,7 +208,6 @@ export async function verifyCleanerEmailSignupOtp(input: {
   }
 
   if (new Date(challenge.expires_at).getTime() < Date.now()) {
-    await admin.from("email_signup_challenges").delete().eq("id", challenge.id);
     return {
       error: "That code has expired. Request a new one.",
       status: 400 as const,
@@ -216,9 +215,8 @@ export async function verifyCleanerEmailSignupOtp(input: {
   }
 
   if (challenge.attempts >= CLEANER_SIGNUP_OTP_MAX_ATTEMPTS) {
-    await admin.from("email_signup_challenges").delete().eq("id", challenge.id);
     return {
-      error: "Too many incorrect attempts. Start signup again.",
+      error: "Too many incorrect attempts. Request a new code.",
       status: 429 as const,
     };
   }
@@ -309,7 +307,7 @@ export async function verifyCleanerEmailSignupOtp(input: {
     fullName: payload.full_name,
     role: "cleaner",
     userId: user.id,
-  });
+  }).catch((error) => Sentry.captureException(error));
 
   try {
     await syncSignupToZoho({

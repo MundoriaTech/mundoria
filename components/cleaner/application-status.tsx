@@ -74,7 +74,7 @@ export function ApplicationStatus({ cleaner, firstName }: { cleaner: CleanerProf
                 : interviewStatus === "failed"
                   ? "Your call didn't lead to approval this time. Mundoria will follow up with next steps."
                   : interviewAt
-                    ? `Booked for ${formatInterviewSlot(interviewAt)}. It takes about 30 minutes and we'll call the number on your profile.`
+                    ? `Booked for ${formatInterviewSlot(interviewAt)}. It takes about 30 minutes. Check your booking email for how to join.`
                     : "We'll be in touch to arrange a time."}
             </p>
           </div>
@@ -103,15 +103,15 @@ export function ApplicationStatus({ cleaner, firstName }: { cleaner: CleanerProf
         <div className="mt-4 flex flex-wrap gap-3">
           <Link
             className="inline-flex h-11 items-center rounded-full bg-[#1c133b] px-5 text-sm font-semibold text-white hover:bg-[#15102e]"
-            href="/cleaner/profile"
+            href="/cleaner/profile#documents"
           >
             Update documents
           </Link>
           <Link
             className="inline-flex h-11 items-center rounded-full border border-[#1c133b] px-5 text-sm font-semibold text-[#1c133b] hover:bg-[#f5f1fb]"
-            href="/cleaner/messages"
+            href="/help/article/contact-mundoria-cleaner"
           >
-            Message us
+            Contact support
           </Link>
         </div>
       </section>

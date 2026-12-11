@@ -426,7 +426,7 @@ const STEP_WHY: Record<StepId, string> = {
   quiz: "Review essential booking, communication and safety standards, then complete the knowledge check.",
   consent: "GPS is only used when you check in and check out of an active job.",
   appointment:
-    "Book a 30-minute online call whenever it suits you. We’ll discuss your experience, answer questions and explain how Mundoria works.",
+    "Choose a time for a 30-minute onboarding call before you submit. We’ll discuss your experience, answer questions and explain how Mundoria works.",
   ready:
     "Complete your checks at your own pace. We’ll review your evidence before activating your account.",
   emergency:
@@ -526,6 +526,33 @@ const PHOTO_GUIDE_TIPS = [
 
 type StepId = (typeof STEPS)[number]["id"];
 type FieldIssue = { field: string; message: string };
+
+function stepForApplicationField(field: string): StepId | undefined {
+  if (field.startsWith("dbs_")) return "dbs";
+  if (field.startsWith("utr_")) return "utr";
+  if (field.startsWith("insurance_")) return "insurance";
+  if (field.startsWith("emergency_") || field === "safety_acknowledged") return "emergency";
+  if (field.startsWith("right_to_work_") || field === "date_of_birth" || field === "id_document_url") return "identity";
+  if (field.startsWith("home_base") || field.startsWith("working_") || field === "transport_mode") return "coverage";
+  const steps: Record<string, StepId> = {
+    accuracy_confirmed: "agreements",
+    agreement_keys: "agreements",
+    availability: "work",
+    bio: "about",
+    equipment_ownership: "work",
+    full_name: "about",
+    headshot_url: "photo",
+    interview_scheduled_at: "appointment",
+    location_tracking_consent_accepted: "consent",
+    phone: "about",
+    products_ownership: "work",
+    services: "work",
+    skills_exam_answers: "quiz",
+    training_agreements: "quiz",
+    years_experience: "work",
+  };
+  return steps[field];
+}
 
 type AvailabilityDay = {
   day_of_week: number;
@@ -654,6 +681,7 @@ export function OnboardingWizard({
   const [saveFlash, setSaveFlash] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [draftRestored, setDraftRestored] = useState(false);
+  const [draftSaveFailed, setDraftSaveFailed] = useState(false);
   const [replacingAppointment, setReplacingAppointment] = useState(false);
   const [uploadingSlot, setUploadingSlot] = useState<DocSlotKey | null>(null);
   const [uploadProgress, setUploadProgress] = useState(0);
@@ -800,27 +828,28 @@ export function OnboardingWizard({
   const draftKey = `mundoria-cleaner-onboarding:${profile.id}`;
 
   useEffect(() => {
-    window.localStorage.removeItem("mundoria-cleaner-onboarding");
-    const saved = window.localStorage.getItem(draftKey);
-    if (saved) {
-      try {
+    try {
+      const saved = window.localStorage.getItem(draftKey);
+      const draft = saved ? (JSON.parse(saved) as Partial<OnboardingData>) : null;
+      if (draft && typeof draft === "object" && !Array.isArray(draft)) {
         setData((current) => {
-          const restored = sanitizeOnboardingData({
-            ...current,
-            ...(JSON.parse(saved) as Partial<OnboardingData>),
-            // Keep the server result when applying browser-only draft fields.
-            skills_exam_passed_check: initialSkillsExamPass || current.skills_exam_passed_check,
-          });
-          // A slot saved in an earlier visit may have passed since: drop it so
-          // the wizard never shows a past interview as booked.
-          return restored.interview_scheduled_at &&
-            !isBookableInterviewSlot(restored.interview_scheduled_at)
-            ? { ...restored, interview_scheduled_at: null }
-            : restored;
+          try {
+            const restored = sanitizeOnboardingData({
+              ...current,
+              ...draft,
+              skills_exam_passed_check: initialSkillsExamPass || current.skills_exam_passed_check,
+            });
+            return restored.interview_scheduled_at &&
+              !isBookableInterviewSlot(restored.interview_scheduled_at)
+              ? { ...restored, interview_scheduled_at: null }
+              : restored;
+          } catch {
+            return current;
+          }
         });
-      } catch {
-        window.localStorage.removeItem(draftKey);
       }
+    } catch {
+      setDraftSaveFailed(true);
     }
     setDraftRestored(true);
   }, [draftKey, initialSkillsExamPass]);
@@ -848,7 +877,12 @@ export function OnboardingWizard({
 
   useEffect(() => {
     if (!draftRestored || submitted) return;
-    window.localStorage.setItem(draftKey, JSON.stringify(data));
+    try {
+      window.localStorage.setItem(draftKey, JSON.stringify(data));
+      setDraftSaveFailed(false);
+    } catch {
+      setDraftSaveFailed(true);
+    }
   }, [data, draftKey, draftRestored, submitted]);
 
   useEffect(() => {
@@ -1262,6 +1296,7 @@ export function OnboardingWizard({
   }
 
   async function submit() {
+    if (submitting || uploadingSlot) return;
     const normalized = sanitizeOnboardingData(data);
 
     for (const step of STEPS) {
@@ -1276,7 +1311,7 @@ export function OnboardingWizard({
         setExpanded(step.id);
         setFieldIssue(validationError);
         setNotice({
-          message: `Still to do in “${step.label}”: ${validationError}`,
+          message: `Still to do in “${step.label}”. ${validationError.message}`,
           title: "Couldn’t submit your application",
         });
         return;
@@ -1302,6 +1337,8 @@ export function OnboardingWizard({
         application_reference?: string;
         code?: string;
         error?: string;
+        field?: string;
+        interview_scheduled_at?: string | null;
       };
 
       if (!response.ok) {
@@ -1312,7 +1349,10 @@ export function OnboardingWizard({
         setFieldIssue(null);
         if (result.code === "skills_check_required") {
           setData((current) => ({ ...current, skills_exam_passed_check: false }));
-          setExpanded("quiz");
+          toggleStep("quiz");
+        } else if (result.field) {
+          const step = stepForApplicationField(result.field);
+          if (step) toggleStep(step);
         }
         setNotice({
           message: result.error ?? "Try again in a moment.",
@@ -1321,8 +1361,14 @@ export function OnboardingWizard({
         return;
       }
 
-      window.localStorage.removeItem("mundoria-cleaner-onboarding");
-      window.localStorage.removeItem(draftKey);
+      try {
+        window.localStorage.removeItem(draftKey);
+      } catch {
+        // The server already has the application.
+      }
+      if (result.interview_scheduled_at !== undefined) {
+        setData((current) => ({ ...current, interview_scheduled_at: result.interview_scheduled_at ?? null }));
+      }
       setApplicationReference(result.application_reference ?? null);
       setSubmitted(true);
     } catch (submitError) {
@@ -1467,6 +1513,8 @@ export function OnboardingWizard({
     setSavedNote(
       preview
         ? "Preview only, nothing is saved."
+        : draftSaveFailed
+          ? "This browser couldn’t save your draft. Keep this page open until you submit."
         : "Your draft is saved in this browser. Come back on this device to finish and submit for review.",
     );
   }
@@ -1493,7 +1541,7 @@ export function OnboardingWizard({
           ? "Back to final agreements"
           : data.interview_scheduled_at
             ? "Save and continue"
-            : "Continue without booking"
+            : "Choose a time later"
         : activeStep.id === "ready"
           ? "Open next check"
           : isChecklistTaskId(activeStep.id)
@@ -1959,6 +2007,11 @@ export function OnboardingWizard({
                 <ActionError message={notice.message} title={notice.title} />
               </div>
             ) : null}
+            {draftSaveFailed && !preview ? (
+              <p className="mt-4 text-sm font-medium text-[#5a5470]" role="status">
+                This browser couldn’t save your draft. Keep this page open until you submit.
+              </p>
+            ) : null}
             {previewNote ? (
               <p className="mt-4 rounded-md bg-emerald-50 p-3 text-sm text-emerald-800">
                 {previewNote}
@@ -1993,7 +2046,7 @@ export function OnboardingWizard({
                 </button>
                 <Button
                   className="rounded-xl bg-[#312c79] px-6 hover:bg-[#271f5c]"
-                  disabled={submitting}
+                  disabled={submitting || Boolean(uploadingSlot)}
                   onClick={goContinue}
                   size="lg"
                 >
@@ -2023,7 +2076,7 @@ export function OnboardingWizard({
           </button>
           <Button
             className="h-12 flex-1 rounded-xl bg-[#312c79] touch-manipulation hover:bg-[#271f5c]"
-            disabled={submitting}
+            disabled={submitting || Boolean(uploadingSlot)}
             onClick={goContinue}
             size="lg"
           >

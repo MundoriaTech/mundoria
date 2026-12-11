@@ -569,8 +569,8 @@ function CleanerAccountBanner({ cleaner }: { cleaner: CleanerProfile }) {
       ? "Your onboarding call didn’t lead to approval this time. Mundoria will follow up with next steps. You can still update your profile."
       : awaitingInterview
         ? cleaner.interview_scheduled_at
-          ? `Your 30-minute onboarding call is booked for ${formatInterviewSlot(cleaner.interview_scheduled_at)}. We’ll use the phone number on your profile.`
-          : "Thanks for submitting. Keep your appointment free - we’ll use the phone number on your profile."
+          ? `Your 30-minute onboarding call is booked for ${formatInterviewSlot(cleaner.interview_scheduled_at)}. Check your booking email for how to join.`
+          : "Thanks for submitting. We’ll be in touch to arrange your onboarding call."
         : cleaner.status === "in_training"
           ? "Mundoria has put your application on hold. You can still update your profile. Job offers appear after you’re approved."
           : "You can explore your dashboard and update your profile. New job offers will appear after Mundoria approves your application. Payout setup opens on your dashboard once you’re approved.";

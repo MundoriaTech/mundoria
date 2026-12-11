@@ -4,6 +4,7 @@ import { parseDocumentUrls } from "@/lib/cleaner/document-urls";
 export type CleanerApprovalRow = {
   dbs_document_status?: string | null;
   dbs_document_url?: string | null;
+  dbs_verified?: boolean | null;
   headshot_status?: string | null;
   headshot_url?: string | null;
   id_document_status?: string | null;
@@ -12,6 +13,8 @@ export type CleanerApprovalRow = {
   insurance_expiry_date?: string | null;
   insurance_status?: string | null;
   interview_status?: string | null;
+  onboarding_complete?: boolean | null;
+  right_to_work_expires_on?: string | null;
   right_to_work_restriction?: string | null;
   right_to_work_route?: string | null;
   right_to_work_status?: string | null;
@@ -30,9 +33,8 @@ function hasFile(value: string | null | undefined) {
  * the approve action (which refuses while anything is listed) and by the
  * admin page, so the button and the server always agree.
  *
- * Uploaded documents must each be approved. DBS, insurance and a UTR proof
- * file are optional, so not uploading one doesn't block; ID, headshot, a UTR
- * (number or proof) and right to work are always needed.
+ * Cleaners can submit while checks are outstanding. Approval checks their
+ * interview, training, ID, headshot, UTR, DBS, insurance and right to work.
  */
 export function cleanerApprovalBlockers(
   row: CleanerApprovalRow | null | undefined,
@@ -40,6 +42,7 @@ export function cleanerApprovalBlockers(
 ): string[] {
   if (!row) return ["Cleaner profile not found"];
   const blockers: string[] = [];
+  if (row.onboarding_complete === false) blockers.push("Application submission");
   if (row.interview_status !== "completed") blockers.push("Onboarding call");
   // Training / induction = online skills exam + charter (ADM-09.01).
   if (!row.skills_exam_passed) blockers.push("Training / induction");
@@ -56,21 +59,23 @@ export function cleanerApprovalBlockers(
     blockers.push("UTR (not provided)");
   }
 
-  if (hasFile(row.dbs_document_url) && row.dbs_document_status !== "verified") {
+  if (!hasFile(row.dbs_document_url)) blockers.push("DBS (not uploaded)");
+  else if (row.dbs_document_status !== "verified" || !row.dbs_verified) {
     blockers.push("DBS");
   }
 
-  if (row.insurance_certificate_url) {
-    if (row.insurance_status !== "verified") blockers.push("Insurance");
-    else if (row.insurance_expiry_date && String(row.insurance_expiry_date) < today) {
-      blockers.push("Insurance (expired: ask for the renewed certificate)");
-    }
+  if (!hasFile(row.insurance_certificate_url)) blockers.push("Insurance (not uploaded)");
+  else if (row.insurance_status !== "verified") blockers.push("Insurance");
+  else if (row.insurance_expiry_date && row.insurance_expiry_date < today) {
+    blockers.push("Insurance (expired: ask for the renewed certificate)");
   }
 
   if (!row.right_to_work_route) {
     blockers.push("Right to work (not provided yet)");
   } else if (row.right_to_work_status !== "verified") {
     blockers.push("Right to work");
+  } else if (row.right_to_work_expires_on && row.right_to_work_expires_on < today) {
+    blockers.push("Right to work (expired)");
   } else if (
     row.right_to_work_route === "share_code" &&
     row.right_to_work_restriction !== "unrestricted" &&

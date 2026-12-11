@@ -524,9 +524,9 @@ export function CleanerProfileForm({
             </div>
           </section>
 
-          <InfoRequestCard flags={cleaner.verification_flags} />
+          <InfoRequestCard flags={initialCleaner.verification_flags} />
 
-          <section className="flex flex-col gap-4 rounded-[22px] bg-white p-4 sm:p-5">
+          <section className="flex flex-col gap-4 rounded-[22px] bg-white p-4 sm:p-5" id="documents">
             <SectionBanner title="Documents" />
             <p className="m-0 text-[13px] leading-[1.45] text-[#6B6B70]">
               Mundoria reviews each document separately. If one needs another
@@ -534,11 +534,11 @@ export function CleanerProfileForm({
             </p>
             <div className="grid gap-3">
               {CLEANER_DOCUMENT_KINDS.map((kind) => {
-                const docStatus = cleaner[
+                const docStatus = initialCleaner[
                   documentStatusColumn(kind)
                 ] as DocumentReviewStatus;
                 const review = documentReviewNoteFor(
-                  cleaner.verification_flags,
+                  initialCleaner.verification_flags,
                   kind,
                 );
                 return (
@@ -564,19 +564,17 @@ export function CleanerProfileForm({
                         {cleanerFacingDocStatus(docStatus)}
                       </p>
                     </div>
-                    {review?.note &&
-                    (docStatus === "rejected" ||
-                      review.decision === "rejected") ? (
+                    {review?.note && docStatus === "rejected" ? (
                       <p className="m-0 mt-2 text-[13px] leading-5 text-[#6B6B70]">
                         {review.note}
                       </p>
                     ) : null}
                     {kind !== "headshot" &&
                     docStatus === "verified" &&
-                    documentRenewableEarly(kind, cleaner) ? (
+                    documentRenewableEarly(kind, initialCleaner) ? (
                       <p className="m-0 mt-2 text-[13px] leading-5 text-amber-800">
                         {kind === "dbs" ? "Renewal due" : "Runs out"} on{" "}
-                        {new Date(`${documentDueDate(kind, cleaner)}T12:00:00Z`).toLocaleDateString("en-GB", {
+                        {new Date(`${documentDueDate(kind, initialCleaner)}T12:00:00Z`).toLocaleDateString("en-GB", {
                           day: "numeric",
                           month: "long",
                           year: "numeric",
@@ -584,25 +582,24 @@ export function CleanerProfileForm({
                         . Upload the new one now so you keep receiving jobs.
                       </p>
                     ) : null}
-                    {kind !== "headshot" &&
-                    (docStatus === "rejected" ||
+                    {docStatus === "rejected" ||
                       docStatus === "missing" ||
                       docStatus === "expired" ||
                       docStatus === "pending" ||
                       !docStatus ||
-                      (docStatus === "verified" && documentRenewableEarly(kind, cleaner))) ? (
+                      (docStatus === "verified" && documentRenewableEarly(kind, initialCleaner)) ? (
                       <ReplaceDocument
                         initial={
                           kind === "right_to_work"
                             ? {
-                                date_of_birth: cleaner.date_of_birth,
+                                date_of_birth: initialCleaner.date_of_birth,
                                 right_to_work_expires_on:
-                                  cleaner.right_to_work_expires_on,
-                                right_to_work_route: cleaner.right_to_work_route,
+                                  initialCleaner.right_to_work_expires_on,
+                                right_to_work_route: initialCleaner.right_to_work_route,
                                 right_to_work_share_code:
-                                  cleaner.right_to_work_share_code,
+                                  initialCleaner.right_to_work_share_code,
                                 right_to_work_visa_type:
-                                  cleaner.right_to_work_visa_type,
+                                  initialCleaner.right_to_work_visa_type,
                               }
                             : undefined
                         }

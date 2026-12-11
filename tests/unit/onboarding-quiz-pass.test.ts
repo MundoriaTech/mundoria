@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { onboardingChecksForTests } from "../../components/cleaner/onboarding-wizard";
+import { cleanerApprovalBlockers, type CleanerApprovalRow } from "../../lib/admin/cleaner-approval";
 import { checkOnboardingSkillsExam } from "../../lib/cleaner/skills-exam-attempts";
 import { CHARTER_AGREEMENTS, SKILLS_EXAM_QUESTIONS } from "../../lib/cleaner/skills-exam";
 
@@ -91,4 +92,36 @@ test("application submission still requires a pass when there is no recorded res
   const recentFailures = [0, 1, 2].map((minutes) => new Date(Date.now() - minutes * 60_000).toISOString());
   const result = await checkOnboardingSkillsExam(skillsAdmin(null, recentFailures), "applicant", {});
   assert.equal(result.outcome, "locked");
+});
+
+test("approval and job eligibility agree on missing checks after an application is submitted", () => {
+  const complete: CleanerApprovalRow = {
+    onboarding_complete: true,
+    interview_status: "completed",
+    skills_exam_passed: true,
+    headshot_url: "applicant/photo.jpg",
+    headshot_status: "verified",
+    id_document_url: "applicant/id.pdf",
+    id_document_status: "verified",
+    utr_number: "1234567890",
+    dbs_document_url: "applicant/dbs.pdf",
+    dbs_document_status: "verified",
+    dbs_verified: true,
+    insurance_certificate_url: "applicant/insurance.pdf",
+    insurance_status: "verified",
+    insurance_expiry_date: "2027-06-01",
+    right_to_work_route: "british_irish",
+    right_to_work_status: "verified",
+  };
+  const today = "2026-12-11";
+  assert.deepEqual(cleanerApprovalBlockers(complete, today), []);
+  assert.deepEqual(cleanerApprovalBlockers({ ...complete, dbs_document_url: null, insurance_certificate_url: null }, today), [
+    "DBS (not uploaded)", "Insurance (not uploaded)",
+  ]);
+  assert.deepEqual(cleanerApprovalBlockers({ ...complete, onboarding_complete: false, dbs_verified: false }, today), [
+    "Application submission", "DBS",
+  ]);
+  assert.deepEqual(cleanerApprovalBlockers({ ...complete, right_to_work_expires_on: "2026-12-10" }, today), [
+    "Right to work (expired)",
+  ]);
 });

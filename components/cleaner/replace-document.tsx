@@ -65,6 +65,7 @@ export function ReplaceDocument({
     setBusy(true);
     try {
       const supabase = createBrowserClient();
+      const bucket = kind === "headshot" ? "avatars" : "cleaner-documents";
       const uploadFiles = async () => {
         const paths: string[] = [];
         for (let index = 0; index < files.length; index += 1) {
@@ -76,17 +77,21 @@ export function ReplaceDocument({
             return null;
           }
           const file = prepared.file;
+          if (kind === "headshot" && (!file.type.startsWith("image/") || file.size > 5 * 1024 * 1024)) {
+            setError("Choose a photo that is 5 MB or smaller.");
+            return null;
+          }
           const safeName = sanitiseCleanerUploadFileName(file.name);
           const path = `${userId}/${kind}-replacement-${Date.now()}-${index + 1}-${safeName}`;
           let { error: uploadError } = await supabase.storage
-            .from("cleaner-documents")
+            .from(bucket)
             .upload(path, file, { upsert: false });
           if (uploadError && /row-level security|unauthori|jwt|token|403|401/i.test(uploadError.message)) {
             // A stale browser session sends the upload unsigned and storage
             // refuses it. Refresh the session and try once more.
             await supabase.auth.refreshSession().catch(() => undefined);
             ({ error: uploadError } = await supabase.storage
-              .from("cleaner-documents")
+              .from(bucket)
               .upload(path, file, { upsert: false }));
           }
           if (uploadError) {
@@ -170,6 +175,8 @@ export function ReplaceDocument({
       setOpen(false);
       setFiles([]);
       router.refresh();
+    } catch {
+      setError("Couldn’t send the document. Check your connection and try again.");
     } finally {
       setBusy(false);
     }
@@ -183,7 +190,11 @@ export function ReplaceDocument({
         type="button"
         variant="outline"
       >
-        {kind === "right_to_work" ? "Add or update right to work" : "Upload a new one"}
+        {kind === "right_to_work"
+          ? "Add or update right to work"
+          : kind === "headshot"
+            ? "Upload a new profile photo for review"
+            : "Upload a new one"}
       </Button>
     );
   }
@@ -275,7 +286,7 @@ export function ReplaceDocument({
       ) : (
         <>
           <Input
-            accept="image/*,application/pdf"
+            accept={kind === "headshot" ? "image/*" : "image/*,application/pdf"}
             multiple={MULTI_PAGE.includes(kind)}
             onChange={(event) => setFiles(Array.from(event.target.files ?? []))}
             type="file"

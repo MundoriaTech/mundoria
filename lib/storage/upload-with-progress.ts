@@ -24,6 +24,7 @@ export function uploadWithProgress({
   return new Promise<void>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", endpoint);
+    xhr.timeout = 5 * 60 * 1000;
     xhr.setRequestHeader("Authorization", `Bearer ${accessToken}`);
     xhr.setRequestHeader("apikey", anonKey);
     xhr.setRequestHeader("x-upsert", "false");
@@ -53,6 +54,7 @@ export function uploadWithProgress({
     };
 
     xhr.onerror = () => reject(new Error("Upload failed. Check your connection and try again."));
+    xhr.ontimeout = () => reject(new Error("The upload timed out. Try again with a stronger connection or a smaller file."));
     xhr.onabort = () => reject(new Error("Upload cancelled."));
     xhr.send(file);
   });
