@@ -3,6 +3,11 @@ import { loadCronHealth } from "@/lib/admin/system-health";
 import { dbsRenewalDate } from "@/lib/cleaner/document-due";
 import { callsConfigured } from "@/lib/outreach/config";
 import { voiceHealth } from "@/lib/outreach/voice";
+import {
+  HOLD_ALERT_AFTER_DAYS,
+  isCheckoutOverdue,
+  isHoldNearingExpiry,
+} from "@/lib/payments/hold-guard";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { zohoSyncBacklog } from "@/lib/zoho/sync-jobs";
 
@@ -24,6 +29,9 @@ import { zohoSyncBacklog } from "@/lib/zoho/sync-jobs";
 export const ACTION_ITEM_TYPES = [
   "preauth_failed",
   "capture_failed",
+  "hold_expiring",
+  "hold_expired",
+  "checkout_overdue",
   "payout_failed",
   "no_cleaner",
   "cleaner_no_show",
@@ -190,10 +198,11 @@ async function captureFailedSignals(): Promise<ActionItemSignal[]> {
   const admin = createAdminClient();
   // Only after three daily retries are exhausted (no further schedule) and
   // the amount has not been written off (ADM-11.02).
+  // Hold-expired bookings use their own type so wording stays accurate.
   const { data } = await admin
     .from("bookings")
     .select(
-      "id, customer_id, cleaner_id, scheduled_date, scheduled_start_time, payment_capture_attempt_count",
+      "id, customer_id, cleaner_id, scheduled_date, scheduled_start_time, payment_capture_attempt_count, payment_capture_failure_reason",
     )
     .not("payment_capture_failed_at", "is", null)
     .is("payment_capture_scheduled_for", null)
@@ -202,17 +211,141 @@ async function captureFailedSignals(): Promise<ActionItemSignal[]> {
     .neq("payment_status", "released")
     .neq("status", "cancelled")
     .limit(500);
-  return (data ?? []).map((booking) => ({
-    bookingId: booking.id,
-    cleanerId: booking.cleaner_id,
-    customerId: booking.customer_id,
-    dedupeKey: `capture_failed:${booking.id}`,
-    detail: `Capturing the payment failed three times after the visit on ${visitLabel(booking.scheduled_date, booking.scheduled_start_time)}. The clean is done but Mundoria has not been paid — send a payment link or write the amount off.`,
-    dueAt: null,
-    priority: "high",
-    title: "Payment capture failed",
-    type: "capture_failed",
-  }));
+  return (data ?? [])
+    .filter(
+      (booking) =>
+        !String(booking.payment_capture_failure_reason ?? "").includes(
+          "Card hold expired",
+        ),
+    )
+    .map((booking) => ({
+      bookingId: booking.id,
+      cleanerId: booking.cleaner_id,
+      customerId: booking.customer_id,
+      dedupeKey: `capture_failed:${booking.id}`,
+      detail: `Capturing the payment failed three times after the visit on ${visitLabel(booking.scheduled_date, booking.scheduled_start_time)}. The clean is done but Mundoria has not been paid — send a payment link or write the amount off.`,
+      dueAt: null,
+      priority: "high",
+      title: "Payment capture failed",
+      type: "capture_failed",
+    }));
+}
+
+async function holdExpiringSignals(): Promise<ActionItemSignal[]> {
+  const admin = createAdminClient();
+  const { data } = await admin
+    .from("bookings")
+    .select(
+      "id, customer_id, cleaner_id, scheduled_date, scheduled_start_time, payment_authorized_at, payment_capture_scheduled_for, amount_total",
+    )
+    .eq("payment_status", "held")
+    .is("payment_capture_scheduled_for", null)
+    .not("payment_authorized_at", "is", null)
+    .not("status", "in", "(cancelled,completed)")
+    .limit(500);
+  const now = Date.now();
+  return (data ?? [])
+    .filter((booking) =>
+      isHoldNearingExpiry({
+        authorizedAt: booking.payment_authorized_at,
+        captureScheduledFor: booking.payment_capture_scheduled_for,
+        now,
+      }),
+    )
+    .map((booking) => {
+      const authorizedAt = Date.parse(String(booking.payment_authorized_at));
+      const expiresAt = Number.isFinite(authorizedAt)
+        ? new Date(authorizedAt + 7 * DAY_MS)
+        : null;
+      return {
+        bookingId: booking.id,
+        cleanerId: booking.cleaner_id,
+        customerId: booking.customer_id,
+        dedupeKey: `hold_expiring:${booking.id}`,
+        detail: `A £${(Number(booking.amount_total ?? 0) / 100).toFixed(2)} card hold for the visit on ${visitLabel(booking.scheduled_date, booking.scheduled_start_time)} is ${HOLD_ALERT_AFTER_DAYS}+ days old and capture has not been scheduled yet (usually after cleaner checkout). If Stripe’s hold expires, the money goes back to the customer automatically.`,
+        dueAt: expiresAt?.toISOString() ?? null,
+        priority: "urgent",
+        title: "Card hold nearing Stripe expiry",
+        type: "hold_expiring",
+      } satisfies ActionItemSignal;
+    });
+}
+
+async function holdExpiredSignals(): Promise<ActionItemSignal[]> {
+  const admin = createAdminClient();
+  const { data } = await admin
+    .from("bookings")
+    .select(
+      "id, customer_id, cleaner_id, scheduled_date, scheduled_start_time, amount_total, payment_capture_failure_reason",
+    )
+    .eq("payment_status", "unpaid")
+    .not("payment_capture_failed_at", "is", null)
+    .is("payment_write_off_at", null)
+    .neq("status", "cancelled")
+    .limit(500);
+  return (data ?? [])
+    .filter((booking) =>
+      String(booking.payment_capture_failure_reason ?? "").includes(
+        "Card hold expired",
+      ),
+    )
+    .map((booking) => ({
+      bookingId: booking.id,
+      cleanerId: booking.cleaner_id,
+      customerId: booking.customer_id,
+      dedupeKey: `hold_expired:${booking.id}`,
+      detail: `The £${(Number(booking.amount_total ?? 0) / 100).toFixed(2)} card hold for the visit on ${visitLabel(booking.scheduled_date, booking.scheduled_start_time)} was released by Stripe before Mundoria charged it. Confirm whether the clean happened, then send a payment link or write the amount off.`,
+      dueAt: null,
+      priority: "urgent",
+      title: "Card hold expired — money returned to customer",
+      type: "hold_expired",
+    }));
+}
+
+async function checkoutOverdueSignals(): Promise<ActionItemSignal[]> {
+  const admin = createAdminClient();
+  const today = new Date().toISOString().slice(0, 10);
+  const from = new Date(Date.now() - 2 * DAY_MS).toISOString().slice(0, 10);
+  const { data } = await admin
+    .from("bookings")
+    .select(
+      "id, customer_id, cleaner_id, scheduled_date, scheduled_start_time, cleaner_marked_complete_at, payment_status, status",
+    )
+    .eq("payment_status", "held")
+    .in("status", [
+      "confirmed",
+      "cleaner_en_route",
+      "in_progress",
+      "awaiting_customer_confirmation",
+    ])
+    .is("cleaner_marked_complete_at", null)
+    .gte("scheduled_date", from)
+    .lte("scheduled_date", today)
+    .limit(500);
+  const now = Date.now();
+  return (data ?? [])
+    .filter((booking) =>
+      isCheckoutOverdue({
+        cleanerMarkedCompleteAt: booking.cleaner_marked_complete_at,
+        now,
+        scheduledDate: booking.scheduled_date,
+        scheduledStartTime: String(booking.scheduled_start_time),
+      }),
+    )
+    .map((booking) => ({
+      bookingId: booking.id,
+      cleanerId: booking.cleaner_id,
+      customerId: booking.customer_id,
+      dedupeKey: `checkout_overdue:${booking.id}`,
+      detail: `The visit on ${visitLabel(booking.scheduled_date, booking.scheduled_start_time)} still has no cleaner checkout. Capture only schedules after checkout — without it the card hold can expire and Stripe returns the money to the customer.`,
+      dueAt: visitStart(
+        booking.scheduled_date,
+        booking.scheduled_start_time,
+      )?.toISOString() ?? null,
+      priority: "high",
+      title: "Cleaner checkout overdue",
+      type: "checkout_overdue",
+    }));
 }
 
 async function payoutFailedSignals(): Promise<ActionItemSignal[]> {
@@ -522,6 +655,9 @@ const PRODUCERS: Array<{
 }> = [
   { run: preauthFailedSignals, type: "preauth_failed" },
   { run: captureFailedSignals, type: "capture_failed" },
+  { run: holdExpiringSignals, type: "hold_expiring" },
+  { run: holdExpiredSignals, type: "hold_expired" },
+  { run: checkoutOverdueSignals, type: "checkout_overdue" },
   { run: payoutFailedSignals, type: "payout_failed" },
   { run: noCleanerSignals, type: "no_cleaner" },
   { run: noShowSignals, type: "cleaner_no_show" },

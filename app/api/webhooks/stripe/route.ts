@@ -204,6 +204,24 @@ export async function POST(request: Request) {
       }
       break;
     }
+    case "payment_intent.canceled": {
+      // Uncaptured holds expire (~7 days) or are cancelled: keep Mundoria in
+      // sync so we do not keep showing "held" after Stripe returned the money.
+      const intent = event.data.object;
+      const bookingId =
+        typeof intent.metadata?.booking_id === "string"
+          ? intent.metadata.booking_id
+          : null;
+      const { syncCanceledHeldPaymentIntent } = await import(
+        "@/lib/payments/hold-guard"
+      );
+      await syncCanceledHeldPaymentIntent({
+        bookingId,
+        cancellationReason: intent.cancellation_reason ?? null,
+        intentId: intent.id,
+      });
+      break;
+    }
     case "payout.failed": {
       const payout = event.data.object;
       const payoutId = payout.metadata?.payout_id;
