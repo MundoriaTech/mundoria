@@ -262,7 +262,7 @@ async function holdExpiringSignals(): Promise<ActionItemSignal[]> {
         cleanerId: booking.cleaner_id,
         customerId: booking.customer_id,
         dedupeKey: `hold_expiring:${booking.id}`,
-        detail: `A £${(Number(booking.amount_total ?? 0) / 100).toFixed(2)} card hold for the visit on ${visitLabel(booking.scheduled_date, booking.scheduled_start_time)} is ${HOLD_ALERT_AFTER_DAYS}+ days old and capture has not been scheduled yet (usually after cleaner checkout). If Stripe’s hold expires, the money goes back to the customer automatically.`,
+        detail: `A £${(Number(booking.amount_total ?? 0) / 100).toFixed(2)} card hold for the visit on ${visitLabel(booking.scheduled_date, booking.scheduled_start_time)} is ${HOLD_ALERT_AFTER_DAYS}+ days old and capture has not been scheduled yet. If Stripe’s hold expires, the money goes back to the customer automatically.`,
         dueAt: expiresAt?.toISOString() ?? null,
         priority: "urgent",
         title: "Card hold nearing Stripe expiry",
@@ -337,7 +337,7 @@ async function checkoutOverdueSignals(): Promise<ActionItemSignal[]> {
       cleanerId: booking.cleaner_id,
       customerId: booking.customer_id,
       dedupeKey: `checkout_overdue:${booking.id}`,
-      detail: `The visit on ${visitLabel(booking.scheduled_date, booking.scheduled_start_time)} still has no cleaner checkout. Capture only schedules after checkout — without it the card hold can expire and Stripe returns the money to the customer.`,
+      detail: `The visit on ${visitLabel(booking.scheduled_date, booking.scheduled_start_time)} still has no cleaner checkout. Payment is still scheduled for the day after the booked visit; checkout is needed so the job is marked finished.`,
       dueAt: visitStart(
         booking.scheduled_date,
         booking.scheduled_start_time,

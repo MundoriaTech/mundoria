@@ -172,7 +172,7 @@ export async function authorizeBookingPayment(
   const { data: booking } = await admin
     .from("bookings")
     .select(
-      "id,customer_id,amount_total,payment_status,status,stripe_payment_intent_id,stripe_payment_method_id,cleaner_id",
+      "id,customer_id,amount_total,payment_status,status,scheduled_date,scheduled_start_time,stripe_payment_intent_id,stripe_payment_method_id,cleaner_id",
     )
     .eq("id", bookingId)
     .single();
@@ -243,6 +243,9 @@ export async function authorizeBookingPayment(
             stripe_payment_method_id: paymentMethodId,
           })
           .eq("id", bookingId);
+        if (existing.status === "requires_capture") {
+          await scheduleNextDayCapture(bookingId).catch(() => undefined);
+        }
         return { authorized: true, intentId: existing.id };
       }
       // Cancel a stale non-held intent so the next attempt can create a fresh one.
@@ -354,6 +357,10 @@ export async function authorizeBookingPayment(
       })
       .eq("id", bookingId);
 
+    if (intent.status === "requires_capture") {
+      await scheduleNextDayCapture(bookingId).catch(() => undefined);
+    }
+
     return { authorized: true, intentId: intent.id };
   } catch (error) {
     const stripeError =
@@ -432,14 +439,50 @@ export async function maybeAuthorizeBookingIfDue(bookingId: string) {
   return authorizeBookingPayment(bookingId);
 }
 
-/** After checkout: keep the hold and schedule next-day UK capture. */
-export async function scheduleNextDayCapture(bookingId: string) {
+/**
+ * UK capture time on the calendar day after the visit.
+ * Payment does not depend on cleaner check-in/out; checkout may still mark the
+ * visit complete for ops, but the charge is tied to the booked visit day.
+ */
+export async function captureTimeAfterVisit(
+  scheduledDate: string,
+  scheduledStartTime?: string | null,
+) {
   const settings = await getPaymentTimingSettings();
-  const captureAt = nextDayCaptureAtUk({
+  const startClock = String(scheduledStartTime ?? "12:00").slice(0, 5);
+  const visit =
+    bookingStartUtc(scheduledDate, startClock) ??
+    new Date(`${scheduledDate}T12:00:00.000Z`);
+  return nextDayCaptureAtUk({
+    from: visit,
     hour: settings.payment_capture_hour_uk,
     minute: settings.payment_capture_minute_uk,
   });
+}
+
+/** Schedule next-day UK capture from the visit date (idempotent; keeps an earlier time). */
+export async function scheduleNextDayCapture(bookingId: string) {
   const admin = createAdminClient();
+  const { data: booking } = await admin
+    .from("bookings")
+    .select(
+      "id,scheduled_date,scheduled_start_time,payment_status,payment_capture_scheduled_for",
+    )
+    .eq("id", bookingId)
+    .maybeSingle();
+  if (!booking || booking.payment_status !== "held") return null;
+
+  const captureAt = await captureTimeAfterVisit(
+    booking.scheduled_date,
+    booking.scheduled_start_time,
+  );
+  const existingMs = booking.payment_capture_scheduled_for
+    ? Date.parse(booking.payment_capture_scheduled_for)
+    : NaN;
+  if (Number.isFinite(existingMs) && existingMs <= captureAt.getTime()) {
+    return new Date(existingMs);
+  }
+
   await admin
     .from("bookings")
     .update({
@@ -448,6 +491,25 @@ export async function scheduleNextDayCapture(bookingId: string) {
     .eq("id", bookingId)
     .eq("payment_status", "held");
   return captureAt;
+}
+
+/** Cron: held bookings that never got a capture time (legacy / race) get one. */
+export async function scheduleMissingCapturesForHeldBookings(limit = 50) {
+  const admin = createAdminClient();
+  const { data } = await admin
+    .from("bookings")
+    .select("id")
+    .eq("payment_status", "held")
+    .is("payment_capture_scheduled_for", null)
+    .neq("status", "cancelled")
+    .limit(limit);
+
+  let scheduled = 0;
+  for (const row of data ?? []) {
+    const at = await scheduleNextDayCapture(row.id);
+    if (at) scheduled += 1;
+  }
+  return { scheduled, scanned: data?.length ?? 0 };
 }
 
 /**

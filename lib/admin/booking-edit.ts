@@ -11,6 +11,7 @@ import {
 } from "@/lib/customer/services";
 import { setupFeeForHours } from "@/lib/bookings/setup-fee";
 import { splitBookingAmount } from "@/lib/payments/cleaner-pay";
+import { captureTimeAfterVisit } from "@/lib/payments/lifecycle";
 import type { createAdminClient } from "@/lib/supabase/admin";
 import type { Address, CleaningStandard, ServiceType } from "@/types/customer";
 
@@ -229,6 +230,10 @@ export async function planBookingEdit(
       from: `${oldDate} ${oldTime}`,
       to: `${newDate} ${newTime}`,
     });
+    if (booking.payment_status === "held") {
+      const captureAt = await captureTimeAfterVisit(newDate, newTime);
+      updates.payment_capture_scheduled_for = captureAt.toISOString();
+    }
   }
 
   let newAddress = oldAddress;
