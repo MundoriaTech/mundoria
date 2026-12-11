@@ -9,11 +9,9 @@ void openCleanerInbox(BuildContext context, MundoriaSession session) {
   );
 }
 
-void openOnboarding(BuildContext context, MundoriaSession session) {
+void openOnboarding(BuildContext context) {
   Navigator.of(context).push(
-    MaterialPageRoute<void>(
-      builder: (_) => OnboardingPage(session: session),
-    ),
+    MaterialPageRoute<void>(builder: (_) => const OnboardingPage()),
   );
 }
 
@@ -417,373 +415,55 @@ class _DiaryBoardState extends State<DiaryBoard> {
 }
 
 class OnboardingPage extends StatefulWidget {
-  const OnboardingPage({super.key, required this.session});
+  const OnboardingPage({super.key, this.openUrl = openExternalUrl});
 
-  final MundoriaSession session;
+  final Future<void> Function(String) openUrl;
 
   @override
   State<OnboardingPage> createState() => _OnboardingPageState();
 }
 
-class _ExamQuestion {
-  const _ExamQuestion(this.id, this.prompt, this.options);
-  final String id;
-  final String prompt;
-  final List<String> options;
-}
-
-const _exam = [
-  _ExamQuestion('dbs', 'Before working in customer homes, Mundoria expects cleaners to have:', [
-    'A clear DBS check on file',
-    'Only a verbal reference',
-    'No background check if experienced',
-    'A driving licence only',
-  ]),
-  _ExamQuestion('supplies', 'Unless the booking says otherwise, who usually brings cleaning products and tools?', [
-    'The customer always provides everything',
-    'The cleaner, unless the booking notes say otherwise',
-    'Mundoria delivers a kit to every job',
-    'Neighbours may lend supplies',
-  ]),
-  _ExamQuestion('accept', 'When you receive a job offer, you should:', [
-    'Ignore it - Mundoria will auto-assign',
-    'Accept or decline within the respond-by window',
-    'Message the customer off-platform first',
-    'Show up without confirming',
-  ]),
-  _ExamQuestion('offplatform', 'Taking payment or arranging future cleans outside Mundoria is:', [
-    'Allowed if the customer asks',
-    'Fine after the first session',
-    'Against platform rules',
-    'Required for cash jobs',
-  ]),
-  _ExamQuestion('checkin', 'Check-in / check-out location sharing is used to:', [
-    'Track you all day for marketing',
-    'Create an audit trail for arrival and completion disputes',
-    'Share your live location with all customers forever',
-    'Replace messaging entirely',
-  ]),
-  _ExamQuestion('damage', 'If something is damaged or goes wrong during a clean, you should:', [
-    'Leave without saying anything',
-    'Only tell friends',
-    'Report it honestly via Mundoria as soon as practical',
-    'Offer a private cash refund off-platform',
-  ]),
-  _ExamQuestion('noshow', 'If you cannot make a confirmed booking, you should:', [
-    'Not respond and hope it goes away',
-    'Tell Mundoria as early as you can so the customer can be protected',
-    'Send a personal WhatsApp only',
-    'Arrive late without notice',
-  ]),
-  _ExamQuestion('standard', 'A high-quality clean usually means:', [
-    'Rushing through to maximise jobs per day',
-    'Following the booking brief, checklist, and agreed rooms carefully',
-    'Skipping bathrooms if short on time',
-    'Using whatever product the customer has, even if unsafe',
-  ]),
-];
-
-class _AvailabilityDay {
-  _AvailabilityDay(this.name);
-
-  final String name;
-  bool on = true;
-  final start = TextEditingController(text: '08:00');
-  final end = TextEditingController(text: '18:00');
-
-  void dispose() {
-    start.dispose();
-    end.dispose();
-  }
-}
-
 class _OnboardingPageState extends State<OnboardingPage> {
-  final _name = TextEditingController();
-  final _phone = TextEditingController();
-  final _bio = TextEditingController();
-  final _years = TextEditingController(text: '1');
-  final _utr = TextEditingController();
-  final _areas = TextEditingController(text: 'B29');
-  final _days = [
-    for (final name in ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'])
-      _AvailabilityDay(name),
-  ];
-  final _answers = <String, int>{};
-  String? _slot;
-  String _payout = 'weekly';
-  bool _consent = false;
-  bool _busy = false;
-  String? _status;
-  String? _dbs;
-  String? _idDoc;
-  String? _headshot;
-  List<Map<String, dynamic>> _slots = const [];
-  final Set<String> _services = {'regular'};
+  bool _opening = false;
+  String? _error;
 
-  @override
-  void initState() {
-    super.initState();
-    final profile = widget.session.profile;
-    _name.text = profile?.fullName ?? '';
-    _phone.text = profile?.phone ?? '';
-    _loadSlots();
-  }
-
-  Future<void> _loadSlots() async {
-    try {
-      final body = await MundoriaApi(widget.session).get('/api/cleaner/onboarding');
-      final slots = (body as Map)['slots'];
-      if (slots is! List || !mounted) return;
-      setState(() {
-        _slots = slots.map((item) => Map<String, dynamic>.from(item as Map)).toList();
-        _slot ??= _slots.isEmpty ? null : '${_slots.first['startsAt']}';
-      });
-    } catch (error) {
-      if (mounted) setState(() => _status = '$error');
-    }
-  }
-
-  @override
-  void dispose() {
-    _name.dispose();
-    _phone.dispose();
-    _bio.dispose();
-    _years.dispose();
-    _utr.dispose();
-    _areas.dispose();
-    for (final day in _days) {
-      day.dispose();
-    }
-    super.dispose();
-  }
-
-  Future<String?> _upload(String kind, String bucket, {bool publicUrl = false}) async {
-    final picked = await pickGalleryImage();
-    if (picked == null) return null;
-    final userId = widget.session.profile?.id;
-    if (userId == null) return null;
-    final path =
-        '$userId/$kind-${DateTime.now().millisecondsSinceEpoch}-${picked.name}';
-    return uploadBytes(
-      client: widget.session.client,
-      bucket: bucket,
-      path: path,
-      bytes: picked.bytes,
-      mime: picked.mime,
-      publicUrl: publicUrl,
-    );
-  }
-
-  Future<void> _submit() async {
+  Future<void> _openOnboarding() async {
     setState(() {
-      _busy = true;
-      _status = null;
+      _opening = true;
+      _error = null;
     });
     try {
-      if (_dbs == null || _idDoc == null || _headshot == null) {
-        throw StateError('Add your DBS, ID, and headshot first.');
+      final url = Uri.parse(MundoriaConfig.apiBase).resolve('/cleaner/dashboard');
+      await widget.openUrl(url.toString());
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'Couldn’t open the website. Try again.');
       }
-      if (_slot == null) throw StateError('Choose an interview time.');
-      if (!_consent) throw StateError('Location consent is required.');
-      final areas = _areas.text
-          .split(',')
-          .map((item) => item.trim())
-          .where((item) => item.isNotEmpty)
-          .toList();
-      await MundoriaApi(widget.session).post('/api/cleaner/onboarding', {
-        'full_name': _name.text.trim(),
-        'phone': _phone.text.trim(),
-        'bio': _bio.text.trim(),
-        'years_experience': int.tryParse(_years.text.trim()) ?? 0,
-        'utr_number': _utr.text.trim(),
-        'working_areas': areas,
-        'services': _services.toList(),
-        'payout_preference': _payout,
-        'dbs_document_url': _dbs,
-        'id_document_url': _idDoc,
-        'headshot_url': _headshot,
-        'interview_scheduled_at': _slot,
-        'location_tracking_consent_accepted': true,
-        'location_tracking_consent_version': 'cleaner-location-consent-v1',
-        'skills_exam_answers': _answers,
-        'availability': [
-          for (var index = 0; index < _days.length; index++)
-            {
-              'day_of_week': index,
-              'start_time': _days[index].start.text.trim(),
-              'end_time': _days[index].end.text.trim(),
-              'is_available': _days[index].on,
-            },
-        ],
-      });
-      if (mounted) setState(() => _status = 'Application sent.');
-    } on MundoriaApiException catch (error) {
-      if (mounted) setState(() => _status = error.message);
-    } catch (error) {
-      if (mounted) setState(() => _status = '$error');
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _opening = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Onboarding')),
+      appBar: AppBar(title: const Text('Cleaner onboarding')),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
-          TextField(controller: _name, decoration: const InputDecoration(labelText: 'Full name')),
+          const Text('Continue your application on the Mundoria website.'),
           const SizedBox(height: 12),
-          TextField(controller: _phone, decoration: const InputDecoration(labelText: 'Phone')),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _bio,
-            minLines: 3,
-            maxLines: 6,
-            decoration: const InputDecoration(labelText: 'Bio (at least 20 characters)'),
+          const Text(
+            'If you already started a draft, use the same browser you used to upload your documents.',
           ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _years,
-            decoration: const InputDecoration(labelText: 'Years of experience'),
-            keyboardType: TextInputType.number,
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _utr,
-            decoration: const InputDecoration(labelText: 'UTR (10 digits)'),
-            keyboardType: TextInputType.number,
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _areas,
-            decoration: const InputDecoration(labelText: 'Working areas, e.g. B29, B17'),
-          ),
-          const SizedBox(height: 12),
-          const Text('Availability', style: TextStyle(fontWeight: FontWeight.w700)),
-          for (final day in _days) ...[
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(day.name),
-              value: day.on,
-              onChanged: (value) => setState(() => day.on = value),
-            ),
-            if (day.on)
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: day.start,
-                      decoration: const InputDecoration(labelText: 'From'),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: TextField(
-                      controller: day.end,
-                      decoration: const InputDecoration(labelText: 'Until'),
-                    ),
-                  ),
-                ],
-              ),
-          ],
-          const SizedBox(height: 12),
-          DropdownButtonFormField<String>(
-            value: _payout,
-            decoration: const InputDecoration(labelText: 'Payouts'),
-            items: const [
-              DropdownMenuItem(value: 'weekly', child: Text('Weekly')),
-              DropdownMenuItem(value: 'monthly', child: Text('Monthly')),
-            ],
-            onChanged: (value) => setState(() => _payout = value ?? 'weekly'),
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            children: [
-              for (final service in ['regular', 'deep_clean', 'one_off', 'end_of_tenancy', 'office'])
-                FilterChip(
-                  label: Text(serviceLabel(service)),
-                  selected: _services.contains(service),
-                  onSelected: (selected) => setState(() {
-                    if (selected) {
-                      _services.add(service);
-                    } else {
-                      _services.remove(service);
-                    }
-                  }),
-                ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          OutlinedButton(
-            onPressed: () async {
-              final path = await _upload('dbs', 'cleaner-documents');
-              if (path != null) setState(() => _dbs = path);
-            },
-            child: Text(_dbs == null ? 'Upload DBS' : 'DBS added'),
-          ),
-          OutlinedButton(
-            onPressed: () async {
-              final path = await _upload('id', 'cleaner-documents');
-              if (path != null) setState(() => _idDoc = path);
-            },
-            child: Text(_idDoc == null ? 'Upload ID' : 'ID added'),
-          ),
-          OutlinedButton(
-            onPressed: () async {
-              final url = await _upload('headshot', 'avatars', publicUrl: true);
-              if (url != null) setState(() => _headshot = url);
-            },
-            child: Text(_headshot == null ? 'Upload headshot' : 'Headshot added'),
-          ),
-          const SizedBox(height: 12),
-          if (_slots.isEmpty)
-            const Text('Interview times will appear when you are signed in.')
-          else
-            DropdownButtonFormField<String>(
-              value: _slot,
-              decoration: const InputDecoration(labelText: 'Interview'),
-              items: [
-                for (final slot in _slots)
-                  DropdownMenuItem(
-                    value: '${slot['startsAt']}',
-                    child: Text('${slot['label']}'),
-                  ),
-              ],
-              onChanged: (value) => setState(() => _slot = value),
-            ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('I agree to location sharing for check-in and jobs I am on the way to'),
-            value: _consent,
-            onChanged: (value) => setState(() => _consent = value),
-          ),
-          const SizedBox(height: 8),
-          const Text('Skills check', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18)),
-          for (final question in _exam) ...[
-            const SizedBox(height: 12),
-            Text(question.prompt),
-            for (var index = 0; index < question.options.length; index++)
-              RadioListTile<int>(
-                contentPadding: EdgeInsets.zero,
-                value: index,
-                groupValue: _answers[question.id],
-                title: Text(question.options[index]),
-                onChanged: (value) => setState(() {
-                  if (value != null) _answers[question.id] = value;
-                }),
-              ),
-          ],
-          const SizedBox(height: 12),
+          const SizedBox(height: 20),
           FilledButton(
-            onPressed: _busy ? null : _submit,
-            child: Text(_busy ? 'Sending…' : 'Submit application'),
+            onPressed: _opening ? null : _openOnboarding,
+            child: const Text('Open onboarding in browser'),
           ),
-          if (_status != null) ...[
+          if (_error != null) ...[
             const SizedBox(height: 12),
-            Text(_status!, style: const TextStyle(height: 1.4)),
+            Text(_error!),
           ],
         ],
       ),

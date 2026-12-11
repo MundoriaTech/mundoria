@@ -634,11 +634,13 @@ type OnboardingData = {
 
 export function OnboardingWizard({
   cleaner,
+  initialSkillsExamPass = false,
   preview = false,
   profile,
   takenSlots = [],
 }: {
   cleaner: CleanerProfile;
+  initialSkillsExamPass?: boolean;
   preview?: boolean;
   profile: Profile;
   takenSlots?: string[];
@@ -649,6 +651,7 @@ export function OnboardingWizard({
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [saveFlash, setSaveFlash] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [draftRestored, setDraftRestored] = useState(false);
   const [uploadingSlot, setUploadingSlot] = useState<DocSlotKey | null>(null);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [docPreviews, setDocPreviews] = useState<
@@ -760,7 +763,7 @@ export function OnboardingWizard({
     safety_acknowledged: Boolean(cleaner.safety_acknowledged_at),
     services: [] as string[],
     skills_exam_answers: {},
-    skills_exam_passed_check: false,
+    skills_exam_passed_check: initialSkillsExamPass,
     specialised_equipment: cleaner.specialised_equipment ?? [],
     specialised_training: cleaner.specialised_training ?? "",
     training_agreements: CHARTER_AGREEMENTS.map(() => false),
@@ -802,9 +805,8 @@ export function OnboardingWizard({
           const restored = sanitizeOnboardingData({
             ...current,
             ...(JSON.parse(saved) as Partial<OnboardingData>),
-            // Saved progress never vouches for the quiz; the server does
-            // (the skills-exam check after this restore).
-            skills_exam_passed_check: false,
+            // Keep the server result when applying browser-only draft fields.
+            skills_exam_passed_check: initialSkillsExamPass || current.skills_exam_passed_check,
           });
           // A slot saved in an earlier visit may have passed since: drop it so
           // the wizard never shows a past interview as booked.
@@ -817,13 +819,12 @@ export function OnboardingWizard({
         window.localStorage.removeItem(draftKey);
       }
     }
-  }, [draftKey]);
+    setDraftRestored(true);
+  }, [draftKey, initialSkillsExamPass]);
 
-  // The quiz pass isn't kept in saved progress. Ask the server as soon as
-  // onboarding opens, so the checklist and "Submit for review" know the quiz
-  // is done without the cleaner having to reopen it (they were looping back).
+  // Retry the lookup in the browser if no pass was loaded with the page.
   useEffect(() => {
-    if (preview) return;
+    if (preview || initialSkillsExamPass) return;
     let cancelled = false;
     void fetch("/api/cleaner/skills-exam")
       .then((response) => (response.ok ? response.json() : null))
@@ -840,11 +841,12 @@ export function OnboardingWizard({
     return () => {
       cancelled = true;
     };
-  }, [preview]);
+  }, [initialSkillsExamPass, preview]);
 
   useEffect(() => {
+    if (!draftRestored || submitted) return;
     window.localStorage.setItem(draftKey, JSON.stringify(data));
-  }, [data, draftKey]);
+  }, [data, draftKey, draftRestored, submitted]);
 
   useEffect(() => {
     const accountName = profile.full_name.trim();
@@ -1284,11 +1286,16 @@ export function OnboardingWizard({
       });
       const result = (await parseJsonResponse(response)) as {
         application_reference?: string;
+        code?: string;
         error?: string;
       };
 
       if (!response.ok) {
         setFieldIssue(null);
+        if (result.code === "skills_check_required") {
+          setData((current) => ({ ...current, skills_exam_passed_check: false }));
+          setExpanded("quiz");
+        }
         setNotice({
           message: result.error ?? "Try again in a moment.",
           title: "Couldn’t submit your application",
@@ -1437,7 +1444,7 @@ export function OnboardingWizard({
     setSavedNote(
       preview
         ? "Preview only, nothing is saved."
-        : "Your progress is saved on this device. You can log out and come back to finish later.",
+        : "Your draft is saved in this browser. Come back on this device to finish and submit for review.",
     );
   }
 
@@ -1453,10 +1460,7 @@ export function OnboardingWizard({
   const appointmentActive = activeStep.id === "appointment";
   const isLastStep = activeStep.id === "agreements";
   const allComplete = STEPS.every((step) => isStepComplete(step.id, data));
-  const submitsDocs =
-    (activeStep.id === "utr" && data.utr_path === "have") ||
-    (activeStep.id === "dbs" && data.dbs_path === "have") ||
-    (activeStep.id === "insurance" && data.insurance_path === "have");
+  const isDocumentStep = ["photo", "identity", "utr", "dbs", "insurance"].includes(activeStep.id);
   const continueLabel = submitting
     ? "Submitting…"
     : isLastStep
@@ -1469,9 +1473,7 @@ export function OnboardingWizard({
           ? "Open next check"
           : isChecklistTaskId(activeStep.id)
             ? "Save & back to checklist"
-            : submitsDocs
-              ? "Submit & continue"
-              : "Save and continue";
+            : "Save and continue";
 
   function goBack() {
     if (isChecklistTaskId(activeStep.id)) {
@@ -1921,6 +1923,11 @@ export function OnboardingWizard({
               />
             </div>
 
+            {isDocumentStep ? (
+              <p className="mt-4 text-sm leading-6 text-[#5a5470]">
+                Files stay with this draft until you select Submit for review in Final agreements.
+              </p>
+            ) : null}
             {notice ? (
               <div className="mt-4">
                 <ActionError message={notice.message} title={notice.title} />
@@ -2322,11 +2329,7 @@ function StepBody({
         error={issueFor("quiz")}
         examPassed={data.skills_exam_passed_check}
         onAgreements={(next) => onUpdate("training_agreements", next)}
-        onAnswers={(next) => {
-          onUpdate("skills_exam_answers", next);
-          // Changed answers need checking again.
-          if (data.skills_exam_passed_check) onUpdate("skills_exam_passed_check", false);
-        }}
+        onAnswers={(next) => onUpdate("skills_exam_answers", next)}
         onExamPassed={() => onUpdate("skills_exam_passed_check", true)}
       />
     );
@@ -4175,19 +4178,19 @@ function validateStep(stepId: StepId, value: OnboardingData): FieldIssue | null 
   }
 
   if (stepId === "quiz") {
-    for (const question of SKILLS_EXAM_QUESTIONS) {
-      if (!answerIsComplete(question, data.skills_exam_answers[question.id])) {
-        return issue("quiz", "Answer every question in the online training.");
-      }
-    }
-    if (!data.training_agreements.every(Boolean)) {
-      return issue("quiz", "Tick every agreement on the Mundoria Pro charter.");
-    }
     if (!data.skills_exam_passed_check) {
+      for (const question of SKILLS_EXAM_QUESTIONS) {
+        if (!answerIsComplete(question, data.skills_exam_answers[question.id])) {
+          return issue("quiz", "Answer every question in the online training.");
+        }
+      }
       return issue(
         "quiz",
-        "Check your answers first: go to the Cleaning skills page and press Next.",
+        "Check your answers first. Select Check answers on the Cleaning skills page.",
       );
+    }
+    if (CHARTER_AGREEMENTS.some((_, index) => !data.training_agreements[index])) {
+      return issue("quiz", "Tick every agreement on the Mundoria Pro charter.");
     }
   }
 
@@ -4381,13 +4384,13 @@ function stepSuccessMessage(stepId: StepId, value: OnboardingData) {
     return "Saved — back to your checklist.";
   }
   if (stepId === "utr" && value.utr_path === "have") {
-    return "UTR submitted successfully!";
+    return "UTR proof saved in your draft.";
   }
   if (stepId === "dbs" && value.dbs_path === "have") {
-    return "DBS certificate submitted successfully!";
+    return "DBS certificate saved in your draft.";
   }
   if (stepId === "insurance" && value.insurance_path === "have") {
-    return "Insurance submitted successfully!";
+    return "Insurance documents saved in your draft.";
   }
   if (stepId === "emergency") return "Emergency contact saved!";
   return null;

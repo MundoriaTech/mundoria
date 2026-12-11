@@ -57,17 +57,19 @@ export function TrainingSurvey({
   const [result, setResult] = useState<CheckResult | null>(null);
   const [lockedUntil, setLockedUntil] = useState<string | null>(null);
 
-  // A lock from an earlier visit still applies, and so does a pass: the pass
-  // isn't kept in the saved form, so without this a cleaner who passed, then
-  // saved or reloaded, was told to "check your answers" again on the charter.
+  // Refresh the lock or recover a pass recorded in another session.
   useEffect(() => {
+    if (examPassed) return;
+    let cancelled = false;
     void fetch("/api/cleaner/skills-exam")
       .then((response) => (response.ok ? response.json() : null))
       .then((status: { lockedUntil?: string | null; passed?: boolean } | null) => {
+        if (cancelled) return;
         if (status?.lockedUntil) setLockedUntil(status.lockedUntil);
         if (status?.passed) onExamPassed();
       })
       .catch(() => undefined);
+    return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once when the quiz opens
   }, []);
 
@@ -98,12 +100,16 @@ export function TrainingSurvey({
       setLockedUntil(next.lockedUntil);
       if (next.passed) onExamPassed();
       return next.passed;
+    } catch {
+      setPageError("Couldn’t check your answers. Try again.");
+      return false;
     } finally {
       setChecking(false);
     }
   }
-  const current = TRAINING_PAGES[page];
-  const progress = Math.round(((page + 1) / TRAINING_PAGES.length) * 100);
+  const visiblePage = examPassed ? TRAINING_PAGES.length - 1 : page;
+  const current = TRAINING_PAGES[visiblePage];
+  const progress = Math.round(((visiblePage + 1) / TRAINING_PAGES.length) * 100);
 
   async function goNext() {
     if (current.id === "situations" || current.id === "skills") {
@@ -130,7 +136,7 @@ export function TrainingSurvey({
         <div className="h-full rounded-full bg-[#312c79]" style={{ width: `${progress}%` }} />
       </div>
       <p className="mt-3 text-sm font-medium text-[#8b84a8]">
-        {page + 1} of {TRAINING_PAGES.length}
+        {visiblePage + 1} of {TRAINING_PAGES.length}
       </p>
       <h3 className="mt-1 text-xl font-semibold tracking-[-0.03em] text-[#1c133b]">
         {current.title}
@@ -166,10 +172,10 @@ export function TrainingSurvey({
         </div>
       ) : null}
       {current.id === "charter" ? (
-        <Charter
-          agreements={agreements}
-          onChange={onAgreements}
-        />
+        <>
+          <p className="mt-3 text-sm font-semibold text-[#312c79]">Skills check passed. Your result is saved.</p>
+          <Charter agreements={agreements} onChange={onAgreements} />
+        </>
       ) : null}
 
       {current.id === "skills" && lockedUntil ? (
@@ -218,18 +224,20 @@ export function TrainingSurvey({
       ) : null}
 
       <div className="mt-6 flex items-center gap-4">
-        <button
-          className="text-sm font-medium text-[#6f6a82] transition hover:text-[#1c133b] disabled:opacity-40"
-          disabled={page === 0}
-          onClick={() => {
-            setPageError(null);
-            setPage((value) => Math.max(value - 1, 0));
-          }}
-          type="button"
-        >
-          Previous
-        </button>
-        {page < TRAINING_PAGES.length - 1 ? (
+        {!examPassed ? (
+          <button
+            className="text-sm font-medium text-[#6f6a82] transition hover:text-[#1c133b] disabled:opacity-40"
+            disabled={page === 0 || checking}
+            onClick={() => {
+              setPageError(null);
+              setPage((value) => Math.max(value - 1, 0));
+            }}
+            type="button"
+          >
+            Previous
+          </button>
+        ) : null}
+        {current.id !== "charter" ? (
           <button
             className="ml-auto text-sm font-semibold text-[#312c79] transition hover:text-[#1c133b] disabled:opacity-40"
             disabled={checking || (current.id === "skills" && Boolean(lockedUntil) && !examPassed)}
@@ -240,7 +248,7 @@ export function TrainingSurvey({
           </button>
         ) : (
           <p className="ml-auto text-sm text-[#6f6a82]">
-            Tick every agreement, then submit your application below.
+            Tick every agreement, then save and return to your checklist.
           </p>
         )}
       </div>

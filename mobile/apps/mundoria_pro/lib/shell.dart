@@ -39,7 +39,7 @@ class _CleanerShellState extends State<CleanerShell> {
           ),
           const SizedBox(height: 12),
           OutlinedButton(
-            onPressed: () => openOnboarding(context, widget.session),
+            onPressed: () => openOnboarding(context),
             child: const Text('Onboarding'),
           ),
           const SizedBox(height: 12),

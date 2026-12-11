@@ -157,6 +157,15 @@ export default async function AdminCleanerPage({
     loadCleanerPerformance(params.id),
   ]);
   if (!profile || !cleaner) notFound();
+  let draftUploadCount: number | null | undefined;
+  if (tab === "overview" && !cleaner.onboarding_complete) {
+    const { data: files, error } = await admin.storage
+      .from("cleaner-documents")
+      .list(profile.id, { limit: 100 });
+    // Show that the supporting files arrived without treating them as
+    // submitted documents or exposing their filenames in the draft summary.
+    draftUploadCount = error ? null : (files ?? []).filter((file) => file.id).length;
+  }
   const pipelineStage = cleanerPipelineStage({
     ...cleaner,
     created_at: profile.created_at,
@@ -238,7 +247,7 @@ export default async function AdminCleanerPage({
 
   const reviewLabel = verificationLifecycleLabel;
   // Quiz history for the Decide panel: attempts and topics to go over.
-  const examAttempts = await listSkillsExamAttempts(admin, params.id);
+  const examAttempts = await listSkillsExamAttempts(admin, params.id).catch(() => []);
   const passIndex = examAttempts.findIndex((attempt) => attempt.passed);
   const examHistory = examAttempts.length
     ? {
@@ -436,6 +445,7 @@ export default async function AdminCleanerPage({
 
       <DocumentChecksSection
         cleanerId={params.id}
+        draftUploadCount={draftUploadCount}
         items={[
           {
             detail: [

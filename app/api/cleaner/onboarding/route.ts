@@ -29,10 +29,8 @@ import {
 import {
   CHARTER_AGREEMENTS,
   SKILLS_EXAM_PASS_SCORE,
-  SKILLS_EXAM_QUESTIONS,
 } from "@/lib/cleaner/skills-exam";
-import { listSkillsExamAttempts, skillsExamLock } from "@/lib/cleaner/skills-exam-attempts";
-import { scoreSkillsExam } from "@/lib/cleaner/skills-exam-key";
+import { checkOnboardingSkillsExam } from "@/lib/cleaner/skills-exam-attempts";
 import {
   hasAnyDocument,
   parseDocumentList,
@@ -193,7 +191,7 @@ const schema = z
         z.number().int().min(0).max(3),
         z.array(z.number().int().min(0).max(3)).min(1).max(4),
       ]),
-    ),
+    ).optional().default({}),
     reference_company: z.string().trim().optional().default(""),
     reference_contact_ok: z.boolean().optional().default(false),
     reference_email: z.string().trim().optional().default(""),
@@ -521,21 +519,31 @@ export async function POST(request: Request) {
     );
   }
 
-  // Marked here with the server-side answer key, and the quiz lock applies.
-  const examLock = skillsExamLock(await listSkillsExamAttempts(admin, user.id));
-  if (examLock.lockedUntil) {
+  const exam = await checkOnboardingSkillsExam(admin, user.id, parsed.data.skills_exam_answers)
+    .catch((error) => {
+      Sentry.captureException(error);
+      return null;
+    });
+  if (!exam) {
+    return NextResponse.json(
+      { error: "We couldn’t check your saved skills result. Try submitting again in a moment." },
+      { status: 503 },
+    );
+  }
+  if (exam.outcome === "locked") {
     return NextResponse.json(
       {
-        error: `The skills check is locked until ${new Date(examLock.lockedUntil).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/London" })}. Re-read the training, then try again.`,
+        code: "skills_check_required",
+        error: `The skills check is locked until ${new Date(exam.lockedUntil).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/London" })}. Re-read the training, then try again.`,
       },
       { status: 423 },
     );
   }
-  const exam = scoreSkillsExam(parsed.data.skills_exam_answers);
-  if (!exam.passed) {
+  if (exam.outcome === "failed") {
     return NextResponse.json(
       {
-        error: `Skills check: you scored ${exam.score}/${exam.total}. You need at least ${SKILLS_EXAM_PASS_SCORE}/${SKILLS_EXAM_QUESTIONS.length} to continue, review the questions and try again.`,
+        code: "skills_check_required",
+        error: `Skills check: you scored ${exam.score}/${exam.total}. You need ${SKILLS_EXAM_PASS_SCORE}/${exam.total} to continue. Review the questions and check your answers again.`,
       },
       { status: 400 },
     );
@@ -741,8 +749,8 @@ export async function POST(request: Request) {
         ? value.reference_relationship || null
         : null,
       safety_acknowledged_at: now,
-      skills_exam_answers: value.skills_exam_answers,
-      skills_exam_completed_at: now,
+      skills_exam_answers: exam.answers,
+      skills_exam_completed_at: exam.created_at,
       skills_exam_passed: true,
       skills_assessment_status: skillsAssessmentStatus,
       skills_exam_score: exam.score,

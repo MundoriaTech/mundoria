@@ -22,11 +22,14 @@ function makeDb(state) {
     for (const method of ['select','order','limit','range']) chain[method] = () => chain;
     for (const method of ['eq','neq','is','in','not','lt','gte']) chain[method] = (...args) => {query.filters.push([method,...args]);return chain;};
     for (const method of ['insert','update','upsert','delete']) chain[method] = value => {query.op=method;query.value=value;return chain;};
-    function result() {
+    function result(single = false) {
       state.queries.push(structuredClone(query));
       if (table === 'user_activity_events' && state.failActivity) throw new Error('Injected analytics storage outage');
       if (query.op !== 'select') {
         state.writes.push(structuredClone(query));
+        if (table === 'skills_exam_attempts' && query.op === 'insert') {
+          state.skillsExamAttempts.unshift({ created_at: state.now ?? '2026-12-08T12:00:00Z', ...query.value });
+        }
         if (table === 'bookings' && query.op === 'insert') {
           state.bookings.push({id:B,...query.value});
           if (state.concurrentInsert) {
@@ -37,11 +40,17 @@ function makeDb(state) {
         }
         return {data:{id:B,...query.value},error:null};
       }
+      if (table === 'skills_exam_attempts') {
+        const attempts = state.skillsExamAttempts.filter((row) =>
+          query.filters.every(([operator, key, value]) => operator !== 'eq' || row[key] === value),
+        );
+        return { data: single ? attempts[0] ?? null : attempts, error: null };
+      }
       let data = table === 'profiles' ? state.profile : table === 'cleaner_profiles' ? state.cleaner : table === 'addresses' ? state.address : table === 'booking_drafts' ? state.draft : table === 'bookings' ? state.bookings.find(row=>query.filters.every(([op,k,v])=>op !== 'eq' || row[k] === v)) ?? null : null;
       if (data && !query.filters.every(([op,k,v])=>op !== 'eq' || data[k] === v)) data=null;
       return {data,error:null};
     }
-    chain.single = chain.maybeSingle = async()=>result();
+    chain.single = chain.maybeSingle = async()=>result(true);
     chain.then = (ok,bad)=>Promise.resolve(result()).then(ok,bad);
     return chain;
   }};
@@ -50,7 +59,7 @@ function setup(changes={}) {
   const state={
     profile:{id:U,role:'customer',closed_at:null,restricted_at:null,email:'qa@seed.mundoria.local',full_name:'Mundoria QA',phone:null,stripe_customer_id:'cus_qa',notification_preferences:{email:false,sms:false}},
     address:{id:A,customer_id:U,address_line_1:'23 Colmore Row',city:'Birmingham',postcode:'B3 2BS',num_bedrooms:1,num_bathrooms:1,num_other_rooms:0,property_type:'house'},
-    bookings:[],writes:[],queries:[],changedPro:0,
+    bookings:[],writes:[],queries:[],changedPro:0,skillsExamAttempts:[],
     metadata:{supabase_user_id:U,address_id:A,service_type:'one_off',cleaning_standard:'essential',selected_add_ons:'',amount_pence:'4400',work_hours:'2',scheduled_date:'2027-01-15',scheduled_time:'09:00'},
     ...changes,
   };
@@ -100,7 +109,11 @@ function setup(changes={}) {
     '@/lib/matching/engine':{runMatchingEngine:async()=>({matched:false})},
     '@/lib/zoho/booking-email':{usesZohoBookingEmailPreview:()=>false,sendZohoBookingEmailPreview:async()=>{}},
     '@/lib/zoho/booking-notes':{noteBookingInZoho:async()=>{}},
-    '@/lib/zoho/crm':{upsertZohoContact:async()=>{}},
+    '@/lib/zoho/crm':{upsertZohoContact:async()=>{},upsertZohoLead:async()=>{}},
+    '@/lib/zoho/recruit':{upsertZohoCandidate:async()=>{}},
+    '@/lib/zoho/sync-jobs':{syncCleanerToZoho:async()=>{}},
+    '@/lib/cleaner/interview-availability':{listTakenInterviewSlots:async()=>[]},
+    '@/lib/notifications/send':{createInAppNotification:async()=>{},sendOneSignalNotification:async()=>{}},
     '@/lib/bookings/cancel-booking':{cancellationWriteFields:()=>({status:'cancelled'}),planCancellationFee:async()=>({totalPence:4400,feePence:0,refundPence:4400})},
     '@/lib/bookings/series-actions':{changePro:async()=>{state.changedPro++;},cancelSeriesVisits:async()=>({})},
     '@/lib/payments/service':{refundBookingPayment:async()=>{}},
@@ -152,7 +165,113 @@ async function book(ctx,changes={}) {
   try {const r=await route.POST(new Request('https://qa.invalid/api/bookings',{method:'POST',body:JSON.stringify({...payload,...changes}),headers:{'content-type':'application/json'}}));return {status:r.status,body:await r.json()};}
   catch(error){return {thrown:String(error)};}
 }
+
+function cleanerOnboardingContext(attempts = []) {
+  const context = setup({ skillsExamAttempts: attempts });
+  context.state.profile.role = 'cleaner';
+  context.state.cleaner = { id: U, onboarding_complete: false, verification_flags: {} };
+  return context;
+}
+
+async function submitCleanerApplication(context, overrides = {}) {
+  const { CHARTER_AGREEMENTS } = context.load('lib/cleaner/skills-exam.ts');
+  const { CLEANER_AGREEMENT_DOCS } = context.load('lib/cleaner/onboarding-compliance.ts');
+  const route = context.load('app/api/cleaner/onboarding/route.ts');
+  const slots = await route.GET(new Request('https://qa.invalid/api/cleaner/onboarding'));
+  const { startsAt } = (await slots.json()).slots[0];
+  return route.POST(new Request('https://qa.invalid/api/cleaner/onboarding', {
+    method: 'POST',
+    body: JSON.stringify({
+      accuracy_confirmed: true,
+      agreement_keys: CLEANER_AGREEMENT_DOCS.map((doc) => doc.key),
+      availability: [{ day_of_week: 1, end_time: '17:00', is_available: true, start_time: '09:00' }],
+      bio: '',
+      date_of_birth: '1994-01-01',
+      dbs_path: 'apply',
+      emergency_informed: 'yes',
+      emergency_mobile: '07700900000',
+      emergency_name: 'QA Contact',
+      emergency_relationship: 'friend',
+      equipment_ownership: 'none',
+      full_name: 'Mundoria QA',
+      headshot_url: 'https://qa.invalid/avatar.jpg',
+      home_base: 'B3',
+      home_base_lat: null,
+      home_base_lng: null,
+      id_document_url: U + '/id.pdf',
+      insurance_path: 'none',
+      interview_scheduled_at: startsAt,
+      location_tracking_consent_accepted: true,
+      phone: '07700900001',
+      products_ownership: 'none',
+      right_to_work_route: 'british_irish',
+      safety_acknowledged: true,
+      services: ['regular'],
+      training_agreements: CHARTER_AGREEMENTS.map(() => true),
+      transport_mode: 'car',
+      utr_path: 'waiting',
+      working_areas: [],
+      working_radius_miles: 5,
+      years_experience: 1,
+      ...overrides,
+    }),
+  }));
+}
+
+function cleanerProfileWrite(context) {
+  return context.state.writes.find((write) => write.table === 'cleaner_profiles' && write.op === 'update')?.value;
+}
 (async()=>{
+await check('ONBOARD-01', 'Resume onboarding with a saved pass and no quiz answers in the draft', 'Application keeps the original score', async () => {
+  const created_at = '2026-12-07T14:00:00.000Z';
+  const context = cleanerOnboardingContext([{ cleaner_id: U, created_at, score: 9, total: 12, passed: true, answers: { arrival: 1 } }]);
+  const quiz = context.load('app/api/cleaner/skills-exam/route.ts');
+  const status = await quiz.GET(new Request('https://qa.invalid/api/cleaner/skills-exam'));
+  const response = await submitCleanerApplication(context);
+  const saved = cleanerProfileWrite(context);
+  return {
+    status: response.status,
+    score: saved?.skills_exam_score,
+    pass: (await status.json()).passed === true && response.ok &&
+      saved?.onboarding_complete === true && saved.skills_exam_score === 9 &&
+      saved.skills_exam_completed_at === created_at && saved.skills_exam_answers?.arrival === 1,
+  };
+});
+
+await check('ONBOARD-02', 'A new applicant passes the quiz and submits', 'Server marks and records the pass, then accepts the application', async () => {
+  const context = cleanerOnboardingContext();
+  const { SKILLS_EXAM_QUESTIONS } = context.load('lib/cleaner/skills-exam.ts');
+  const { answerIsCorrect } = context.load('lib/cleaner/skills-exam-key.ts');
+  const answerChoices = [0, 1, 2, 3];
+  const answerPairs = answerChoices.flatMap((first) => answerChoices.filter((second) => second > first).map((second) => [first, second]));
+  const answers = Object.fromEntries(SKILLS_EXAM_QUESTIONS.map(({ id, multi }) => [
+    id, (multi ? answerPairs : answerChoices).find((choice) => answerIsCorrect(id, choice)),
+  ]));
+  const quiz = context.load('app/api/cleaner/skills-exam/route.ts');
+  const marked = await quiz.POST(new Request('https://qa.invalid/api/cleaner/skills-exam', {
+    method: 'POST',
+    body: JSON.stringify({ answers }),
+  }));
+  const response = await submitCleanerApplication(context);
+  const saved = cleanerProfileWrite(context);
+  return {
+    quizStatus: marked.status,
+    submissionStatus: response.status,
+    pass: (await marked.json()).passed === true && context.state.skillsExamAttempts.length === 1 &&
+      response.ok && saved?.onboarding_complete === true && saved.skills_exam_score === SKILLS_EXAM_QUESTIONS.length,
+  };
+});
+
+await check('ONBOARD-03', 'No recorded pass and the browser claims the skills check is complete', 'Submission is blocked before the application is saved', async () => {
+  const context = cleanerOnboardingContext();
+  const response = await submitCleanerApplication(context, { skills_exam_passed_check: true });
+  const body = await response.json();
+  return {
+    status: response.status,
+    pass: response.status === 400 && body.code === 'skills_check_required' && !cleanerProfileWrite(context),
+  };
+});
+
 await check('ISO-01','Valid customer booking','Accepted once',async()=>{const c=setup();const r=await book(c);return {...r,bookings:c.state.bookings.length,pass:r.status===200&&c.state.bookings.length===1};});
 await check('PAY-01', 'Deep clean with products and equipment', 'Cleaner earns £39 for two hours', async () => {
   const context = setup();

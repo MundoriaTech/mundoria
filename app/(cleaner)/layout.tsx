@@ -5,6 +5,7 @@ import { CleanerShell } from "@/components/cleaner/cleaner-shell";
 import { OnboardingWizard } from "@/components/cleaner/onboarding-wizard";
 import { listTakenInterviewSlots } from "@/lib/cleaner/interview-availability";
 import { getCleanerContext } from "@/lib/cleaner/server";
+import { getRecordedSkillsPass } from "@/lib/cleaner/skills-exam-attempts";
 import { dashboardForRole } from "@/lib/auth/redirects";
 import { buildPrivateMetadata } from "@/lib/seo/site";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -18,7 +19,7 @@ export const metadata: Metadata = buildPrivateMetadata("Cleaner");
 export default async function CleanerLayout({ children }: { children: React.ReactNode }) {
   const supabase=createServerClient();
   const {data:{user}}=await supabase.auth.getUser();
-  if(!user) redirect("/login");
+  if(!user) redirect("/login/cleaner");
   let context=await getCleanerContext(supabase,user.id);
   if (context.profile?.role === "cleaner" && !context.cleanerProfile) {
     await createAdminClient()
@@ -34,8 +35,18 @@ export default async function CleanerLayout({ children }: { children: React.Reac
     redirect("/login?error=Unable%20to%20finish%20cleaner%20sign-up");
   }
   if(!context.cleanerProfile.onboarding_complete) {
-    const takenSlots = await listTakenInterviewSlots(user.id);
-    return <OnboardingWizard cleaner={context.cleanerProfile} profile={context.profile as Profile} takenSlots={takenSlots} />;
+    const [takenSlots, recordedPass] = await Promise.all([
+      listTakenInterviewSlots(user.id),
+      getRecordedSkillsPass(createAdminClient(), user.id).catch(() => null),
+    ]);
+    return (
+      <OnboardingWizard
+        cleaner={context.cleanerProfile}
+        initialSkillsExamPass={Boolean(recordedPass)}
+        profile={context.profile as Profile}
+        takenSlots={takenSlots}
+      />
+    );
   }
   return <CleanerShell cleaner={context.cleanerProfile} profile={context.profile as Profile}>{children}</CleanerShell>;
 }
