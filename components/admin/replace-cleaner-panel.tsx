@@ -142,7 +142,7 @@ export function ReplaceCleanerPanel({ bookingId }: { bookingId: string }) {
       <Input
         className="mt-3"
         onChange={(event) => setNote(event.target.value)}
-        placeholder="Required note — why this cleaner?"
+        placeholder="Required note: why this cleaner?"
         value={note}
       />
 

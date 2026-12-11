@@ -116,7 +116,7 @@ export async function syncCanceledHeldPaymentIntent(input: {
     detail: `The £${(Number(booking.amount_total ?? 0) / 100).toFixed(2)} card hold for the visit on ${booking.scheduled_date} was released by Stripe before Mundoria charged it. Confirm whether the clean happened, then send a payment link or write the amount off.`,
     dueAt: null,
     priority: "urgent",
-    title: "Card hold expired — money returned to customer",
+    title: "Card hold expired. Money returned to customer",
     type: "hold_expired",
   });
 

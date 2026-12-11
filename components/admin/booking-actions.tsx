@@ -194,7 +194,7 @@ export function BookingActions({
           cancelPreview && cancelPreview.cleanerCompensationPence > 0
             ? `Cleaner compensation ${money(cancelPreview.cleanerCompensationPence)}.`
             : null,
-          "This cannot be undone from here — use Reinstate if you need the visit back.",
+          "This cannot be undone from here. Use Reinstate if you need the visit back.",
         ]
           .filter(Boolean)
           .join(" "),
@@ -410,7 +410,7 @@ export function BookingActions({
               <p>
                 Fee {money(cancelPreview.feePence)}
                 {cancelPreview.feePence === 0
-                  ? ` (free — ${cancelPreview.freeCancelHours}h+ window)`
+                  ? ` (free, ${cancelPreview.freeCancelHours}h+ window)`
                   : ""}
                 {" · "}
                 refund {money(cancelPreview.refundPence)}

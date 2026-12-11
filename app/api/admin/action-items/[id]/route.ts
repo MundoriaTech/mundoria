@@ -80,7 +80,7 @@ export async function POST(
       snoozed_until: null,
       status: action === "resolve" ? "resolved" : "dismissed",
     };
-    reason = `${action === "resolve" ? "Resolved" : "Dismissed"}: ${item.title} — ${resolution}`;
+    reason = `${action === "resolve" ? "Resolved" : "Dismissed"}: ${item.title}. ${resolution}`;
   } else {
     // assign
     if (ownerId) {

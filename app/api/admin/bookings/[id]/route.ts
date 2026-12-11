@@ -391,7 +391,7 @@ export async function POST(
     }
     if (failures.length) {
       return NextResponse.json(
-        { error: `Can't assign — ${failures.join(" · ")}` },
+        { error: `Can't assign: ${failures.join(" · ")}` },
         { status: 400 },
       );
     }

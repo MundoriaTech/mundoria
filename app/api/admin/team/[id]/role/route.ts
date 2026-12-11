@@ -36,7 +36,7 @@ export async function POST(
   }
   if (params.id === auth.user.id) {
     return NextResponse.json(
-      { error: "You can't change your own roles — ask another manager." },
+      { error: "You can't change your own roles. Ask another manager." },
       { status: 400 },
     );
   }

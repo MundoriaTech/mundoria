@@ -201,7 +201,7 @@ export default async function AuditPage({
           ))}
           {!rows.length ? (
             <li className="py-8 text-center text-sm text-muted-foreground">
-              Nothing here — try widening the dates or clearing a filter.
+              Nothing here. Try widening the dates or clearing a filter.
             </li>
           ) : null}
         </ul>

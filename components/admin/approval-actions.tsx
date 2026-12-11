@@ -54,8 +54,8 @@ export function ApprovalActions({
         kind: "updated",
         note:
           mode === "approved"
-            ? "Done — the requester has been told."
-            : "Rejected — the requester has been told why.",
+            ? "Done. The requester has been told."
+            : "Rejected. The requester has been told why.",
         title: mode === "approved" ? "Approved and completed" : "Request rejected",
       });
       setMode(null);
@@ -89,7 +89,7 @@ export function ApprovalActions({
           confirmDisabled={busy || (mode === "rejected" && reason.trim().length < 3)}
           description={
             mode === "approved"
-              ? `${summary} Approving runs it straight away — there is no second step.`
+              ? `${summary} Approving runs it straight away. There is no second step.`
               : `${summary} Nothing will happen, and the requester is told why.`
           }
           onCancel={() => {

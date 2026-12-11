@@ -140,7 +140,7 @@ export async function BookingEvidenceSection({
               {row.status}
               {" · "}
               {ukDateTime(row.created_at)}
-              {row.reason ? ` — ${row.reason}` : ""}
+              {row.reason ? ` · ${row.reason}` : ""}
             </p>
           ))}
         </div>

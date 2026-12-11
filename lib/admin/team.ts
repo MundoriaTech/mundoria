@@ -89,7 +89,7 @@ export async function deactivateAdmin({
   targetId: string;
 }): Promise<{ expiredApprovals: number; reassignedActionItems: number }> {
   if (actorId === targetId) {
-    throw new Error("You can't deactivate yourself — ask another manager.");
+    throw new Error("You can't deactivate yourself. Ask another manager.");
   }
   const admin = createAdminClient();
   const target = await loadAdminProfile(targetId);

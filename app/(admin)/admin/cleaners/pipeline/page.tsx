@@ -70,7 +70,7 @@ export default async function CleanerPipelinePage() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Cleaner pipeline</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Stages are derived from existing blockers — this board never changes a cleaner&apos;s status.
+            Stages are derived from existing blockers. This board never changes a cleaner&apos;s status.
           </p>
         </div>
         <Link

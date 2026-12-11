@@ -90,7 +90,7 @@ export default async function AdminDispatchPage({
     <div className="min-w-0 space-y-5">
       <p className="max-w-2xl text-sm leading-6 text-[#5a5470]">
         Day and week board of visits by cleaner. Unassigned work sits in its own
-        lane — use{" "}
+        lane. Use{" "}
         <Link className="font-medium text-[#524096] hover:underline" href="/admin/matching">
           Matching
         </Link>{" "}

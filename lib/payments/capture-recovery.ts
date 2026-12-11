@@ -353,7 +353,7 @@ export async function writeOffBookingPayment({
     throw new Error("This booking has already been written off.");
   }
   if (booking.payment_status === "released" || booking.payment_status === "refunded") {
-    throw new Error("This booking is already paid — there is nothing to write off.");
+    throw new Error("This booking is already paid. There is nothing to write off.");
   }
   if (
     booking.payment_status !== "held" &&

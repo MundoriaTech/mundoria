@@ -70,8 +70,8 @@ export default async function AdminLeadSourcesPage({
     <div className="min-w-0 space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <p className="max-w-2xl text-sm text-muted-foreground">
-          Where incoming leads are coming from — Google, Meta, promo pages,
-          referrals and more — plus which offer type brought them in.
+          Where incoming leads are coming from (Google, Meta, promo pages,
+          referrals and more), plus which offer type brought them in.
           {!access.meta_leads
             ? " Meta 20% leads are hidden on your account."
             : null}

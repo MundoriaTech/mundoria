@@ -261,7 +261,7 @@ export function DraftEditor({
           {values.guestAddress ? (
             <>
               <label className="space-y-1 sm:col-span-2">
-                <span className={label}>Address (no account yet — what they typed)</span>
+                <span className={label}>Address (no account yet; what they typed)</span>
                 <input
                   aria-label="Address"
                   className={inputClass}

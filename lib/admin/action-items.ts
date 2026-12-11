@@ -223,7 +223,7 @@ async function captureFailedSignals(): Promise<ActionItemSignal[]> {
       cleanerId: booking.cleaner_id,
       customerId: booking.customer_id,
       dedupeKey: `capture_failed:${booking.id}`,
-      detail: `Capturing the payment failed three times after the visit on ${visitLabel(booking.scheduled_date, booking.scheduled_start_time)}. The clean is done but Mundoria has not been paid — send a payment link or write the amount off.`,
+      detail: `Capturing the payment failed three times after the visit on ${visitLabel(booking.scheduled_date, booking.scheduled_start_time)}. The clean is done but Mundoria has not been paid. Send a payment link or write the amount off.`,
       dueAt: null,
       priority: "high",
       title: "Payment capture failed",
@@ -297,7 +297,7 @@ async function holdExpiredSignals(): Promise<ActionItemSignal[]> {
       detail: `The £${(Number(booking.amount_total ?? 0) / 100).toFixed(2)} card hold for the visit on ${visitLabel(booking.scheduled_date, booking.scheduled_start_time)} was released by Stripe before Mundoria charged it. Confirm whether the clean happened, then send a payment link or write the amount off.`,
       dueAt: null,
       priority: "urgent",
-      title: "Card hold expired — money returned to customer",
+      title: "Card hold expired. Money returned to customer",
       type: "hold_expired",
     }));
 }
@@ -413,7 +413,7 @@ async function noShowSignals(): Promise<ActionItemSignal[]> {
     detail: `The cleaner did not arrive for the visit on ${visitLabel(booking.scheduled_date, booking.scheduled_start_time)}. A replacement is needed.`,
     dueAt: booking.replacement_deadline ?? null,
     priority: "high",
-    title: "Cleaner no-show — replacement needed",
+    title: "Cleaner no-show. Replacement needed",
     type: "cleaner_no_show",
   }));
 }
