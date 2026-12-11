@@ -93,7 +93,7 @@ function buildDescription(parts: Array<string | null | undefined>) {
   return parts.filter(Boolean).join("\n").slice(0, 2000);
 }
 
-async function getAccessToken(): Promise<CachedToken | null> {
+export async function getAccessToken(): Promise<CachedToken | null> {
   const creds = credentials();
   if (!creds) return null;
 
@@ -141,6 +141,9 @@ async function getAccessToken(): Promise<CachedToken | null> {
   return cachedToken;
 }
 
+/** Invalidate an expired token without exposing it to callers or logs. */
+export function invalidateCrmToken() { cachedToken = null; }
+
 async function upsertRecord(
   moduleName: "Contacts" | "Leads",
   record: Record<string, unknown>,
@@ -179,6 +182,11 @@ export async function upsertZohoContact(
   person: ZohoPerson,
   enrichment?: ContactEnrichment,
 ) {
+  if (process.env.ZOHO_CRM_RECONCILIATION_ENABLED === "true") {
+    const { enqueueCrmRecord } = await import("@/lib/zoho/crm-reconciliation");
+    await enqueueCrmRecord("contact", person.userId).catch(() => Sentry.captureMessage("CRM contact queue failed", "error"));
+    return;
+  }
   if (!isZohoCrmConfigured()) return;
   const email = person.email.trim().toLowerCase();
   if (!maySyncZohoEmail(email)) return;
@@ -222,6 +230,11 @@ export async function upsertZohoLead(
   person: ZohoPerson,
   enrichment?: LeadEnrichment,
 ) {
+  if (process.env.ZOHO_CRM_RECONCILIATION_ENABLED === "true") {
+    const { enqueueCrmRecord } = await import("@/lib/zoho/crm-reconciliation");
+    await enqueueCrmRecord("contact", person.userId).catch(() => Sentry.captureMessage("CRM contact queue failed", "error"));
+    return;
+  }
   if (!isZohoCrmConfigured()) return;
   const email = person.email.trim().toLowerCase();
   if (!maySyncZohoEmail(email)) return;
@@ -299,7 +312,10 @@ export async function syncProfileToZoho(input: {
 }) {
   if (input.role !== "customer" && input.role !== "cleaner") return;
   const email = input.email.trim().toLowerCase();
-  if (isZohoCrmConfigured() && maySyncZohoEmail(email)) {
+  if (process.env.ZOHO_CRM_RECONCILIATION_ENABLED === "true") {
+    const { enqueueCrmRecord } = await import("@/lib/zoho/crm-reconciliation");
+    await enqueueCrmRecord("contact", input.userId).catch(() => Sentry.captureMessage("CRM profile queue failed", "error"));
+  } else if (isZohoCrmConfigured() && maySyncZohoEmail(email)) {
     const { firstName, lastName } = splitName(input.fullName);
     const identity = {
       Email: email,

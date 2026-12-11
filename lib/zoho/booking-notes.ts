@@ -12,6 +12,11 @@ import { noteCustomerInZoho } from "@/lib/zoho/sync-jobs";
  * cancelled, completed, no-show, admin change, dispute, refund). Never throws.
  */
 export async function noteBookingInZoho(bookingId: string, event: string, detail?: string | null) {
+  if (process.env.ZOHO_CRM_RECONCILIATION_ENABLED === "true") {
+    const { enqueueCrmRecord } = await import("@/lib/zoho/crm-reconciliation");
+    await enqueueCrmRecord("booking", bookingId).catch(() => Sentry.captureMessage("CRM booking queue failed", "error"));
+    return;
+  }
   try {
     const { data: booking } = await createAdminClient()
       .from("bookings")

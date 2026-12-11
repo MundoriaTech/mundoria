@@ -5,6 +5,7 @@ import { reconcileVoiceCalls } from "@/lib/outreach/calls";
 import { outreachEnabled } from "@/lib/outreach/config";
 import { markBookedLeads, runDueEnrollments, syncDraftLeads } from "@/lib/outreach/engine";
 import { syncZohoSalesEnquiries } from "@/lib/zoho/sales-intake";
+import { enqueueDailyCrmPage } from "@/lib/zoho/crm-reconciliation";
 import { drainZohoSyncJobs } from "@/lib/zoho/sync-jobs";
 
 export const dynamic = "force-dynamic";
@@ -22,6 +23,7 @@ export const maxDuration = 300;
 export async function GET(request: Request) {
   return runCronJob(request, "run-outreach", async () => {
     await syncZohoSalesEnquiries().catch((error) => Sentry.captureException(error));
+    await enqueueDailyCrmPage().catch((error) => Sentry.captureException(error));
     await drainZohoSyncJobs().catch((error) => Sentry.captureException(error));
     // AI call results whose webhook never arrived (runs even with automation
     // off, since staff can place calls by hand).

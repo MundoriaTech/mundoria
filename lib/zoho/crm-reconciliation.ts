@@ -1,0 +1,142 @@
+import { createHash } from "node:crypto";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { formatServiceName } from "@/lib/customer/services";
+import type { ServiceType } from "@/types/customer";
+import { maySyncZohoEmail } from "@/lib/zoho/preview";
+import { ZohoPermanentError } from "@/lib/zoho/http";
+import { changedCrmFields, crmRequest, crmSchema, findCrmByKey, SILENT_WRITE, validateCrmRecord, type CrmModule, type CrmRecord } from "@/lib/zoho/crm-api";
+import { bookingSnapshot, contactSnapshot, internalAccount, type CrmEntity, type SourceRow } from "@/lib/zoho/crm-snapshot";
+import { CRM_ENQUIRY_STATUS, CRM_ENQUIRY_TYPE, CRM_USER_TYPE, ukDate } from "@/lib/zoho/mapping";
+
+export function crmReconciliationEnabled() { return process.env.ZOHO_CRM_RECONCILIATION_ENABLED==='true'; }
+function check<T>(result:{data:T;error:unknown}, label:string):T { if(result.error) throw new Error(`CRM_SOURCE_${label}`); return result.data; }
+export async function enqueueCrmRecord(entityType:CrmEntity,entityId:string) {
+  const result=await createAdminClient().rpc('enqueue_crm_record',{p_type:entityType,p_id:entityId});
+  check(result,'QUEUE');
+}
+export async function enqueueDailyCrmPage() {
+  if(!crmReconciliationEnabled()) return {enabled:false};
+  return check(await createAdminClient().rpc('enqueue_daily_crm_page',{p_limit:100}),'RECONCILIATION');
+}
+async function allRows(table:string,columns:string,field:string,value:string) {
+  const admin=createAdminClient(); const rows:SourceRow[]=[];
+  for(let from=0;;from+=500) {
+    const page=check(await admin.from(table).select(columns).eq(field,value).order('id').range(from,from+499),'PAGINATION') as unknown as SourceRow[];
+    rows.push(...page); if(page.length<500) return rows;
+  }
+}
+async function leadFor(p:SourceRow) {
+  const db=createAdminClient();
+  const byId=check(await db.from('leads').select('id,email,do_not_contact,status,utm_source,utm_medium,utm_campaign').eq('profile_id',p.id).limit(1).maybeSingle(),'LEAD');
+  return byId??check(await db.from('leads').select('id,email,do_not_contact,status,utm_source,utm_medium,utm_campaign').eq('email',p.email).maybeSingle(),'LEAD');
+}
+async function getRemote(module:CrmModule,key:string,id:string,email?:string) {
+  const schema=await crmSchema(module);
+  if(!schema.fields.get(key)?.unique) throw new ZohoPermanentError(`CRM_KEY_NOT_UNIQUE_${key}`);
+  let remote=await findCrmByKey(module,key,id);
+  if(!remote&&email) {
+    const match=await findCrmByKey(module,'Email',email);
+    if(match?.[key] && match[key]!==id) throw new ZohoPermanentError('CRM_EMAIL_IDENTITY_CONFLICT');
+    remote=match;
+  }
+  return {schema,remote};
+}
+async function saveRecord(entityType:CrmEntity,entityId:string,module:CrmModule,key:string,desired:CrmRecord,remote:CrmRecord|null,layout?:string) {
+  const schema=await crmSchema(module); const record=validateCrmRecord(schema,desired,layout);
+  const changed=remote?changedCrmFields(record,remote):record;
+  let id=remote?.id;
+  let outcome='skipped';
+  if(!remote || Object.keys(changed).length) {
+    const result=remote
+      ?await crmRequest(`/${module}/${id}`,'PUT',{data:[changed],...SILENT_WRITE})
+      :await crmRequest(`/${module}/upsert`,'POST',{data:[record],duplicate_check_fields:[key],...SILENT_WRITE});
+    id=result.data?.[0]?.details?.id??id;
+    if(!id) throw new Error('CRM_NO_RECORD_ID');
+    outcome=remote?'updated':result.data?.[0]?.action==='update'?'updated':'created';
+  }
+  const now=new Date().toISOString();
+  check(await createAdminClient().from('zoho_crm_records').upsert({entity_type:entityType,entity_id:entityId,zoho_id:id,
+    fingerprint:createHash('sha256').update(JSON.stringify(record)).digest('hex'),last_synced_at:now,last_checked_at:now,outcome,error_code:null},
+    {onConflict:'entity_type,entity_id'}),'CHECKPOINT');
+  return {id:id!,outcome};
+}
+export async function syncCrmEntity(entityType:CrmEntity,entityId:string):Promise<{id?:string;outcome:string}> {
+  try { return await syncEntity(entityType,entityId); }
+  catch(error) {
+    const code=error instanceof Error && /^CRM_[A-Za-z0-9_]+$/.test(error.message)?error.message:'CRM_SYNC_FAILED';
+    check(await createAdminClient().from('zoho_crm_records').upsert({entity_type:entityType,entity_id:entityId,last_checked_at:new Date().toISOString(),outcome:'failed',error_code:code},{onConflict:'entity_type,entity_id'}),'ERROR_CHECKPOINT');
+    throw error;
+  }
+}
+async function syncEntity(entityType:CrmEntity,entityId:string):Promise<{id?:string;outcome:string}> {
+  const db=createAdminClient();
+  const state=check(await db.from('zoho_crm_records').select('zoho_id,deleted_at,milestones').eq('entity_type',entityType).eq('entity_id',entityId).maybeSingle(),'STATE');
+  if(state?.deleted_at) {
+    if(state.zoho_id&&entityType==='contact') await crmRequest(`/Contacts/${state.zoho_id}`,'PUT',{data:[{Email_Opt_Out:true,Marketing_Consent:false}],...SILENT_WRITE});
+    check(await db.from('zoho_crm_records').update({outcome:'deleted_source_preserved',last_checked_at:new Date().toISOString(),error_code:null}).eq('entity_type',entityType).eq('entity_id',entityId),'TOMBSTONE');
+    return {id:state.zoho_id??undefined,outcome:'deleted_source_preserved'};
+  }
+  if(entityType==='contact') {
+    const p=check(await db.from('profiles').select('id,email,full_name,phone,role,created_at,last_login_at,deactivated_at').eq('id',entityId).maybeSingle(),'CONTACT');
+    if(!p || !['customer','cleaner'].includes(p.role)) return {outcome:'excluded_role'};
+    if(!maySyncZohoEmail(p.email)) return {outcome:'excluded_preview_or_test'};
+    const {remote}=await getRemote('Contacts','Mundoria_User_ID',p.id,p.email);
+    const lead=await leadFor(p);
+    const consent=lead?check(await db.from('lead_consents').select('granted,basis,captured_at').eq('lead_id',lead.id).eq('channel','email').in('basis',['opt_in','withdrawn']).order('captured_at',{ascending:false}).limit(1).maybeSingle(),'CONSENT'):null;
+    const bookings=await allRows('bookings','id,created_at,status,payment_status,amount_total',p.role==='cleaner'?'cleaner_id':'customer_id',p.id);
+    bookings.sort((a,b)=>a.created_at.localeCompare(b.created_at));
+    const cleaner=p.role==='cleaner'?check(await db.from('cleaner_profiles').select('status,onboarding_complete,id_document_status,right_to_work_status,dbs_document_status,insurance_status,utr_document_status').eq('id',p.id).maybeSingle(),'CLEANER'):null;
+    const areas=p.role==='cleaner'?await allRows('cleaner_working_areas','id,postcode_prefix','cleaner_id',p.id):[];
+    const address=check(await db.from('addresses').select('postcode,city').eq('customer_id',p.id).order('is_default',{ascending:false}).limit(1).maybeSingle(),'ADDRESS');
+    const complaints=check(await db.from('support_cases').select('id').eq(p.role==='cleaner'?'cleaner_id':'customer_id',p.id).in('status',['open','pending_customer','pending_internal']).limit(1),'COMPLAINTS');
+    const docStates=cleaner?['id_document_status','right_to_work_status','dbs_document_status','insurance_status','utr_document_status'].map(k=>(cleaner as SourceRow)[k]):[];
+    const desired=contactSnapshot(p,{lead,consent,cleaner,areas:areas.map(a=>a.postcode_prefix).filter(Boolean),address,
+      completed:bookings.filter(b=>b.status==='completed'),firstBooking:bookings[0],lastBooking:bookings.at(-1),complaintOpen:(complaints??[]).length>0,
+      documentStatus:docStates.length ? docStates.every(v=>v==='verified')?'Approved':docStates.some(v=>v==='rejected')?'Rejected':'Pending' : undefined},remote);
+    // Internal accounts never enter the marketing audience, even if somebody
+    // ticked a consent box. An existing Contact is suppressed, not deleted.
+    if(internalAccount(p.email,p.role)&&!remote) return {outcome:'excluded_internal'};
+    return saveRecord(entityType,entityId,'Contacts','Mundoria_User_ID',desired,remote,p.role==='cleaner'?'Cleaner':'Customer');
+  }
+  if(entityType==='booking') {
+    const b=check(await db.from('bookings').select('id,booking_reference,customer_id,cleaner_id,address_id,service_type,status,scheduled_date,scheduled_start_time,created_at,actual_start_time,actual_end_time,payment_captured_at,payment_preauth_failed_at,payment_capture_failed_at,stripe_payment_intent_id,amount_total,payment_status,estimated_duration_hours,is_recurring,recurrence_pattern,cancelled_at,cancelled_by,schedule_changed_at,created_by_admin').eq('id',entityId).maybeSingle(),'BOOKING');
+    if(!b) return {outcome:'missing_source'};
+    const p=check(await db.from('profiles').select('id,email,role').eq('id',b.customer_id).single(),'BOOKING_CUSTOMER');
+    if(!p || !maySyncZohoEmail(p.email)) return {outcome:'excluded_preview_or_test'};
+    const {remote}=await getRemote('Deals','Booking_Reference',b.booking_reference);
+    const customer=await syncCrmEntity('contact',b.customer_id);
+    const cleaner=b.cleaner_id?await syncCrmEntity('contact',b.cleaner_id):null;
+    const accepted=b.cleaner_id?check(await db.from('cleaner_job_responses').select('responded_at').eq('booking_id',b.id).eq('cleaner_id',b.cleaner_id).eq('response','accepted').maybeSingle(),'ACCEPTANCE'):null;
+    const review=check(await db.from('ratings').select('overall_score,created_at').eq('booking_id',b.id).maybeSingle(),'REVIEW');
+    const address=check(await db.from('addresses').select('postcode').eq('id',b.address_id).maybeSingle(),'POSTCODE');
+    const cancelRole=b.cancelled_by?check(await db.from('profiles').select('role').eq('id',b.cancelled_by).maybeSingle(),'CANCELLATION'):null;
+    const desired=bookingSnapshot(b,{customerId:customer.id,cleanerId:cleaner?.id,acceptedAt:accepted?.responded_at,
+      review,postcode:address?.postcode,lead:await leadFor(p),internal:internalAccount(p.email,p.role),
+      serviceName:formatServiceName(b.service_type as ServiceType),cancelledBy:cancelRole?.role?String(cancelRole.role).replace(/^./,c=>c.toUpperCase()):undefined,
+      milestones:state?.milestones??{}});
+    if(!customer.id) return {outcome:'excluded_customer'};
+    return saveRecord(entityType,entityId,'Deals','Booking_Reference',desired,remote);
+  }
+  if(entityType==='lead') {
+    const l=check(await db.from('leads').select('id,email,phone,first_name,last_name,status,do_not_contact,profile_id,created_at,callback_requested_at').eq('id',entityId).maybeSingle(),'LEAD');
+    if(!l?.email||!maySyncZohoEmail(l.email)||internalAccount(l.email)) return {outcome:'excluded_lead'};
+    // Do not re-run callback intake: it creates call tasks for repeat enquiries.
+    // Reconciliation updates the existing lead silently, retaining Sales' owner/status.
+    const {remote}=await getRemote('Leads','Mundoria_Prospect_ID',l.id,l.email);
+    if(l.profile_id&&!remote) return {outcome:'registered_contact_not_new_lead'};
+    const desired:CrmRecord={Mundoria_Prospect_ID:l.id,Email:l.email,First_Name:l.first_name||undefined,Last_Name:l.last_name||l.first_name||'Mundoria enquiry',Phone:l.phone||undefined,
+      User_Type:CRM_USER_TYPE.customer,Enquiry_Type:CRM_ENQUIRY_TYPE.cleaning,Enquiry_Date:ukDate(l.callback_requested_at??l.created_at),
+      Preferred_Contact_Method:l.callback_requested_at?'Phone':undefined,
+      ...(!remote?{Company:'Household enquiry',Enquiry_Status:CRM_ENQUIRY_STATUS.new,Email_Opt_Out:true}:{}),
+      ...(l.do_not_contact||l.status==='unsubscribed'?{Email_Opt_Out:true}:{}),
+      ...(l.status==='booked'?{Enquiry_Status:CRM_ENQUIRY_STATUS.converted}:{}),
+    };
+    return saveRecord(entityType,entityId,'Leads','Mundoria_Prospect_ID',desired,remote);
+  }
+  // Drafts are reconciled to their registered Contact. Never send bearer resume
+  // tokens, arbitrary draft JSON, or guessed booking dates into CRM.
+  const draft=check(await db.from('booking_drafts').select('user_id,completed_booking_id').eq('id',entityId).maybeSingle(),'DRAFT');
+  if(draft?.completed_booking_id) await enqueueCrmRecord('booking',draft.completed_booking_id);
+  if(draft?.user_id) await enqueueCrmRecord('contact',draft.user_id);
+  return {outcome:'draft_link_reconciled'};
+}

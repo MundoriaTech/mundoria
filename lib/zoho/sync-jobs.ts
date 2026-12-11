@@ -11,6 +11,9 @@ import {
   upsertZohoCrmRecordStrict,
   zohoNameFields,
 } from "@/lib/zoho/crm";
+import { CrmRetryError } from "@/lib/zoho/crm-api";
+import { crmReconciliationEnabled, syncCrmEntity } from "@/lib/zoho/crm-reconciliation";
+import type { CrmEntity } from "@/lib/zoho/crm-snapshot";
 import { ZohoPermanentError } from "@/lib/zoho/http";
 import {
   CRM_ENQUIRY_STATUS,
@@ -37,6 +40,7 @@ import { isZohoRecruitConfigured, upsertZohoCandidateStrict } from "@/lib/zoho/r
 type Person = { email: string; fullName: string; phone?: string | null; userId?: string | null };
 
 export type ZohoSyncJob =
+  | { kind: "crm_record"; payload: { entityType: CrmEntity; entityId: string } }
   /** Re-send the cleaner's whole Recruit picture (latest state wins). */
   | { kind: "cleaner_snapshot"; payload: { cleanerId: string } }
   /** A cleaner account deleted in Mundoria: close the candidate. */
@@ -76,6 +80,7 @@ const KEEP_DONE_DAYS = 60;
 class Skip extends Error {}
 
 function dedupeKeyFor(job: ZohoSyncJob) {
+  if (job.kind === "crm_record") return `crm:${job.payload.entityType}:${job.payload.entityId}`;
   if (job.kind === "cleaner_snapshot") return `cleaner:${job.payload.cleanerId}`;
   if (job.kind === "sales_lead_status") return `sales-lead:${job.payload.leadId}`;
   if (job.kind === "sales_lead_create") return `sales-lead-create:${job.payload.leadId}`;
@@ -170,7 +175,7 @@ async function runJob(row: JobRow) {
     await settle({
       attempts,
       last_error: message.slice(0, 500),
-      ...(permanent ? { failed_at: now() } : { next_attempt_at: new Date(Date.now() + backoffMinutes * 60_000).toISOString() }),
+      ...(permanent ? { failed_at: now() } : { next_attempt_at: new Date(Date.now() + Math.max(backoffMinutes * 60_000, error instanceof CrmRetryError ? error.retryAfterMs : 0)).toISOString() }),
     });
     return permanent ? ("failed" as const) : ("retry" as const);
   }
@@ -180,9 +185,9 @@ async function runJob(row: JobRow) {
 export async function drainZohoSyncJobs(limit = 30) {
   const admin = createAdminClient();
   const nowIso = new Date().toISOString();
-  const { data, error } = await admin
-    .from(TABLE)
-    .select("id,kind,payload,attempts,version")
+  let due = admin.from(TABLE).select("id,kind,payload,attempts,version");
+  if (!crmReconciliationEnabled()) due = due.neq("kind", "crm_record");
+  const { data, error } = await due
     .is("completed_at", null)
     .is("failed_at", null)
     .lte("next_attempt_at", nowIso)
@@ -288,6 +293,10 @@ export async function zohoSyncBacklog() {
 
 async function perform(job: ZohoSyncJob) {
   switch (job.kind) {
+    case "crm_record": {
+      await syncCrmEntity(job.payload.entityType, job.payload.entityId);
+      return;
+    }
     case "cleaner_snapshot": {
       const snapshot = await loadCleanerSnapshot(job.payload.cleanerId);
       if (!snapshot) throw new Skip("cleaner not found");
@@ -420,6 +429,11 @@ async function zohoSalesLeadId(leadId: string) {
  * latest name and phone come from Mundoria when the account still exists.
  */
 async function contactId(person: Person) {
+  if (crmReconciliationEnabled() && person.userId) {
+    const result = await syncCrmEntity("contact", person.userId);
+    if (!result.id) throw new Skip("excluded CRM contact");
+    return result.id;
+  }
   let current = person;
   if (person.userId) {
     const { data } = await createAdminClient()
