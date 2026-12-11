@@ -188,6 +188,8 @@ set amount_cleaner = new_pay.pence,
     amount_platform = booking.amount_total - new_pay.pence
 from new_pay
 where booking.id = new_pay.id
+  and booking.status in ('pending_match', 'matched', 'awaiting_payment', 'confirmed')
+  and booking.payment_status in ('unpaid', 'held')
   and booking.amount_cleaner is distinct from new_pay.pence;
 
 commit;
