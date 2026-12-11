@@ -3,7 +3,6 @@ import { redirect } from "next/navigation";
 
 import { CleanerShell } from "@/components/cleaner/cleaner-shell";
 import { OnboardingWizard } from "@/components/cleaner/onboarding-wizard";
-import { listTakenInterviewSlots } from "@/lib/cleaner/interview-availability";
 import { getCleanerContext } from "@/lib/cleaner/server";
 import { getRecordedSkillsPass } from "@/lib/cleaner/skills-exam-attempts";
 import { dashboardForRole } from "@/lib/auth/redirects";
@@ -35,16 +34,12 @@ export default async function CleanerLayout({ children }: { children: React.Reac
     redirect("/login?error=Unable%20to%20finish%20cleaner%20sign-up");
   }
   if(!context.cleanerProfile.onboarding_complete) {
-    const [takenSlots, recordedPass] = await Promise.all([
-      listTakenInterviewSlots(user.id),
-      getRecordedSkillsPass(createAdminClient(), user.id).catch(() => null),
-    ]);
+    const recordedPass = await getRecordedSkillsPass(createAdminClient(), user.id).catch(() => null);
     return (
       <OnboardingWizard
         cleaner={context.cleanerProfile}
         initialSkillsExamPass={Boolean(recordedPass)}
         profile={context.profile as Profile}
-        takenSlots={takenSlots}
       />
     );
   }

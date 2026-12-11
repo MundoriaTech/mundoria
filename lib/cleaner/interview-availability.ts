@@ -5,12 +5,12 @@ export async function listTakenInterviewSlots(exceptCleanerId?: string) {
   let query = admin
     .from("cleaner_profiles")
     .select("interview_scheduled_at")
-    .not("interview_scheduled_at", "is", null)
+    .gte("interview_scheduled_at", new Date().toISOString())
     .in("interview_status", ["awaiting", "completed"]);
   if (exceptCleanerId) query = query.neq("id", exceptCleanerId);
   const { data, error } = await query;
-  if (error || !data) return [];
-  return data
+  if (error) throw error;
+  return (data ?? [])
     .map((row) => row.interview_scheduled_at as string | null)
     .filter((value): value is string => Boolean(value));
 }

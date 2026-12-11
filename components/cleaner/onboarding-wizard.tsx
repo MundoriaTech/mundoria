@@ -48,9 +48,11 @@ import {
   withDocumentSide,
 } from "@/lib/cleaner/document-urls";
 import {
+  interviewEarliestStartsAt,
   INTERVIEW_DURATION_MINUTES,
   isBookableInterviewSlot,
   upcomingInterviewDays,
+  type InterviewDay,
 } from "@/lib/cleaner/interview-slots";
 import {
   AgreementsReviewStep,
@@ -652,6 +654,7 @@ export function OnboardingWizard({
   const [saveFlash, setSaveFlash] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [draftRestored, setDraftRestored] = useState(false);
+  const [replacingAppointment, setReplacingAppointment] = useState(false);
   const [uploadingSlot, setUploadingSlot] = useState<DocSlotKey | null>(null);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [docPreviews, setDocPreviews] = useState<
@@ -1251,6 +1254,13 @@ export function OnboardingWizard({
     window.setTimeout(() => setSaveFlash(false), 1600);
   }
 
+  function replaceAppointment(message: string) {
+    setData((current) => ({ ...current, interview_scheduled_at: null }));
+    toggleStep("appointment");
+    setReplacingAppointment(true);
+    setFieldIssue({ field: "slot", message });
+  }
+
   async function submit() {
     const normalized = sanitizeOnboardingData(data);
 
@@ -1259,6 +1269,10 @@ export function OnboardingWizard({
 
       if (validationError) {
         setData(normalized);
+        if (step.id === "appointment") {
+          replaceAppointment(validationError.message);
+          return;
+        }
         setExpanded(step.id);
         setFieldIssue(validationError);
         setNotice({
@@ -1291,6 +1305,10 @@ export function OnboardingWizard({
       };
 
       if (!response.ok) {
+        if (result.code === "appointment_selection_required") {
+          replaceAppointment(result.error ?? "Choose another appointment time.");
+          return;
+        }
         setFieldIssue(null);
         if (result.code === "skills_check_required") {
           setData((current) => ({ ...current, skills_exam_passed_check: false }));
@@ -1343,7 +1361,7 @@ export function OnboardingWizard({
     // Intro call can be booked any time. Leaving Meet the team empty is fine;
     // submit() still requires a booked slot with the rest of the application.
     const skipAppointmentGate =
-      activeStep.id === "appointment" && !source.interview_scheduled_at;
+      activeStep.id === "appointment" && !replacingAppointment && !source.interview_scheduled_at;
     const validationError = skipAppointmentGate
       ? null
       : validateStep(activeStep.id, source);
@@ -1355,6 +1373,11 @@ export function OnboardingWizard({
     setFieldIssue(null);
     setNotice(null);
     setSavedNote(null);
+    if (activeStep.id === "appointment" && replacingAppointment) {
+      setReplacingAppointment(false);
+      toggleStep("agreements");
+      return;
+    }
     const index = STEPS.findIndex((step) => step.id === activeStep.id);
     const next = STEPS[index + 1];
     const successMessage = stepSuccessMessage(activeStep.id, source);
@@ -1466,9 +1489,11 @@ export function OnboardingWizard({
     : isLastStep
       ? "Submit for review"
       : activeStep.id === "appointment"
-        ? data.interview_scheduled_at
-          ? "Save and continue"
-          : "Continue without booking"
+        ? replacingAppointment
+          ? "Back to final agreements"
+          : data.interview_scheduled_at
+            ? "Save and continue"
+            : "Continue without booking"
         : activeStep.id === "ready"
           ? "Open next check"
           : isChecklistTaskId(activeStep.id)
@@ -1915,6 +1940,7 @@ export function OnboardingWizard({
                 onSchedule={(startsAt) =>
                   update("interview_scheduled_at", startsAt)
                 }
+                preview={preview}
                 stepId={activeStep.id}
                 stepSuccess={stepSuccess}
                 takenSlots={takenSlots}
@@ -2118,6 +2144,7 @@ function StepBody({
   onRemove,
   onSchedule,
   onUpdate,
+  preview,
   stepId,
   stepSuccess,
   takenSlots,
@@ -2137,6 +2164,7 @@ function StepBody({
     key: Key,
     value: OnboardingData[Key],
   ) => void;
+  preview: boolean;
   stepId: StepId;
   stepSuccess: string | null;
   takenSlots: string[];
@@ -2151,6 +2179,7 @@ function StepBody({
       <AppointmentPicker
         error={issueFor("slot")}
         onSchedule={onSchedule}
+        preview={preview}
         selected={data.interview_scheduled_at}
         takenSlots={takenSlots}
       />
@@ -2715,36 +2744,57 @@ function StepBody({
 function AppointmentPicker({
   error,
   onSchedule,
+  preview,
   selected,
   takenSlots,
 }: {
   error?: string;
   onSchedule: (startsAt: string) => void;
+  preview: boolean;
   selected: string | null;
   takenSlots: string[];
 }) {
   // Re-render every minute so slots that pass while the page is open drop out.
   const [now, setNow] = useState(() => new Date());
+  const [availability, setAvailability] = useState<InterviewDay[] | "loading" | "error">("loading");
+  const [refresh, setRefresh] = useState(0);
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 60_000);
     return () => window.clearInterval(timer);
   }, []);
-  const days = upcomingInterviewDays(now, takenSlots);
+  useEffect(() => {
+    if (preview) return;
+    const controller = new AbortController();
+    void fetch("/api/cleaner/onboarding", { cache: "no-store", signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Couldn’t load available times.");
+        const { days } = (await response.json()) as { days: InterviewDay[] };
+        if (!Array.isArray(days)) throw new Error("Appointment times are missing.");
+        if (!controller.signal.aborted) setAvailability(days);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setAvailability("error");
+      });
+    return () => controller.abort();
+  }, [preview, refresh]);
+
+  const earliest = interviewEarliestStartsAt(now).getTime();
+  const availableDays = preview
+    ? upcomingInterviewDays(now, takenSlots)
+    : Array.isArray(availability)
+      ? availability
+          .map((day) => ({ ...day, slots: day.slots.filter((slot) => Date.parse(slot.startsAt) > earliest) }))
+          .filter((day) => day.slots.length > 0)
+      : [];
+  const matchingDay = availableDays.find((day) =>
+    day.slots.some((slot) => sameMinute(slot.startsAt, selected)),
+  );
+  const days = availableDays.filter((day, index) => index < 8 || day === matchingDay);
   const selectedDay =
-    days.find((day) =>
-      day.slots.some((slot) => sameMinute(slot.startsAt, selected)),
-    ) ?? days[0];
+    matchingDay ?? days[0];
   const [dayDate, setDayDate] = useState(selectedDay?.date ?? "");
   const day = days.find((item) => item.date === dayDate) ?? selectedDay;
-  const [choice, setChoice] = useState<string | null>(selected);
-  const picked = choice ?? selected;
-  // Only confirm a slot that is still on offer; one that has passed (or been
-  // taken) is left to the step validation, which asks for a new time.
-  const booked = days.some((item) =>
-    item.slots.some((slot) => sameMinute(slot.startsAt, picked)),
-  )
-    ? picked
-    : null;
+  const selectedSlot = matchingDay ? selected : null;
 
   const morning = (day?.slots ?? []).filter(
     (slot) => Number(slot.label.slice(0, 2)) < 12,
@@ -2762,20 +2812,37 @@ function AppointmentPicker({
       }).format(new Date(`${day.date}T12:00:00Z`))
     : "";
 
-  function pickSlot(startsAt: string) {
-    setChoice(startsAt);
-    onSchedule(startsAt);
-  }
-
   return (
     <div className="space-y-4">
       <div className="overflow-hidden rounded-2xl border-2 border-[#1c133b] bg-[#f9f6ef]">
         <div className="space-y-8 p-5 sm:p-7">
+          {error ? <FieldError message={error} /> : null}
+          {!error && selected && !selectedSlot && Array.isArray(availability) ? (
+            <FieldError message="Your saved time is no longer available. Choose another." />
+          ) : null}
           {days.length === 0 ? (
-            <p className="text-sm text-[#6f6a82]">
-              No appointment times are open at least 48 hours from now. Check
-              back shortly.
-            </p>
+            <div className="space-y-2 text-sm text-[#6f6a82]">
+              <p role="status">
+                {preview || Array.isArray(availability)
+                  ? "There are no available appointment times."
+                  : availability === "loading"
+                    ? "Checking available times…"
+                    : "Couldn’t load available times."}
+              </p>
+              {!preview && availability !== "loading" ? (
+                <button
+                  className="font-semibold text-[#312c79] underline"
+                  onClick={() => {
+                    setNow(new Date());
+                    setAvailability("loading");
+                    setRefresh((value) => value + 1);
+                  }}
+                  type="button"
+                >
+                  Check again
+                </button>
+              ) : null}
+            </div>
           ) : (
             <>
               <div>
@@ -2830,9 +2897,7 @@ function AppointmentPicker({
                     </p>
                     <div className="mt-2 flex flex-wrap gap-2">
                       {morning.map((slot) => {
-                        const active = booked
-                          ? sameMinute(booked, slot.startsAt)
-                          : false;
+                        const active = sameMinute(selectedSlot, slot.startsAt);
                         return (
                           <button
                             className={cn(
@@ -2842,7 +2907,8 @@ function AppointmentPicker({
                                 : "border-[#1c133b] bg-[#f9f6ef] text-[#1c133b] hover:bg-[#1c133b] hover:text-white",
                             )}
                             key={slot.startsAt}
-                            onClick={() => pickSlot(slot.startsAt)}
+                            aria-pressed={active}
+                            onClick={() => onSchedule(slot.startsAt)}
                             type="button"
                           >
                             {slot.label}
@@ -2860,9 +2926,7 @@ function AppointmentPicker({
                     </p>
                     <div className="mt-2 flex flex-wrap gap-2">
                       {afternoon.map((slot) => {
-                        const active = booked
-                          ? sameMinute(booked, slot.startsAt)
-                          : false;
+                        const active = sameMinute(selectedSlot, slot.startsAt);
                         return (
                           <button
                             className={cn(
@@ -2872,7 +2936,8 @@ function AppointmentPicker({
                                 : "border-[#1c133b] bg-[#f9f6ef] text-[#1c133b] hover:bg-[#1c133b] hover:text-white",
                             )}
                             key={slot.startsAt}
-                            onClick={() => pickSlot(slot.startsAt)}
+                            aria-pressed={active}
+                            onClick={() => onSchedule(slot.startsAt)}
                             type="button"
                           >
                             {slot.label}
@@ -2885,10 +2950,9 @@ function AppointmentPicker({
               </div>
             </>
           )}
-          {error ? <FieldError message={error} /> : null}
         </div>
 
-        {booked ? (
+        {selectedSlot ? (
           <div className="space-y-2 border-t-2 border-[#1c133b] bg-[#f3eee4] px-5 py-4 sm:px-7">
             <p className="inline-flex items-start gap-2 text-sm font-semibold text-[#1c133b]">
               <CalendarDays
@@ -2896,13 +2960,12 @@ function AppointmentPicker({
                 strokeWidth={2.5}
               />
               <span>
-                Confirmed · {formatAppointmentSummary(booked)} ·{" "}
+                Selected · {formatAppointmentSummary(selectedSlot)} ·{" "}
                 {INTERVIEW_DURATION_MINUTES} min video call
               </span>
             </p>
             <p className="text-xs text-[#6f6a82]">
-              We’ll email the meeting link. You can change the slot before you
-              submit.
+              Your call is booked when you submit your application.
             </p>
           </div>
         ) : null}
@@ -4089,12 +4152,11 @@ function validateStep(stepId: StepId, value: OnboardingData): FieldIssue | null 
     if (!data.interview_scheduled_at) {
       return issue("slot", "Choose a time for your appointment.");
     }
-    // Taken slots are re-checked by the server; here we only reject times
-    // that are too soon or are not on the interview schedule.
+    // Availability is checked by the server when the cleaner submits.
     if (!isBookableInterviewSlot(data.interview_scheduled_at)) {
       return issue(
         "slot",
-        "Choose a time at least 48 hours from now.",
+        "This time is no longer available. Choose a new appointment time.",
       );
     }
   }
@@ -4371,7 +4433,7 @@ function validateStep(stepId: StepId, value: OnboardingData): FieldIssue | null 
 /** Banner shown briefly when a step is saved and the cleaner moves on. */
 function stepSuccessMessage(stepId: StepId, value: OnboardingData) {
   if (stepId === "appointment" && value.interview_scheduled_at) {
-    return "Call booked — continue whenever you’re ready.";
+    return "Appointment time saved in your draft.";
   }
   if (
     isChecklistTaskId(stepId) &&

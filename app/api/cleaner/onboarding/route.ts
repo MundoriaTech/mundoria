@@ -13,6 +13,7 @@ import { listTakenInterviewSlots } from "@/lib/cleaner/interview-availability";
 import {
   formatInterviewSlot,
   interviewEarliestStartsAt,
+  INTERVIEW_WINDOW_DAYS,
   isBookableInterviewSlot,
   upcomingInterviewDays,
 } from "@/lib/cleaner/interview-slots";
@@ -160,7 +161,8 @@ const schema = z
       .refine(
         (value) => !Number.isNaN(Date.parse(value)),
         "Choose a valid appointment time.",
-      ),
+      )
+      .transform((value) => new Date(Math.floor(Date.parse(value) / 60_000) * 60_000).toISOString()),
     location_tracking_consent_accepted: z.literal(true, {
       errorMap: () => ({ message: "Location consent is required" }),
     }),
@@ -448,13 +450,35 @@ function reviewStatusForSubmitted(hasMaterial: boolean) {
   return hasMaterial ? ("pending" as const) : ("missing" as const);
 }
 
+const appointmentUnavailableMessage = "That appointment time is no longer available. Choose another.";
+
+function appointmentError(error: string, status: number) {
+  return NextResponse.json({ code: "appointment_selection_required", error }, { status });
+}
+
+async function getTakenSlots(cleanerId: string) {
+  return listTakenInterviewSlots(cleanerId).catch((error) => {
+    Sentry.captureException(error);
+    return null;
+  });
+}
+
+function availabilityError() {
+  return NextResponse.json(
+    { error: "Couldn’t check appointment availability. Try again in a moment." },
+    { status: 503 },
+  );
+}
+
 export async function GET(request: Request) {
   const { user } = await getRequestUser(request);
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  const taken = await listTakenInterviewSlots(user.id);
-  const days = upcomingInterviewDays(new Date(), taken, 8);
+  const taken = await getTakenSlots(user.id);
+  if (!taken) return availabilityError();
+  const days = upcomingInterviewDays(new Date(), taken, INTERVIEW_WINDOW_DAYS);
   return NextResponse.json({
-    slots: days.flatMap((day) =>
+    days,
+    slots: days.slice(0, 8).flatMap((day) =>
       day.slots.map((slot) => ({
         label: `${day.label} · ${slot.label}`,
         startsAt: slot.startsAt,
@@ -496,27 +520,18 @@ export async function POST(request: Request) {
     );
   }
 
-  if (Date.parse(parsed.data.interview_scheduled_at) <= Date.now()) {
-    return NextResponse.json(
-      { error: "That appointment time has passed. Choose a new time." },
-      { status: 400 },
-    );
+  const taken = await getTakenSlots(user.id);
+  if (!taken) return availabilityError();
+  const nowForAppointment = new Date();
+  const appointmentTime = Date.parse(parsed.data.interview_scheduled_at);
+  if (appointmentTime <= nowForAppointment.getTime()) {
+    return appointmentError("That appointment time has passed. Choose a new time.", 400);
   }
-  if (
-    Date.parse(parsed.data.interview_scheduled_at) <=
-    interviewEarliestStartsAt().getTime()
-  ) {
-    return NextResponse.json(
-      { error: "Choose a time at least 48 hours from now." },
-      { status: 400 },
-    );
+  if (appointmentTime <= interviewEarliestStartsAt(nowForAppointment).getTime()) {
+    return appointmentError("Choose a time at least 48 hours from now.", 400);
   }
-  const taken = await listTakenInterviewSlots(user.id);
-  if (!isBookableInterviewSlot(parsed.data.interview_scheduled_at, taken)) {
-    return NextResponse.json(
-      { error: "That appointment time is no longer available. Choose another." },
-      { status: 409 },
-    );
+  if (!isBookableInterviewSlot(parsed.data.interview_scheduled_at, taken, nowForAppointment)) {
+    return appointmentError(appointmentUnavailableMessage, 409);
   }
 
   const exam = await checkOnboardingSkillsExam(admin, user.id, parsed.data.skills_exam_answers)
@@ -789,8 +804,11 @@ export async function POST(request: Request) {
       .update({ ...update, application_reference: applicationReference })
       .eq("id", user.id);
     updateError = error;
-    // 23505 = unique violation on application_reference; try a fresh code.
     if (error?.code === "23505") {
+      if (error.message.includes("cleaner_profiles_interview_slot_idx")) {
+        return appointmentError(appointmentUnavailableMessage, 409);
+      }
+      // Retry collisions on application_reference with a fresh code.
       applicationReference = generateApplicationReference();
       continue;
     }

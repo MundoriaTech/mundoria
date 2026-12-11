@@ -26,6 +26,11 @@ function makeDb(state) {
       state.queries.push(structuredClone(query));
       if (table === 'user_activity_events' && state.failActivity) throw new Error('Injected analytics storage outage');
       if (query.op !== 'select') {
+        if (table === 'cleaner_profiles' && query.op === 'update' && state.concurrentAppointment) {
+          state.concurrentAppointment = false;
+          state.takenInterviewSlots.push(query.value.interview_scheduled_at);
+          return {data:null,error:{code:'23505',message:'duplicate key value violates unique constraint "cleaner_profiles_interview_slot_idx"'}};
+        }
         state.writes.push(structuredClone(query));
         if (table === 'skills_exam_attempts' && query.op === 'insert') {
           state.skillsExamAttempts.unshift({ created_at: state.now ?? '2026-12-08T12:00:00Z', ...query.value });
@@ -59,7 +64,7 @@ function setup(changes={}) {
   const state={
     profile:{id:U,role:'customer',closed_at:null,restricted_at:null,email:'qa@seed.mundoria.local',full_name:'Mundoria QA',phone:null,stripe_customer_id:'cus_qa',notification_preferences:{email:false,sms:false}},
     address:{id:A,customer_id:U,address_line_1:'23 Colmore Row',city:'Birmingham',postcode:'B3 2BS',num_bedrooms:1,num_bathrooms:1,num_other_rooms:0,property_type:'house'},
-    bookings:[],writes:[],queries:[],changedPro:0,skillsExamAttempts:[],
+    bookings:[],writes:[],queries:[],changedPro:0,skillsExamAttempts:[],takenInterviewSlots:[],
     metadata:{supabase_user_id:U,address_id:A,service_type:'one_off',cleaning_standard:'essential',selected_add_ons:'',amount_pence:'4400',work_hours:'2',scheduled_date:'2027-01-15',scheduled_time:'09:00'},
     ...changes,
   };
@@ -112,7 +117,7 @@ function setup(changes={}) {
     '@/lib/zoho/crm':{upsertZohoContact:async()=>{},upsertZohoLead:async()=>{}},
     '@/lib/zoho/recruit':{upsertZohoCandidate:async()=>{}},
     '@/lib/zoho/sync-jobs':{syncCleanerToZoho:async()=>{}},
-    '@/lib/cleaner/interview-availability':{listTakenInterviewSlots:async()=>[]},
+    '@/lib/cleaner/interview-availability':{listTakenInterviewSlots:async()=>state.takenInterviewSlots},
     '@/lib/notifications/send':{createInAppNotification:async()=>{},sendOneSignalNotification:async()=>{}},
     '@/lib/bookings/cancel-booking':{cancellationWriteFields:()=>({status:'cancelled'}),planCancellationFee:async()=>({totalPence:4400,feePence:0,refundPence:4400})},
     '@/lib/bookings/series-actions':{changePro:async()=>{state.changedPro++;},cancelSeriesVisits:async()=>({})},
@@ -177,8 +182,8 @@ async function submitCleanerApplication(context, overrides = {}) {
   const { CHARTER_AGREEMENTS } = context.load('lib/cleaner/skills-exam.ts');
   const { CLEANER_AGREEMENT_DOCS } = context.load('lib/cleaner/onboarding-compliance.ts');
   const route = context.load('app/api/cleaner/onboarding/route.ts');
-  const slots = await route.GET(new Request('https://qa.invalid/api/cleaner/onboarding'));
-  const { startsAt } = (await slots.json()).slots[0];
+  const { slots } = await getInterviewAvailability(context);
+  const startsAt = slots[0]?.startsAt;
   return route.POST(new Request('https://qa.invalid/api/cleaner/onboarding', {
     method: 'POST',
     body: JSON.stringify({
@@ -216,6 +221,12 @@ async function submitCleanerApplication(context, overrides = {}) {
       ...overrides,
     }),
   }));
+}
+
+async function getInterviewAvailability(context) {
+  const route = context.load('app/api/cleaner/onboarding/route.ts');
+  const response = await route.GET(new Request('https://qa.invalid/api/cleaner/onboarding'));
+  return response.json();
 }
 
 function cleanerProfileWrite(context) {
@@ -269,6 +280,45 @@ await check('ONBOARD-03', 'No recorded pass and the browser claims the skills ch
   return {
     status: response.status,
     pass: response.status === 400 && body.code === 'skills_check_required' && !cleanerProfileWrite(context),
+  };
+});
+
+await check('ONBOARD-04', 'A saved appointment is booked by someone else before submission', 'Replace only the appointment and submit', async () => {
+  const context = cleanerOnboardingContext([{ cleaner_id: U, created_at: '2026-12-07T14:00:00Z', score: 9, total: 12, passed: true, answers: { arrival: 1 } }]);
+  const { startsAt } = (await getInterviewAvailability(context)).slots[0];
+  context.state.takenInterviewSlots.push(startsAt);
+  const conflict = await submitCleanerApplication(context, { interview_scheduled_at: startsAt });
+  const rejectedBeforeSave = !cleanerProfileWrite(context);
+  const { days, slots } = await getInterviewAvailability(context);
+  const replacement = await submitCleanerApplication(context, { interview_scheduled_at: slots[0].startsAt });
+  const saved = cleanerProfileWrite(context);
+  return {
+    conflict: conflict.status,
+    replacement: replacement.status,
+    pass: conflict.status === 409 && (await conflict.json()).code === 'appointment_selection_required' &&
+      rejectedBeforeSave && days.every((day) => day.slots.every((slot) => slot.startsAt !== startsAt)) &&
+      replacement.ok && saved?.interview_scheduled_at === slots[0].startsAt && saved?.id_document_url === U + '/id.pdf',
+  };
+});
+
+await check('ONBOARD-05', 'Another submission wins the database appointment race', 'Return an actionable appointment conflict with no application saved', async () => {
+  const context = cleanerOnboardingContext([{ cleaner_id: U, created_at: '2026-12-07T14:00:00Z', score: 9, total: 12, passed: true, answers: { arrival: 1 } }]);
+  context.state.concurrentAppointment = true;
+  const response = await submitCleanerApplication(context);
+  const body = await response.json();
+  return {
+    status: response.status,
+    pass: response.status === 409 && body.code === 'appointment_selection_required' && !cleanerProfileWrite(context),
+  };
+});
+
+await check('ONBOARD-06', 'A saved slot is now inside the notice period', 'Return the applicant to the appointment picker', async () => {
+  const context = cleanerOnboardingContext();
+  const response = await submitCleanerApplication(context, { interview_scheduled_at: '2026-12-09T13:00:00Z' });
+  const body = await response.json();
+  return {
+    status: response.status,
+    pass: response.status === 400 && body.code === 'appointment_selection_required' && !cleanerProfileWrite(context),
   };
 });
 
