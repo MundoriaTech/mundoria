@@ -3,7 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { bookingServiceName } from "@/lib/customer/services";
 import { maySyncZohoEmail } from "@/lib/zoho/preview";
 import { ZohoPermanentError } from "@/lib/zoho/http";
-import { changedCrmFields, crmRequest, crmSchema, findCrmByKey, SILENT_WRITE, validateCrmRecord, type CrmModule, type CrmRecord } from "@/lib/zoho/crm-api";
+import { changedCrmFields, CrmRetryError, crmRequest, crmSchema, findCrmByKey, SILENT_WRITE, validateCrmRecord, type CrmModule, type CrmRecord } from "@/lib/zoho/crm-api";
 import { bookingSnapshot, bookingStatus, contactSnapshot, internalAccount, type CrmEntity, type SourceRow } from "@/lib/zoho/crm-snapshot";
 import { CRM_ENQUIRY_STATUS, CRM_ENQUIRY_TYPE, CRM_USER_TYPE, ukDate } from "@/lib/zoho/mapping";
 
@@ -98,27 +98,31 @@ async function syncEntity(entityType:CrmEntity,entityId:string):Promise<{id?:str
     const consent=lead?check(await db.from('lead_consents').select('granted,basis,captured_at').eq('lead_id',lead.id).eq('channel','email').in('basis',['opt_in','withdrawn']).order('captured_at',{ascending:false}).limit(1).maybeSingle(),'CONSENT'):null;
     const bookings=await allRows('bookings','id,created_at,status,payment_status,amount_total,scheduled_date,actual_end_time,cleaner_id',p.role==='cleaner'?'cleaner_id':'customer_id',p.id);
     bookings.sort((a,b)=>a.created_at.localeCompare(b.created_at));
-    const cleaner=p.role==='cleaner'?check(await db.from('cleaner_profiles').select('status,onboarding_complete,id_document_status,right_to_work_status,dbs_document_status,insurance_status,utr_document_status,headshot_status,interview_status,application_reference').eq('id',p.id).maybeSingle(),'CLEANER'):null;
+    const cleaner=p.role==='cleaner'?check(await db.from('cleaner_profiles').select('status,onboarding_complete,id_document_status,right_to_work_status,dbs_document_status,insurance_status,utr_document_status,headshot_status,interview_status,skills_exam_passed,dbs_verified,insurance_expiry_date,right_to_work_expires_on,application_reference').eq('id',p.id).maybeSingle(),'CLEANER'):null;
     const areas=p.role==='cleaner'?await allRows('cleaner_working_areas','id,postcode_prefix','cleaner_id',p.id):[];
     const address=check(await db.from('addresses').select('postcode,city').eq('customer_id',p.id).order('is_default',{ascending:false}).limit(1).maybeSingle(),'ADDRESS');
     const complaints=check(await db.from('support_cases').select('id').eq(p.role==='cleaner'?'cleaner_id':'customer_id',p.id).in('status',['open','pending_customer','pending_internal']).limit(1),'COMPLAINTS');
-    const docStates=cleaner?['id_document_status','right_to_work_status','headshot_status','utr_document_status'].map(k=>(cleaner as SourceRow)[k]):[];
+    const docStates=cleaner?['id_document_status','right_to_work_status','headshot_status','utr_document_status','dbs_document_status','insurance_status'].map(k=>(cleaner as SourceRow)[k]):[];
     const accepted = p.role === 'cleaner' ? await allRows('cleaner_job_responses','id,response,responded_at','cleaner_id',p.id) : [];
     const approvedResponses = accepted.filter(r => r.response === 'accepted').sort((a,b) => a.responded_at.localeCompare(b.responded_at));
     const payouts = p.role === 'cleaner' ? await allRows('payouts','id,status,amount,created_at','cleaner_id',p.id) : [];
     payouts.sort((a,b) => a.created_at.localeCompare(b.created_at));
     const lastPayout = payouts.at(-1);
     const latest = bookings.at(-1);
+    const latestAcceptance = latest?.cleaner_id ? check(await db.from('cleaner_job_responses').select('responded_at').eq('booking_id',latest.id).eq('cleaner_id',latest.cleaner_id).eq('response','accepted').maybeSingle(),'LATEST_ACCEPTANCE') : null;
+    const today = ukDate(new Date().toISOString());
+    const documentsCurrent = ![cleaner?.insurance_expiry_date,cleaner?.right_to_work_expires_on].some(date => date && date < today);
+    const documentsApproved = docStates.length > 0 && docStates.every(v => v === 'verified') && cleaner?.dbs_verified === true && documentsCurrent;
     const latestDraft = p.role === 'customer' ? check(await db.from('booking_drafts').select('id,updated_at,completed_booking_id').eq('user_id',p.id).is('completed_booking_id',null).order('updated_at',{ascending:false}).limit(1).maybeSingle(),'LATEST_DRAFT') : null;
     const abandoned = latestDraft && Date.now()-Date.parse(latestDraft.updated_at)>24*60*60_000 && (!latest || latest.created_at < latestDraft.updated_at);
 
     const desired=contactSnapshot(p,{...identity,lead,consent,cleaner,areas:areas.map(a=>a.postcode_prefix).filter(Boolean),address,
-      completed:bookings.filter(b=>b.status==='completed'),firstBooking:bookings[0],lastBooking:bookings.at(-1),complaintOpen:(complaints??[]).length>0,
-      documentStatus:docStates.length ? docStates.every(v=>v==='verified') && cleaner?.interview_status==='completed' ?'Approved':docStates.some(v=>v==='rejected')?'Rejected':'Pending' : undefined,
+      completed:bookings.filter(b=>b.status==='completed').sort((a,b)=>String(a.actual_end_time ?? '').localeCompare(String(b.actual_end_time ?? ''))),firstBooking:bookings[0],lastBooking:bookings.at(-1),complaintOpen:(complaints??[]).length>0,
+      documentStatus:docStates.length ? documentsApproved ?'Approved':docStates.some(v=>v==='rejected')?'Rejected':docStates.every(v=>['uploaded','submitted','verified'].includes(v)) && documentsCurrent?'Submitted':'Pending' : undefined,
       cancelledCount:bookings.filter(b=>b.status==='cancelled').length, acceptedCount:approvedResponses.length,firstAccepted:approvedResponses[0]?.responded_at,
       payoutStatus:lastPayout?({pending:'Pending',processing:'Processing',paid:'Paid',failed:'On Hold'} as Record<string,string>)[lastPayout.status]:undefined,
       totalEarnings:payouts.filter(x=>x.status==='paid').reduce((n,x)=>n+Number(x.amount)/100,0),
-      bookingStatus:abandoned?'Abandoned':latest?bookingStatus(latest,Boolean(latest.cleaner_id)):undefined},remote);
+      bookingStatus:abandoned?'Abandoned':latest?bookingStatus(latest,Boolean(latestAcceptance?.responded_at)):undefined},remote);
     // Internal accounts never enter the marketing audience, even if somebody
     // ticked a consent box. An existing Contact is suppressed, not deleted.
     return saveRecord(entityType,entityId,'Contacts','Mundoria_User_ID',desired,remote,p.role==='cleaner'?'Cleaner':'Customer');
@@ -159,17 +163,23 @@ async function syncEntity(entityType:CrmEntity,entityId:string):Promise<{id?:str
   }
   if(entityType==='lead') {
     const l=check(await db.from('leads').select('id,email,phone,first_name,last_name,status,do_not_contact,profile_id,created_at,callback_requested_at').eq('id',entityId).maybeSingle(),'LEAD');
-    if(!l?.email||!maySyncZohoEmail(l.email)||internalAccount(l.email)) return {outcome:'excluded_lead'};
+    if(!l?.email||!maySyncZohoEmail(l.email)) return {outcome:'excluded_lead'};
     // Do not re-run callback intake: it creates call tasks for repeat enquiries.
     // Reconciliation updates the existing lead silently, retaining Sales' owner/status.
     const {remote}=await getRemote('Leads','Mundoria_Prospect_ID',l.id,l.email);
     if (remote?.['$converted'] === true || remote?.Converted === true) return {id:remote.id,outcome:'converted_lead_preserved'};
-    if(!remote && (!l.callback_requested_at || l.profile_id)) return {outcome:'registered_contact_not_new_lead'};
+    if(!remote && (!l.callback_requested_at || l.profile_id || internalAccount(l.email))) return {outcome:'registered_contact_not_new_lead'};
+    if (!remote) {
+      const intake = check(await db.from('zoho_sales_intake').select('completed_at').eq('lead_id',l.id).maybeSingle(),'CALLBACK_INTAKE');
+      if (intake && !intake.completed_at) throw new CrmRetryError('CRM_CALLBACK_INTAKE_PENDING');
+    }
+    const consent = check(await db.from('lead_consents').select('granted,basis').eq('lead_id',l.id).eq('channel','email').in('basis',['opt_in','withdrawn']).order('captured_at',{ascending:false}).limit(1).maybeSingle(),'LEAD_CONSENT');
+    const suppressed = l.do_not_contact || l.status==='unsubscribed' || internalAccount(l.email) || remote?.Email_Opt_Out===true || consent?.granted!==true || consent?.basis!=='opt_in';
     const desired:CrmRecord={Mundoria_Prospect_ID:l.id,Email:l.email,First_Name:l.first_name||undefined,Last_Name:l.last_name||l.first_name||'Mundoria enquiry',Phone:l.phone||undefined,
       User_Type:CRM_USER_TYPE.customer,Enquiry_Type:CRM_ENQUIRY_TYPE.cleaning,Enquiry_Date:ukDate(l.callback_requested_at??l.created_at),
       Preferred_Contact_Method:l.callback_requested_at?'Phone':undefined,
       ...(!remote?{Company:'Household enquiry',Enquiry_Status:CRM_ENQUIRY_STATUS.new,Email_Opt_Out:true}:{}),
-      ...(l.do_not_contact||l.status==='unsubscribed'?{Email_Opt_Out:true}:{}),
+      Email_Opt_Out: Boolean(suppressed),
       ...(l.status==='booked'?{Enquiry_Status:CRM_ENQUIRY_STATUS.converted}:{}),
     };
     return saveRecord(entityType,entityId,'Leads','Mundoria_Prospect_ID',desired,remote);

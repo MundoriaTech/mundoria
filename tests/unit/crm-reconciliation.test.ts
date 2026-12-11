@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { contactSnapshot, bookingSnapshot, consentFields } from "../../lib/zoho/crm-snapshot";
+import { contactSnapshot, bookingSnapshot, consentFields, internalAccount } from "../../lib/zoho/crm-snapshot";
 import { changedCrmFields, validateCrmRecord, type CrmSchema } from "../../lib/zoho/crm-api";
 
 const profile={id:"user-1",role:"customer",email:"person@fixture-mail.co.uk",full_name:"Alex Sample",created_at:"2026-07-01T23:30:00Z",phone:null};
@@ -22,6 +22,7 @@ test("cleaner application submission does not imply verified or activated",()=>{
 test("internal accounts cannot be marketed to even with an opt-in",()=>{
   const c=contactSnapshot({...profile,email:"operations@mundoria.co.uk"},{consent:{basis:"opt_in",granted:true}});
   assert.equal(c.Is_Internal_Test,true);assert.equal(c.Email_Opt_Out,true);
+  assert.equal(internalAccount("test@test.com"),true);assert.equal(internalAccount("mundoria-qa-cleaner@yopmail.com"),true);
 });
 test("booking lifecycle preserves money, decimal ratings, London DST and sensitive-data boundaries",()=>{
   const b={id:"11223344-0000-4000-8000-000000000001",booking_reference:"MUN-11223344000040008000000000000001",status:"pending",scheduled_date:"2026-07-02",scheduled_start_time:"10:00",created_at:"2026-07-01T08:00:00Z",amount_total:5150,payment_status:"held",estimated_duration_hours:2.5,created_by_admin:true,is_recurring:true,recurrence_pattern:"monthly",access_code:"SECRET-DOOR-CODE",private_notes:"Do not export"};

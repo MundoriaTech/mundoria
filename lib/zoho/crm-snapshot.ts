@@ -3,12 +3,16 @@ import { bookingStartUtc } from "@/lib/payments/uk-schedule";
 import { ukDate, zohoDateTime } from "@/lib/zoho/mapping";
 import type { CrmRecord } from "@/lib/zoho/crm-api";
 
+// Supabase dynamic table queries have no generated row schema here. Every exported
+// property is explicitly allowlisted below; arbitrary source keys are never spread.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type SourceRow = Record<string, any>;
 export type CrmEntity = "contact" | "booking" | "lead" | "draft";
 export function internalAccount(email: string, role?: string) {
   const domain = email.trim().toLowerCase().split("@")[1] ?? "";
   const configured = (process.env.ZOHO_INTERNAL_EMAILS ?? "").toLowerCase().split(",").map(s => s.trim());
-  return role === "admin" || !isDeliverableEmail(email) || domain === "mundoria.co.uk" || domain.endsWith(".mundoria.co.uk") || configured.includes(email.toLowerCase());
+  const knownTest = email.trim().toLowerCase() === "test@test.com" || /^mundoria[-+_.]qa(?:[-+_.]|@)/i.test(email);
+  return knownTest || role === "admin" || !isDeliverableEmail(email) || domain === "mundoria.co.uk" || domain.endsWith(".mundoria.co.uk") || configured.includes(email.toLowerCase());
 }
 export function consentFields(input: { optedIn: boolean; suppressed: boolean; capturedAt?: string | null }, remote?: CrmRecord | null) {
   // Remote unsubscribe is sticky. A general CRM Modified_Time is NOT reliable

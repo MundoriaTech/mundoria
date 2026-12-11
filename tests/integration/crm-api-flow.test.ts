@@ -73,6 +73,9 @@ test("mocked production boundary: contact/cleaner/lead/booking create, update, r
     assert.equal((await syncCrmEntity("contact",uid)).outcome,"created");
     assert.equal((await syncCrmEntity("contact",cid)).outcome,"created");
     assert.equal(remote.Contacts[1].Onboarding_Status,"In Progress");
+    assert.equal(remote.Contacts[0].Booking_Status,"Booking Received","Provisional cleaner ID does not imply acceptance");
+    Object.assign(tables.cleaner_profiles[0],{id_document_status:"verified",right_to_work_status:"verified",headshot_status:"verified",utr_document_status:"verified",interview_status:"completed",dbs_document_status:"pending",insurance_status:"pending"});
+    await syncCrmEntity("contact",cid);assert.equal(remote.Contacts[1].Document_Verification_Status,"Pending","Missing DBS/insurance must prevent CRM approval");
     tables.profiles[0].phone="07000000000";
     assert.equal((await syncCrmEntity("contact",uid)).outcome,"updated");
     assert.equal((await syncCrmEntity("contact",uid)).outcome,"skipped");

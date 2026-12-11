@@ -8,7 +8,9 @@ export class CrmRetryError extends Error {
 }
 export const SILENT_WRITE = { trigger: [], skip_feature_execution: [{ name: "cadences", action: "insert" }, { name: "cadences", action: "update" }] };
 
-export async function crmRequest(path: string, method = "GET", body?: unknown, retried = false, unmodifiedSince?: string): Promise<Record<string, any>> {
+type CrmResponse = { data?: Array<CrmRecord & { status?: string; action?: string; details?: { id?: string } }>; fields?: CrmField[]; layouts?: CrmLayout[]; info?: { more_records?: boolean } };
+
+export async function crmRequest(path: string, method = "GET", body?: unknown, retried = false, unmodifiedSince?: string): Promise<CrmResponse> {
   if (!/^\/(?:Contacts|Leads|Deals|settings\/fields|settings\/layouts)(?:[/?]|$)/.test(path)) throw new ZohoPermanentError("CRM_PATH_NOT_ALLOWED");
   const token = await getAccessToken();
   if (!token) throw new ZohoPermanentError("CRM_NOT_CONFIGURED");
