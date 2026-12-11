@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 
 import { LegalPage, type LegalSection } from "@/components/legal/legal-page";
-import { CLEANER_HOURLY_RATE_PENCE } from "@/lib/payments/cleaner-pay";
 import { MUNDORIA_IDENTITY } from "@/lib/seo/identity";
 import { buildPageMetadata } from "@/lib/seo/site";
 
@@ -48,7 +47,7 @@ const sections: LegalSection[] = [
   {
     bullets: [
       "Customers pay through Mundoria. Payment is authorised at booking and captured after the visit, in line with the Booking & Payment Policy.",
-      `You are paid £${(CLEANER_HOURLY_RATE_PENCE / 100).toFixed(2)} for every hour you are booked to work, as set out in the Booking & Payment Policy. Your earnings for each job are shown before you accept.`,
+      "You are paid for every booked hour at the base rate for the job, plus any supplements for booked products or equipment, as set out in the Booking & Payment Policy. Your earnings are shown before you accept.",
       "Payouts are made through Stripe Connect. You must complete Stripe onboarding and keep your account in good standing. Stripe’s own terms apply to that account.",
       "Mundoria may delay, withhold or reverse payments where there is a dispute, refund, chargeback, suspected fraud or breach of this agreement.",
       "You are solely responsible for declaring your income and paying any tax due.",
@@ -57,7 +56,7 @@ const sections: LegalSection[] = [
   },
   {
     bullets: [
-      "Cancel as early as possible through the app. Late cancellations, repeated cancellations and no-shows affect your performance score, tier and access to offers, and may lead to a fee being withheld from earnings.",
+      "Cancel as early as possible through the app. Late cancellations, repeated cancellations and no-shows affect your performance score and access to offers, and may lead to a fee being withheld from earnings.",
       "If a customer cancels a job, you are not paid for it. The Booking & Payment Policy explains the customer's cancellation and rescheduling rules.",
       "Genuine emergencies are treated sympathetically where you tell us promptly and give reasonable evidence.",
     ],
@@ -97,7 +96,7 @@ export default function CleanerAgreementPage() {
   return (
     <LegalPage
       intro="This agreement explains how you work with Mundoria as an independent cleaning professional: what you can expect from us, what we expect from you, and how payment and termination work."
-      lastUpdated="26 November 2026"
+      lastUpdated="11 December 2026"
       sections={sections}
       title="Self-Employed Cleaner Agreement"
     />

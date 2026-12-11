@@ -1,12 +1,9 @@
 "use client";
 
-import { SimpleSelect } from "@/components/ui/select";
 import { Search } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
-import { TierBadge } from "@/components/cleaner/tier-badge";
-import { MedallionAvatar } from "@/components/shared/medallion-avatar";
 import {
   ClientPagination,
   usePagedItems,
@@ -28,7 +25,7 @@ const STATUS_TABS = [
   { value: "removed", label: "Banned" },
 ] as const;
 
-const GRID = "minmax(220px,1.6fr) 160px minmax(180px,1.4fr) 120px 70px 80px 120px 90px";
+const GRID = "minmax(220px,1.6fr) 160px minmax(180px,1.4fr) 80px 120px 90px";
 
 function digitsOnly(value: string) {
   return value.replace(/\D/g, "");
@@ -119,7 +116,6 @@ export function CleanersTable({
 }) {
   const [tab, setTab] = useState("all");
   const [search, setSearch] = useState("");
-  const [tier, setTier] = useState("");
   const [area, setArea] = useState("");
 
   const filtered = useMemo(
@@ -135,13 +131,12 @@ export function CleanersTable({
             (tab === "not_applied" && status === "pending" && cleaner.cleaner_profiles?.onboarding_complete === false) ||
             (tab !== "pending" && tab !== "not_applied" && status === tab)) &&
           matchesCleanerSearch(cleaner, areas, search) &&
-          (!tier || cleaner.cleaner_profiles?.tier === tier) &&
           (!area || areas?.some((prefix) => prefix.startsWith(area.toUpperCase())))
         );
       }),
-    [area, cleaners, search, tab, tier, workingAreas],
+    [area, cleaners, search, tab, workingAreas],
   );
-  const filterKey = `${tab}|${search}|${tier}|${area}`;
+  const filterKey = `${tab}|${search}|${area}`;
   const { page, pageItems, setPage, totalItems } = usePagedItems(filtered, PAGE_SIZES.admin, filterKey);
 
   return (
@@ -198,15 +193,6 @@ export function CleanersTable({
           ))}
         </div>
 
-        <SimpleSelect
-          aria-label="Tier"
-          className="h-[46px] w-auto min-w-[10rem] shrink-0 rounded-full border-[1.5px] border-[#E1E1EA] px-4 text-[14.5px] font-semibold text-[#3D335F] capitalize"
-          emptyLabel="All tiers"
-          onChange={setTier}
-          options={["bronze", "silver", "gold", "rose_gold"].map((value) => ({ label: value.replace("_", " "), value }))}
-          value={tier}
-        />
-
         <label
           className="flex h-[46px] shrink-0 items-center rounded-full bg-white px-[14px]"
           style={{ width: "150px", border: "1.5px solid #E1E1EA" }}
@@ -232,21 +218,10 @@ export function CleanersTable({
               key={cleaner.id}
             >
               <div className="flex items-start gap-3">
-                {cleaner.cleaner_profiles ? (
-                  <MedallionAvatar
-                    avatarUrl={cleaner.avatar_url}
-                    name={cleaner.full_name}
-                    seed={cleaner.id}
-                    size="md"
-                    tier={cleaner.cleaner_profiles.tier}
-                  />
-                ) : (
-                  <UserAvatar name={cleaner.full_name} seed={cleaner.id} size="md" url={cleaner.avatar_url} />
-                )}
+                <UserAvatar name={cleaner.full_name} preview={false} seed={cleaner.id} size="md" url={cleaner.avatar_url} />
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="truncate font-semibold">{cleaner.full_name}</p>
-                    {cleaner.cleaner_profiles ? <TierBadge size="sm" tier={cleaner.cleaner_profiles.tier} /> : null}
                   </div>
                   <p className="mt-0.5 truncate text-[13.5px] text-[#5F5F66]">{cleaner.email}</p>
                   {areas?.length ? (
@@ -256,7 +231,6 @@ export function CleanersTable({
                   ) : null}
                   <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-xs text-[#5F5F66]">
                     <span>{status ? adminCleanerStatusLabel(status) : "—"}</span>
-                    <span>Score {cleaner.cleaner_profiles?.medallion_score ?? 0}</span>
                     <span>{cleaner.cleaner_profiles?.total_jobs ?? 0} jobs</span>
                   </div>
                 </div>
@@ -276,9 +250,9 @@ export function CleanersTable({
 
       {/* Desktop grid table */}
       <div className="hidden overflow-x-auto rounded-[18px] bg-[#F3F4F6] p-[6px] md:block">
-        <div style={{ minWidth: "960px" }}>
+        <div style={{ minWidth: "790px" }}>
           <div className="grid items-center gap-3 px-3 py-2.5" style={{ gridTemplateColumns: GRID }}>
-            {["Name", "Phone", "Areas", "Tier", "Score", "Jobs", "Status", "Applied"].map((col) => (
+            {["Name", "Phone", "Areas", "Jobs", "Status", "Applied"].map((col) => (
               <span className="text-[12.3px] font-semibold uppercase tracking-[0.1em] text-[#5F5F66]" key={col}>{col}</span>
             ))}
           </div>
@@ -294,24 +268,14 @@ export function CleanersTable({
                 style={{ gridTemplateColumns: GRID }}
               >
                 <span className="flex min-w-0 items-center gap-2.5">
-                  {cleaner.cleaner_profiles ? (
-                    <MedallionAvatar
-                      avatarUrl={cleaner.avatar_url}
-                      className="shrink-0"
-                      name={cleaner.full_name}
-                      seed={cleaner.id}
-                      size="sm"
-                      tier={cleaner.cleaner_profiles.tier}
-                    />
-                  ) : (
-                    <UserAvatar
-                      className="shrink-0"
-                      name={cleaner.full_name}
-                      seed={cleaner.id}
-                      size="sm"
-                      url={cleaner.avatar_url}
-                    />
-                  )}
+                  <UserAvatar
+                    className="shrink-0"
+                    name={cleaner.full_name}
+                    preview={false}
+                    seed={cleaner.id}
+                    size="sm"
+                    url={cleaner.avatar_url}
+                  />
                   <span className="min-w-0">
                     <span className="block truncate text-[15px] font-semibold text-black">{cleaner.full_name}</span>
                     <span className="block truncate text-[12.3px] text-[#5F5F66]">{cleaner.email}</span>
@@ -325,10 +289,6 @@ export function CleanersTable({
                     <span className="text-[#9999A0]">—</span>
                   )}
                 </span>
-                <span>
-                  {cleaner.cleaner_profiles ? <TierBadge size="sm" tier={cleaner.cleaner_profiles.tier} /> : <span className="text-[#9999A0]">—</span>}
-                </span>
-                <span className="text-[15px] font-semibold text-[#523F97]">{cleaner.cleaner_profiles?.medallion_score ?? 0}</span>
                 <span className="text-[15px] text-[#3D335F]">{cleaner.cleaner_profiles?.total_jobs ?? 0}</span>
                 <span className="text-[14.5px] text-[#3D335F]">
                   {status ? adminCleanerStatusLabel(status) : "—"}

@@ -34,7 +34,6 @@ export type EmailTemplateId =
   | "cleaner.payout_completed"
   | "cleaner.payout_failed"
   | "cleaner.payout_scheduled"
-  | "cleaner.performance_tier_update"
   | "cleaner.rating_hold"
   | "cleaner.stripe_connect_reminder"
   | "cleaner.welcome"
@@ -688,7 +687,6 @@ function resolveTemplate(
         buttonHref: `${appUrl}/cleaner/jobs`,
         buttonLabel: "See my job offers",
         cards: [
-          { label: "Tier", value: data.tier || "Silver" },
           { label: "Certification score", value: data.certificationScore },
         ],
         intro: hello,
@@ -837,20 +835,6 @@ function resolveTemplate(
         subject: "A Mundoria rating is on hold",
         title: "Rating hold opened",
         tone: "warning",
-      };
-    case "cleaner.performance_tier_update":
-      return {
-        body: "Your cleaner performance tier has been updated based on your medallion score and platform activity.",
-        buttonHref: `${appUrl}/cleaner/performance`,
-        buttonLabel: "View performance",
-        cards: [
-          { label: "New tier", value: data.tier },
-          { label: "Medallion score", value: data.score },
-        ],
-        preview: "Your Mundoria tier has been updated.",
-        subject: "Your Mundoria tier has been updated",
-        title: "Tier updated",
-        tone: "cleaner",
       };
     case "cleaner.payout_scheduled":
     case "cleaner.payout_completed":

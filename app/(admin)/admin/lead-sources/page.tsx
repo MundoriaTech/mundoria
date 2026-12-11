@@ -69,9 +69,11 @@ export default async function AdminLeadSourcesPage({
   return (
     <div className="min-w-0 space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <p className="max-w-2xl text-sm text-muted-foreground">
-          Where incoming leads are coming from (Google, Meta, promo pages,
-          referrals and more), plus which offer type brought them in.
+        <p className="max-w-2xl text-sm leading-6 text-muted-foreground">
+          A lead is anyone who left contact details (signup, callback, offer
+          page, Mag, or an unfinished booking). The date chips filter when the
+          lead was created. Channel is how they found us. Promo is the offer
+          attached, if any. Each lead record appears once in each breakdown.
           {!access.meta_leads
             ? " Meta 20% leads are hidden on your account."
             : null}

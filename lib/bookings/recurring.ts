@@ -3,7 +3,7 @@ import { addDays, addMonths, addWeeks, format, parseISO } from "date-fns";
 import { NO_CLEANER_REASON } from "@/lib/bookings/no-cleaner";
 import { loadServicePricing } from "@/lib/customer/pricing-config";
 import { schedulePriceMultiplier } from "@/lib/customer/services";
-import { splitBookingAmount } from "@/lib/payments/cleaner-pay";
+import { bookedDurationHours, splitBookingAmount } from "@/lib/payments/cleaner-pay";
 import type { createAdminClient } from "@/lib/supabase/admin";
 
 type AdminClient = ReturnType<typeof createAdminClient>;
@@ -73,8 +73,6 @@ function followOnRow(
   return {
     address_id: parent.address_id,
     allocated_cleaners: parent.allocated_cleaners ?? 1,
-    ...followOnSplit(parent, visitTotal(parent)),
-    amount_total: visitTotal(parent),
     cleaning_standard: parent.cleaning_standard,
     commercial_spaces: parent.commercial_spaces,
     customer_id: parent.customer_id,
@@ -129,13 +127,15 @@ function followOnCleanerHours(parent: ParentBooking) {
  * Cleaner pay for the hours a follow-on visit actually books, at the series'
  * custom rate when an admin set one, else the standard rate.
  */
-function followOnSplit(parent: ParentBooking, totalPence: number) {
+function followOnSplit(parent: ParentBooking, totalPence: number, addOnIds: string[]) {
   return {
     ...splitBookingAmount(totalPence, {
+      addOnIds,
       allocatedCleaners: parent.allocated_cleaners,
       cleanerHours: followOnCleanerHours(parent),
       estimatedDurationHours: followOnDurationHours(parent),
       hourlyRatePence: parent.series_cleaner_hourly_rate_pence,
+      serviceType: parent.service_type,
     }),
     cleaner_hourly_rate_pence: parent.series_cleaner_hourly_rate_pence ?? null,
   };
@@ -168,19 +168,21 @@ function followOnAddOnRows(parent: ParentBooking, rows: AddOnRow[]): AddOnRow[] 
  * schedule multipliers never apply to them.
  */
 async function followOnPricing(admin: AdminClient, parent: ParentBooking) {
-  const [{ data: addOns }, pricing] = await Promise.all([
+  const [{ data: addOns, error }, pricing] = await Promise.all([
     admin
       .from("booking_add_ons")
       .select("add_on_id,amount,label")
       .eq("booking_id", parent.id),
     loadServicePricing(),
   ]);
+  if (error) throw new Error(error.message);
   const parentRows = (addOns ?? []) as AddOnRow[];
   const parentAddOnTotal = parentRows.reduce(
     (sum, row) => sum + Number(row.amount ?? 0),
     0,
   );
   const rows = followOnAddOnRows(parent, parentRows);
+  const addOnIds = rows.map((row) => row.add_on_id);
   const addOnTotal = rows.reduce((sum, row) => sum + Number(row.amount ?? 0), 0);
   const parentTotal = visitTotal(parent);
   const parentMult = schedulePriceMultiplier(
@@ -194,7 +196,7 @@ async function followOnPricing(admin: AdminClient, parent: ParentBooking) {
     amountsFor(date: string) {
       if (!parentTotal) {
         return {
-          ...followOnSplit(parent, visitTotal(parent)),
+          ...followOnSplit(parent, visitTotal(parent), addOnIds),
           amount_total: visitTotal(parent),
         };
       }
@@ -209,7 +211,7 @@ async function followOnPricing(admin: AdminClient, parent: ParentBooking) {
         pricing,
       );
       const total = Math.round((labour * mult) / (parentMult || 1)) + addOnTotal;
-      return { ...followOnSplit(parent, total), amount_total: total };
+      return { ...followOnSplit(parent, total, addOnIds), amount_total: total };
     },
   };
 }
@@ -220,9 +222,21 @@ async function insertFollowOns(
   dates: string[],
   pattern: ParentBooking["recurrence_pattern"],
 ) {
-  const pricing = await followOnPricing(admin, parent);
+  const { data: extensions, error: extensionError } = await admin
+    .from("booking_time_extensions")
+    .select("minutes,status")
+    .eq("booking_id", parent.id)
+    .in("status", ["approved", "charged", "failed"]);
+  if (extensionError) throw new Error(extensionError.message);
+  const bookedParent = extensions?.length
+    ? {
+        ...parent,
+        estimated_duration_hours: bookedDurationHours(parent.estimated_duration_hours, extensions),
+      }
+    : parent;
+  const pricing = await followOnPricing(admin, bookedParent);
   const rows = dates.map((date) => ({
-    ...followOnRow(parent, date, pattern),
+    ...followOnRow(bookedParent, date, pattern),
     ...pricing.amountsFor(date),
   }));
   const { data, error } = await admin.from("bookings").insert(rows).select("id");
@@ -239,7 +253,13 @@ async function insertFollowOns(
         })),
       ),
     );
-    if (addOnError) throw new Error(addOnError.message);
+    if (addOnError) {
+      const { error: cleanupError } = await admin.from("bookings").delete().in("id", ids);
+      if (cleanupError) {
+        throw new Error(`${addOnError.message}. Could not roll back follow-on visits: ${cleanupError.message}`);
+      }
+      throw new Error(addOnError.message);
+    }
   }
   return ids;
 }

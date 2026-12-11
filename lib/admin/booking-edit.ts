@@ -163,10 +163,11 @@ export async function planBookingEdit(
   const oldBedrooms = booking.booked_num_bedrooms ?? oldAddress?.num_bedrooms ?? 1;
   const oldBathrooms = booking.booked_num_bathrooms ?? oldAddress?.num_bathrooms ?? 1;
   const oldOther = booking.booked_num_other_rooms ?? oldAddress?.num_other_rooms ?? 0;
-  const { data: addOnRows } = await admin
+  const { data: addOnRows, error: addOnError } = await admin
     .from("booking_add_ons")
     .select("add_on_id")
     .eq("booking_id", booking.id);
+  if (addOnError) return { error: "The booking add-ons could not be loaded. Try again." };
   const oldAddOns = (addOnRows ?? []).map((row) => String(row.add_on_id)).sort();
 
   const newDate = input.scheduledDate ?? oldDate;
@@ -403,19 +404,23 @@ export async function planBookingEdit(
 
   const oldCleanerPence = Number(booking.amount_cleaner ?? 0);
   const split = splitBookingAmount(newTotalPence, {
+    addOnIds: newAddOns,
     allocatedCleaners: booking.allocated_cleaners,
     cleanerHours: booking.cleaner_hours,
     estimatedDurationHours: newDuration,
     hourlyRatePence: booking.cleaner_hourly_rate_pence,
+    serviceType: booking.service_type,
   });
   const priceChanged = newTotalPence !== oldTotalPence;
-  if (priceChanged || newDuration !== oldDuration) {
+  const updatePay = priceChanged || newDuration !== oldDuration || addOnsChanged;
+  const newCleanerPence = updatePay ? split.amount_cleaner : oldCleanerPence;
+  if (updatePay) {
     updates.amount_total = newTotalPence;
     updates.discount_pence = newDiscountPence;
     if (newSetupFeePence !== oldSetupFeePence) {
       updates.setup_fee_pence = newSetupFeePence;
     }
-    updates.amount_cleaner = split.amount_cleaner;
+    updates.amount_cleaner = newCleanerPence;
     updates.amount_platform = split.amount_platform;
   }
   if (priceChanged) {
@@ -424,8 +429,8 @@ export async function planBookingEdit(
   if (newSetupFeePence !== oldSetupFeePence) {
     changes.push({ field: "Setup fee", from: money(oldSetupFeePence), to: money(newSetupFeePence) });
   }
-  if (split.amount_cleaner !== oldCleanerPence && booking.cleaner_id) {
-    changes.push({ field: "Cleaner pay", from: money(oldCleanerPence), to: money(split.amount_cleaner) });
+  if (newCleanerPence !== oldCleanerPence && booking.cleaner_id) {
+    changes.push({ field: "Cleaner pay", from: money(oldCleanerPence), to: money(newCleanerPence) });
   }
 
   return {
@@ -434,7 +439,7 @@ export async function planBookingEdit(
       changes,
       cleanerMustReconfirm:
         Boolean(booking.cleaner_id) && (timeChanged || addressChanged) && !input.cleanerAgreed,
-      newCleanerPence: split.amount_cleaner,
+      newCleanerPence,
       newDiscountPence,
       newTotalPence,
       oldCleanerPence,

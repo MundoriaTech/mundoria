@@ -283,11 +283,13 @@ export async function POST(request: Request) {
   const bookingRow = {
       address_id: parsed.data.addressId,
       allocated_cleaners: officeQuote?.allocatedCleaners ?? 1,
-      // £13 an hour for every hour worked, free first-visit hours included.
+      // Cleaner pay includes any booked supplies and free first-visit hours.
       ...splitBookingAmount(amountPence, {
+        addOnIds: selectedAddOnDefs.map((addOn) => addOn.id),
         allocatedCleaners: officeQuote?.allocatedCleaners ?? 1,
         cleanerHours: officeQuote?.cleanerHours ?? null,
         estimatedDurationHours,
+        serviceType: parsed.data.serviceType,
       }),
       amount_total: amountPence,
       setup_fee_pence: setupFeePence,

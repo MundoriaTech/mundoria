@@ -8,11 +8,11 @@ import { sendPushNotification } from "@/lib/notifications/send";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 const moodConfig = {
-  awful: { internalScore: -2, legacyScore: 1 },
-  bad: { internalScore: -1, legacyScore: 2 },
-  excellent: { internalScore: 2, legacyScore: 5 },
-  fair: { internalScore: 0, legacyScore: 3 },
-  good: { internalScore: 1, legacyScore: 4 },
+  awful: 1,
+  bad: 2,
+  excellent: 5,
+  fair: 3,
+  good: 4,
 } as const;
 
 const schema = z.object({
@@ -59,20 +59,20 @@ export async function POST(request: Request) {
   }
 
   const score = moodConfig[mood];
-  const needsHold = score.internalScore < 0;
+  const disputeDeadline = score <= 2 ? addHours(new Date(), 48).toISOString() : null;
   const { data: rating, error } = await admin
     .from("ratings")
     .insert({
-      application_status: needsHold ? "pending_hold" : "pending_hold",
+      application_status: disputeDeadline ? "pending_hold" : "applied",
+      applied_at: disputeDeadline ? null : new Date().toISOString(),
       booking_id,
       cleaner_id: booking.cleaner_id,
       comment: comment || null,
       customer_id: user.id,
-      dispute_deadline: needsHold ? addHours(new Date(), 48).toISOString() : null,
+      dispute_deadline: disputeDeadline,
       highlights,
-      internal_score: score.internalScore,
       mood,
-      overall_score: score.legacyScore,
+      overall_score: score,
       room_ratings: {},
     })
     .select("id")
@@ -82,22 +82,11 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: error.message }, { status: 400 });
   }
 
-  if (!needsHold) {
-    const { error: applyError } = await admin.rpc("apply_rating_to_medallion", {
-      actor_id: user.id,
-      resolution_notes: "Auto-applied non-negative customer mood rating.",
-      target_rating_id: rating.id,
-    });
-
-    if (applyError) {
-      return NextResponse.json({ error: applyError.message }, { status: 400 });
-    }
-  } else {
-    const disputeDeadline = addHours(new Date(), 48).toISOString();
+  if (disputeDeadline) {
     await sendPushNotification(
       booking.cleaner_id,
       "A rating is open for review",
-      "You have 48 hours to dispute this job rating before it affects your medallion score.",
+      "You have 48 hours to dispute this job rating before it counts toward your customer rating.",
       { booking_id, rating_id: rating.id },
     );
     const { data: cleaner } = await admin
@@ -126,7 +115,7 @@ export async function POST(request: Request) {
   }
 
   return NextResponse.json({
-    heldForDispute: needsHold,
+    heldForDispute: Boolean(disputeDeadline),
     rating_id: rating.id,
     success: true,
   });

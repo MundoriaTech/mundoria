@@ -4,13 +4,15 @@ import { test } from "node:test";
 import {
   CLEANER_HOURLY_RATE_PENCE,
   cleanerPayPence,
-  cleanerRatePence,
+  bookedDurationHours,
+  cleanerHourlyPay,
+  cleanerPayForOne,
   extraTimeCleanerPence,
   splitBookingAmount,
 } from "../../lib/payments/cleaner-pay";
 
 test("platform share is the customer total minus cleaner pay", () => {
-  const split = splitBookingAmount(4000, { estimatedDurationHours: 2 });
+  const split = splitBookingAmount(4000, { estimatedDurationHours: 2, serviceType: "regular" });
   assert.equal(split.amount_cleaner, 2 * CLEANER_HOURLY_RATE_PENCE);
   assert.equal(split.amount_platform, 4000 - split.amount_cleaner);
 });
@@ -21,6 +23,7 @@ test("first-visit free hour can leave platform negative so checkout can still in
   const hoursOnSite = 3;
   const split = splitBookingAmount(customerTotal, {
     estimatedDurationHours: hoursOnSite,
+    serviceType: "regular",
   });
   assert.equal(split.amount_cleaner, 3 * CLEANER_HOURLY_RATE_PENCE);
   assert.equal(split.amount_platform, customerTotal - split.amount_cleaner);
@@ -32,14 +35,69 @@ test("first-visit free hour can leave platform negative so checkout can still in
 });
 
 test("a custom hourly rate replaces the standard rate", () => {
-  assert.equal(cleanerRatePence(null), 1300);
-  assert.equal(cleanerRatePence(1500), 1500);
-  assert.equal(cleanerPayPence({ estimatedDurationHours: 4, hourlyRatePence: 1500 }), 6000);
-  assert.equal(cleanerPayPence({ estimatedDurationHours: 3, allocatedCleaners: 2, hourlyRatePence: 1500 }), 9000);
-  assert.deepEqual(splitBookingAmount(8055, { estimatedDurationHours: 4, hourlyRatePence: 1500 }), {
+  assert.equal(cleanerHourlyPay({ serviceType: "regular" }).base, 1300);
+  assert.equal(cleanerHourlyPay({ serviceType: "deep_clean", hourlyRatePence: 1500 }).base, 1500);
+  assert.equal(cleanerPayPence({ estimatedDurationHours: 4, hourlyRatePence: 1500, serviceType: "regular" }), 6000);
+  assert.equal(cleanerPayPence({ estimatedDurationHours: 3, allocatedCleaners: 2, hourlyRatePence: 1500, serviceType: "regular" }), 9000);
+  assert.deepEqual(splitBookingAmount(8055, { estimatedDurationHours: 4, hourlyRatePence: 1500, serviceType: "regular" }), {
     amount_cleaner: 6000,
     amount_platform: 2055,
   });
   assert.equal(extraTimeCleanerPence(30, 1500), 750);
-  assert.equal(extraTimeCleanerPence(30), 650);
+  assert.equal(extraTimeCleanerPence(30, 1300), 650);
+});
+
+test("each booked supply adds its hourly supplement to cleaner pay", () => {
+  const hours = { estimatedDurationHours: 2.5, serviceType: "regular" };
+  assert.equal(cleanerPayPence({ ...hours, addOnIds: ["cleaning_products"] }), 3625);
+  assert.equal(cleanerPayPence({ ...hours, addOnIds: ["cleaning_equipment"] }), 3750);
+  assert.deepEqual(splitBookingAmount(6500, {
+    ...hours,
+    addOnIds: ["cleaning_products", "cleaning_equipment", "cleaning_products", "ironing"],
+  }), { amount_cleaner: 4125, amount_platform: 2375 });
+});
+
+test("supply pay follows team hours and approved extra time at a custom base rate", () => {
+  const addOnIds = ["cleaning_products", "cleaning_equipment"];
+  assert.equal(cleanerPayPence({
+    addOnIds,
+    allocatedCleaners: 3,
+    cleanerHours: 5,
+    estimatedDurationHours: 2,
+    hourlyRatePence: 1500,
+    serviceType: "deep_clean",
+  }), 9250);
+  assert.equal(extraTimeCleanerPence(30, cleanerHourlyPay({ serviceType: "deep_clean", hourlyRatePence: 1500, addOnIds }).total), 925);
+});
+
+test("deep cleaning pays £16 base and supplements are included separately", () => {
+  const serviceType = "deep_clean";
+  assert.equal(cleanerPayPence({ serviceType, estimatedDurationHours: 2 }), 3200);
+  const productOnly = cleanerHourlyPay({ serviceType, addOnIds: ["cleaning_products"] });
+  assert.equal(productOnly.total, 1750);
+  const equipmentOnly = cleanerHourlyPay({ serviceType, addOnIds: ["cleaning_equipment"] });
+  assert.equal(equipmentOnly.total, 1800);
+  const addOnIds = ["cleaning_products", "cleaning_equipment"];
+  assert.deepEqual(cleanerHourlyPay({ serviceType, addOnIds }), {
+    base: 1600, standard: 1600, products: 150, equipment: 200, total: 1950,
+  });
+  assert.equal(extraTimeCleanerPence(30, 1950), 975);
+  assert.equal(cleanerHourlyPay({ serviceType: "end_of_tenancy" }).base, 1300);
+});
+
+test("a deep clean pay display uses the booked hours and the full hourly rate", () => {
+  const booking = {
+    allocated_cleaners: 2,
+    amount_cleaner: 7800,
+    booking_add_ons: [{ add_on_id: "cleaning_products" }, { add_on_id: "cleaning_equipment" }],
+    booking_time_extensions: [{ minutes: 30, status: "approved" }, { minutes: 60, status: "declined" }],
+    estimated_duration_hours: 2.5,
+    service_type: "deep_clean",
+  };
+  assert.equal(bookedDurationHours(2.5, booking.booking_time_extensions), 2);
+  assert.deepEqual(cleanerPayForOne(booking), {
+    customRate: false, hours: 2, pence: 3900, ratePence: 1950,
+  });
+  assert.equal(cleanerPayForOne({ ...booking, amount_cleaner: 3900 }, { amountIsShare: true }).ratePence, 1950);
+  assert.equal(cleanerPayForOne({ ...booking, amount_cleaner: 6600 }).ratePence, null);
 });

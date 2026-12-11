@@ -163,7 +163,9 @@ export async function scheduleCleanerPayout(
         cleaner_id: cleanerId,
         kind: "visit",
         payout_id: payoutId,
-        stripe_charge_id: charges.visitChargeId ?? null,
+        // Stripe limits a sourced transfer to the charge. Pay any
+        // underfunded visit from Mundoria's balance instead.
+        stripe_charge_id: share <= grossShare ? (charges.visitChargeId ?? null) : null,
       },
       ...(extra > 0
         ? [
@@ -701,7 +703,7 @@ export async function addPayoutAmount({
   }
   const { data: item } = await admin
     .from("payout_items")
-    .select("id,amount,stripe_charge_id")
+    .select("id,amount")
     .eq("payout_id", payoutId!)
     .eq("booking_id", bookingId)
     .eq("kind", kind)
@@ -713,9 +715,7 @@ export async function addPayoutAmount({
         amount: Number(item.amount) + netPence,
         // Two separate charges can't both be the transfer's source; send
         // the combined amount as a plain transfer instead.
-        ...(item.stripe_charge_id && item.stripe_charge_id !== chargeId
-          ? { stripe_charge_id: null }
-          : {}),
+        stripe_charge_id: null,
       })
       .eq("id", item.id);
   } else {
@@ -725,7 +725,7 @@ export async function addPayoutAmount({
       cleaner_id: cleanerId,
       kind,
       payout_id: payoutId!,
-      stripe_charge_id: chargeId,
+      stripe_charge_id: netPence <= grossPence ? chargeId : null,
     });
   }
   return payoutId!;

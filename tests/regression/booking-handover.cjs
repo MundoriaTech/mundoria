@@ -154,6 +154,30 @@ async function book(ctx,changes={}) {
 }
 (async()=>{
 await check('ISO-01','Valid customer booking','Accepted once',async()=>{const c=setup();const r=await book(c);return {...r,bookings:c.state.bookings.length,pass:r.status===200&&c.state.bookings.length===1};});
+await check('PAY-01', 'Deep clean with products and equipment', 'Cleaner earns £39 for two hours', async () => {
+  const context = setup();
+  const deepClean = {
+    ...payload,
+    cleaningStandard: 'comprehensive',
+    selectedAddOns: ['cleaning_products', 'cleaning_equipment'],
+    serviceType: 'deep_clean',
+  };
+  const quotation = await quote(context, deepClean);
+  const booking = await book(context, deepClean);
+  const saved = context.state.bookings[0];
+  return {
+    quoteStatus: quotation.status,
+    bookingStatus: booking.status,
+    cleanerPay: saved?.amount_cleaner,
+    customerTotal: saved?.amount_total,
+    pass:
+      quotation.status === 200 &&
+      booking.status === 200 &&
+      saved?.amount_cleaner === 3900 &&
+      saved?.amount_total === quotation.body.amount &&
+      saved?.amount_platform === saved.amount_total - 3900,
+  };
+});
 await check('ISO-02','Retry identical confirmed setup intent','No duplicate booking',async()=>{const c=setup();await book(c);const r=await book(c);return {...r,bookings:c.state.bookings.length,pass:r.status===200&&r.body.reused===true&&c.state.bookings.length===1};});
 await check('ISO-03','Unauthenticated booking submission','401 and no booking',async()=>{const c=setup({unauthenticated:true});const r=await book(c);return {...r,pass:r.status===401&&c.state.bookings.length===0};});
 await check('ISO-04','Cleaner account tries customer booking','403 and no booking',async()=>{const c=setup();c.state.profile.role='cleaner';const r=await book(c);return {...r,pass:r.status===403&&c.state.bookings.length===0};});

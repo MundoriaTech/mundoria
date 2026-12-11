@@ -122,7 +122,6 @@ function skipReason(reasons: Record<string, unknown> | null) {
       : "already booked at this time";
   }
   if (reasons?.slot_available === false) return "not working at this time";
-  if (reasons?.tier_ok === false) return "not at the tier this service needs";
   if (reasons?.reliability_ok === false) return "reliability score is too low";
   if (reasons?.in_radius === false && reasons?.postcode_match === false) {
     return "outside their working area";

@@ -111,7 +111,7 @@ export function RatingForm({
           How did this clean feel?
         </p>
         <p className="m-0 mt-1 text-[13px] leading-5 text-[#5F5F66]">
-          Customers see medallions, not scores. This helps Mundoria track quality fairly behind the scenes.
+          Your feedback helps Mundoria monitor the quality of each clean.
         </p>
         <div className="mt-4 grid gap-2">
           {RATING_MOODS.map((option) => {

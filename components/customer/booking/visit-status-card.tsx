@@ -1,8 +1,7 @@
 import Link from "next/link";
 
 import { SectionHeading } from "@/components/customer/dashboard/section-banner";
-import { MedallionAvatar } from "@/components/shared/medallion-avatar";
-import { cleanerTierLabel } from "@/lib/cleaner/tier";
+import { UserAvatar } from "@/components/shared/user-avatar";
 import type { Booking } from "@/types/customer";
 
 type Stage = {
@@ -146,7 +145,6 @@ export function VisitStatusCard({
   const cleaner = cleanerVisible ? booking.cleaner ?? null : null;
   const first = cleaner?.full_name.trim().split(/\s+/)[0] ?? null;
   const stage = stageFor(booking, first, holdAtLabel);
-  const tierLabel = cleaner ? cleanerTierLabel(cleaner.tier) : null;
 
   return (
     <section aria-live="polite" className="flex flex-col gap-4 rounded-[22px] bg-white p-4 sm:p-5">
@@ -173,19 +171,15 @@ export function VisitStatusCard({
             <div className="my-4 h-px bg-[#E4E3EA]" />
 
             <div className="flex items-center gap-3.5">
-              <MedallionAvatar
-                avatarUrl={cleaner.avatar_url}
+              <UserAvatar
                 name={cleaner.full_name}
                 seed={cleaner.id}
-                tier={cleaner.tier}
+                url={cleaner.avatar_url}
               />
 
               <div className="min-w-0 flex-1">
                 <p className="m-0 truncate text-[15px] font-semibold text-[#1E1848]">
                   {cleaner.full_name}
-                </p>
-                <p className="m-0 mt-0.5 text-[13px] text-[#6B6B70]">
-                  {tierLabel} medallion
                 </p>
               </div>
 

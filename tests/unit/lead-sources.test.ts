@@ -5,6 +5,7 @@ import {
   buildLeadSourcesSnapshot,
   classifyChannel,
   classifyPromo,
+  rawSourceLabel,
 } from "../../lib/admin/lead-sources";
 
 function row(
@@ -49,6 +50,12 @@ test("classifies promo / offer types from lead source tags", () => {
   assert.equal(classifyPromo(row({ source: "site-popup-1h-free" })), "site_popup");
   assert.equal(classifyPromo(row({ source: "book-2-get-1-free" })), "free_hour");
   assert.equal(classifyPromo(row({ source: "signup" })), "none");
+});
+
+test("raw source tags get a readable label", () => {
+  assert.equal(rawSourceLabel("meta-20-off"), "Meta 20% off page");
+  assert.equal(rawSourceLabel("site-popup-1h-free"), "Site free-hour popup");
+  assert.equal(rawSourceLabel("custom-tag"), "custom-tag");
 });
 
 test("snapshot can hide Meta leads for restricted admins", () => {

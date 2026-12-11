@@ -83,7 +83,7 @@ const PAGE_COPY: Record<
     title: "Messages",
   },
   "/cleaner/performance": {
-    subtitle: "Medallion progress, ratings and reliability.",
+    subtitle: "Ratings and reliability.",
     title: "Performance",
   },
   "/cleaner/profile": {
@@ -120,7 +120,7 @@ function pageContext(pathname: string, firstName: string) {
       showTitle: true,
       showWave: true,
       subtitle:
-        "Offers, today's cleans, earnings and medallion progress in one place.",
+        "Offers, today's cleans and earnings in one place.",
       title: `Welcome back, ${firstName}!`,
     };
   }
@@ -430,7 +430,6 @@ export function CleanerShell({
                   <AccountMenu
                     items={CLEANER_ACCOUNT_MENU}
                     profile={profile}
-                    tier={awaiting ? null : cleaner.tier}
                   />
                 </div>
               </div>
@@ -500,7 +499,6 @@ export function CleanerShell({
                   <AccountMenu
                     items={CLEANER_ACCOUNT_MENU}
                     profile={profile}
-                    tier={awaiting ? null : cleaner.tier}
                     variant="panel"
                   />
                 </div>

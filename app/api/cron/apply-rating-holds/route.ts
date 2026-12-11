@@ -15,18 +15,18 @@ export async function GET(request: Request) {
     const results: Array<{
       error?: string;
       id: string;
-      status: "applied" | "failed";
+      status: "applied" | "skipped" | "failed";
     }> = [];
 
     for (const rating of ratings ?? []) {
       try {
-        const { error: applyError } = await admin.rpc("apply_rating_to_medallion", {
-          actor_id: null,
+        const { data: applied, error: applyError } = await admin.rpc("resolve_customer_rating", {
+          resolution: "release_hold",
           resolution_notes: "Auto-applied after 48-hour dispute window expired.",
           target_rating_id: rating.id,
         });
         if (applyError) throw new Error(applyError.message);
-        results.push({ id: rating.id, status: "applied" });
+        results.push({ id: rating.id, status: applied ? "applied" : "skipped" });
       } catch (applyError) {
         results.push({
           error:

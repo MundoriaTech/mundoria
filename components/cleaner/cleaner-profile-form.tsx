@@ -264,7 +264,7 @@ export function CleanerProfileForm({
               ) : null}
               <span className="inline-flex items-center gap-2 rounded-full bg-white px-3 py-1 text-[13px] font-medium capitalize text-[#5F5F66]">
                 <span className="h-1.5 w-1.5 rounded-full bg-[#524096]" />
-                {cleaner.tier} · {cleaner.status.replaceAll("_", " ")}
+                {cleaner.status.replaceAll("_", " ")}
               </span>
             </div>
           </div>

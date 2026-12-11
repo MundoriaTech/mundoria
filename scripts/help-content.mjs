@@ -286,7 +286,7 @@ No. The discounted total is the amount linked to your saved card. The hold and t
 If the booking is still waiting for you to confirm the work, confirm it first. The rating option appears once the booking is complete.
 
 ## What happens to my rating?
-Ratings feed into the cleaner's quality score, which customers see as a medallion rather than a number. Mundoria looks at patterns across bookings, not at one rating on its own. A Bad or Awful rating is held for 48 hours, so the cleaner can dispute it before it counts.
+Mundoria uses ratings to track the quality of completed cleans. A Bad or Awful rating is held for 48 hours, so the cleaner can dispute it before it counts.
 
 A written comment may later appear on the Mundoria website next to your first name. Only feedback from completed bookings is ever shown there.
 
@@ -845,7 +845,7 @@ The team looks at what you booked, the time available, your instructions, the ch
 The outcome depends on what happened, so Mundoria does not promise a set result for every report. Your statutory consumer rights are not affected.
 
 ## Should I still leave a rating?
-Yes, an honest rating helps. Once the booking is completed, choose **Leave a rating** on the booking. Mundoria uses ratings internally for fair medallion scoring. See [rating and reviewing a clean](/help/article/rate-and-review).
+Yes, an honest rating helps. Once the booking is completed, choose **Leave a rating** on the booking. Mundoria uses ratings to track cleaning quality. See [rating and reviewing a clean](/help/article/rate-and-review).
 
 ## What if something was damaged or is missing?
 Damage and missing items follow a slightly different route. See [How do I report damage or a missing item?](/help/article/report-a-claim).
@@ -933,7 +933,7 @@ The interview covers service standards, conduct, customer privacy, safety and ho
 Yes. Cleaners are reminded before their insurance runs out. Anyone whose cover expires is removed from matching until they upload a renewed certificate. Reliability matters too, because cancellations and no-shows affect future matching.
 
 ## How is a cleaner chosen for my booking?
-Mundoria matches on the service you booked, your postcode, availability, reliability, distance and medallion level. Some services need a higher medallion level. Your booking is a request until a cleaner accepts it. You can then see their name, photo and medallion on the booking. See [Can I choose my cleaner on Mundoria?](/help/article/can-i-choose-my-cleaner).
+Mundoria matches on the service you booked, your postcode, availability, reliability and travel distance. Some specialist jobs require an approved skills assessment. Your booking is a request until a cleaner accepts it. You can then see their name and photo on the booking. See [Can I choose my cleaner on Mundoria?](/help/article/can-i-choose-my-cleaner).
 
 ## Is any check a guarantee?
 No vetting process removes every risk, and no honest platform can promise that. Sensible precautions still help, such as putting valuables away before a visit, as covered in [How should I prepare for a cleaning visit?](/help/article/prepare-for-a-clean). If something does go wrong, there is a clear route to report it, explained in [How do I report damage or a missing item?](/help/article/report-a-claim).
@@ -956,7 +956,7 @@ Read more in the [Cleaning Professionals FAQ](/faq/professionals) or on the [How
     body: `For a first booking, Mundoria matches a suitable cleaner for you rather than asking you to pick from a list. Once a cleaner has completed a visit for you, you can ask for them again on later bookings, and Mundoria tries them first.
 
 ## How does Mundoria pick a cleaner?
-Matching looks at the service you booked, your postcode, availability, reliability, travel distance and medallion level. The cleaner then accepts or declines the request. Once they accept, you see their name, photo and medallion on the booking.
+Matching looks at the service you booked, your postcode, availability, reliability and travel distance. The cleaner then accepts or declines the request. Once they accept, you see their name and photo on the booking.
 
 ## Can I request someone I have had before?
 Yes. When you book while signed in, a step called **Request a cleaner you already know?** lists cleaners who have completed a visit for you. Choose **Continue with** and their name, or choose **Match someone new**. You can also choose **Book this cleaner again** on a past booking. See [Can I book the same cleaner again?](/help/article/rebook-same-cleaner).
@@ -975,7 +975,7 @@ For future bookings, simply choose **Match someone new**. If a specific problem 
 You can add a preference in the **Any specific requirements?** box at checkout. It is a note on the booking rather than a matching filter, so it cannot be guaranteed. If it matters a lot, mention it clearly and check the cleaner's name once they accept.
 
 ## What do I see before the visit?
-After a cleaner accepts, their name, photo and medallion level appear on your booking. You can then message them about access and priorities.
+After a cleaner accepts, their name and photo appear on your booking. You can then message them about access and priorities.
 
 ## Who are the cleaners?
 Every cleaner passes identity, DBS and insurance checks and an interview before approval. See [Who are Mundoria cleaners and how are they checked?](/help/article/who-are-mundoria-cleaners) and the [Matching FAQ](/faq/matching).`,
@@ -1240,11 +1240,8 @@ Next, see [how to apply](/help/article/how-do-i-partner) or [how long approval t
 Only select services you have the experience and confidence to carry out. The main categories are house cleaning, moving home, Airbnb and short-let cleaning, workspace cleaning and recovery cleaning. Each category contains services such as regular, deep, end of tenancy or office cleaning.
 
 Selecting a service does not mean you will be offered every booking of that type:
-- Some services need a Silver or Gold medallion before they are offered to you.
 - If Mundoria flags your account for a specialist review, specialist work such as end of tenancy and recovery cleaning waits until that review is approved.
 - If a booking needs you to bring products or equipment and you have none, you rank lower for it.
-
-The medallion each service needs is listed in [How can I receive more job offers?](/help/article/get-more-jobs).
 
 ## How do I set my areas?
 In onboarding, you pick the Birmingham district you usually start from. That becomes your home base and the centre of your map. You can add up to 6 districts in total from the same list.
@@ -1346,7 +1343,7 @@ Your dashboard shows a banner with your current status:
 While you wait, keep your interview time free and check the phone number on your profile is correct. You can still update your profile, but you cannot accept bookings before approval.
 
 ## What happens when I am approved?
-You receive a notification and an email saying you are approved. New cleaners start on the Silver medallion. A payout setup card then appears on your dashboard, so you can connect Stripe and get paid. [How do earnings and fees work?](/help/article/earnings-overview) explains what you earn per job.
+You receive a notification and an email saying you are approved. A payout setup card then appears on your dashboard, so you can connect Stripe and get paid. [How do earnings and fees work?](/help/article/earnings-overview) explains what you earn per job.
 
 ## What if my application is put on hold?
 If your interview does not pass or a document is rejected, your status shows **Action Required**. Mundoria explains the decision where appropriate and tells you whether you can send more information. Approval also does not guarantee a set number of jobs.
@@ -1360,7 +1357,7 @@ If you have waited longer than expected, [contact Mundoria](/help/article/contac
     topic: "Getting started",
   },
   {
-    body: `For each job, you earn the booking price minus Mundoria's service fee. Your earnings are shown on every offer before you accept, and the Earnings page breaks each completed job into gross, commission and net.
+    body: `The standard base rate is £13 per hour for most services and £16 per hour for Deep Cleaning. When the booking includes supplies, you earn an extra £1.50 per hour for cleaning products and £2 per hour for cleaning equipment. Both supplements apply when both are booked. The same rates apply to approved extra time.
 
 ## Where do I see what a job pays?
 Every offer shows the date, time, area and your pay before you decide. The job page shows **Your earnings** again once you have accepted. Pay depends on the booking, so it can differ from job to job.
@@ -1396,12 +1393,12 @@ No. Mundoria does not promise a minimum number of bookings. Offers depend on cus
     collection_id: C[1].id,
     slug: "earnings-overview",
     sort_order: 60,
-    summary: "You earn the booking price minus Mundoria's service fee. Each offer shows your pay, and the Earnings page splits every job into gross, commission and net.",
+    summary: "Base pay is £13 per hour for most services and £16 per hour for Deep Cleaning. Booked products add £1.50 per hour and booked equipment adds £2 per hour. Each offer shows your pay.",
     title: "How do earnings and fees work for cleaners?",
     topic: "Getting started",
   },
   {
-    body: `Mundoria sends you offers for jobs that match your services, areas, hours and medallion, and they appear under **Available** on your Jobs page. On the day, you follow the booking details and check in and out in the app, then the customer confirms the completed checklist.
+    body: `Mundoria sends you offers for jobs that match your services, areas and hours, and they appear under **Available** on your Jobs page. On the day, you follow the booking details and check in and out in the app, then the customer confirms the completed checklist.
 
 ## How do offers reach me?
 When Mundoria matches you to a booking, you receive a push notification saying a new cleaning job is waiting. You also get an email if email notifications are on. The offer shows the service, date, time, area and your pay.
@@ -1564,7 +1561,7 @@ Not attending, or not checking in without telling Mundoria, is a no-show. A no-s
 Release the job in the app as early as you can and tell Mundoria what happened. Genuine emergencies are treated sympathetically when you tell us promptly. If you become unwell during a visit, notify Mundoria so arrangements can be made with the customer.
 
 ## How can I avoid cancelling?
-Accept only jobs you are sure you can attend, as explained in [How do I accept or decline a job?](/help/article/accept-or-decline-jobs). Keep your days and time off up to date. Your reliability also feeds your medallion, covered in [How do ratings and medallions work?](/help/article/reviews-and-ratings).`,
+Accept only jobs you are sure you can attend, as explained in [How do I accept or decline a job?](/help/article/accept-or-decline-jobs). Keep your days and time off up to date. You can see your reliability on the [Performance page](/cleaner/performance).`,
     collection_id: C[2].id,
     slug: "cancel-a-job",
     sort_order: 40,
@@ -1678,7 +1675,7 @@ No. The [Booking & Payment Policy](/legal/booking-payment-policy) says you must 
 Keeping tips on Mundoria also protects you. There is a clear record of what was paid, and disputes are easier to resolve.
 
 ## Do tips count towards my rating?
-No. Tips and ratings are separate. Your rating comes from the score the customer chooses after the clean, as explained in [How do ratings and medallions work?](/help/article/reviews-and-ratings).
+No. Tips and ratings are separate. Your rating comes from the score the customer chooses after the clean, as explained in [How do ratings and performance work?](/help/article/reviews-and-ratings).
 
 ## What helps customers have a good experience?
 The things that improve your ratings tend to help here as well:
@@ -1697,12 +1694,12 @@ You are self-employed, so you are responsible for declaring your income to HMRC.
     topic: "Revenue & payouts",
   },
   {
-    body: `After a clean, customers rate the visit as Excellent, Good, Fair, Bad or Awful and can add a comment. Ratings feed your monthly performance score, which sets your medallion: Bronze, Silver, Gold or Rose Gold.
+    body: `After a clean, customers rate the visit as Excellent, Good, Fair, Bad or Awful and can add a comment. Customer ratings are one part of your monthly performance score.
 
 ## How do customers rate me?
 Customers can rate a visit once you have checked out. Excellent, Good and Fair ratings count straight away.
 
-Bad and Awful ratings are held for 48 hours before they affect your medallion score. You get a push notification and an email when this happens. To challenge one, open your [Performance page](/cleaner/performance), find **Ratings open for dispute** and tap **Dispute**. If you do not dispute it before the deadline, the rating is applied automatically.
+Bad and Awful ratings are held for 48 hours before they count toward your customer rating. You get a push notification and an email when this happens. To challenge one, open your [Performance page](/cleaner/performance), find **Ratings open for dispute** and tap **Dispute**. If you do not dispute it before the deadline, the rating is applied automatically.
 
 ## How is my performance score worked out?
 | Part of the score | Weight |
@@ -1714,13 +1711,10 @@ Bad and Awful ratings are held for 48 hours before they affect your medallion sc
 
 A visit counts as on time when the clean starts within 10 minutes of the booked start. [How do check-in and check-out work?](/help/article/check-in-check-out) explains how the start is recorded.
 
-Your score and medallion are recalculated on the first day of each month, using the previous month. Your medallion can go up or down, and you get a notification when it changes.
-
-## How do medallions work?
-New cleaners start on Silver when Mundoria approves them. Each step up needs a higher score, a higher average rating and more completed jobs. Rose Gold also requires no no-shows. Some services are only offered at Silver or Gold, as listed in [How can I receive more job offers?](/help/article/get-more-jobs).
+Your monthly performance score is calculated on the first day of each month using the previous month's activity.
 
 ## Where can I see my progress?
-Your dashboard shows your medallion, your rating, on-time rate, acceptance rate and visit streak. A cancellation or a missed visit sets the streak back to zero. The Performance page adds your monthly scores and reliability history.
+Your dashboard shows your visit streak. A cancellation or a missed visit sets the streak back to zero. The Performance page shows your rating, on-time rate, acceptance rate, monthly scores and reliability history.
 
 ## How does reliability affect my score?
 Releasing jobs and handing back visits lowers your reliability. That affects your score, your ranking for offers and, after repeated cancellations, whether you receive new offers at all. See [How do I cancel one or more jobs?](/help/article/cancel-a-job).
@@ -1733,8 +1727,8 @@ There is no option to rate a customer in the app. If a customer behaved inapprop
     collection_id: C[2].id,
     slug: "reviews-and-ratings",
     sort_order: 80,
-    summary: "Customers rate each clean from Excellent to Awful. Ratings, punctuality, acceptance and cancellations set your monthly score and your medallion.",
-    title: "How do ratings and medallions work?",
+    summary: "Customers rate each clean from Excellent to Awful. Ratings, punctuality, acceptance and cancellations make up your monthly performance score.",
+    title: "How do ratings and performance work?",
     topic: "Reputation & safety",
   },
   {
@@ -1747,23 +1741,13 @@ For each booking, Mundoria only considers cleaners who:
 - Cover the address with their working radius or an extra district.
 - Have hours that fit the whole visit on that day.
 - Have no overlapping Mundoria visit and no time off that day.
-- Hold the medallion the service needs.
+- Have an approved skills assessment for specialist work if Mundoria has flagged their account for review.
 - Have not cancelled so often that their reliability is too low.
-
-## Which medallion does each service need?
-| Minimum medallion | Services |
-| --- | --- |
-| Bronze | Regular and one-off house cleaning, office cleaning, retail and hospitality cleaning |
-| Silver | Deep cleaning, same-day cleaning, short-let, holiday let and serviced accommodation cleaning, educational facility and communal area cleaning, pregnancy support and bereavement support |
-| Gold | End of tenancy, move-in and move-out cleaning, post-construction cleaning, postpartum and hospital discharge cleaning |
-
-[How do ratings and medallions work?](/help/article/reviews-and-ratings) explains how you move up.
 
 ## How are eligible cleaners ranked?
 1. A cleaner the customer asked for comes first.
 2. Then cleaners with higher reliability.
-3. Then cleaners with a higher medallion.
-4. Then cleaners closer to the address.
+3. Then cleaners with a shorter journey to the address.
 
 Two things lower your ranking slightly. One is a long trip of more than about 5 miles when you only walk or cycle. The other is a booking that needs you to bring products or equipment when you have none.
 

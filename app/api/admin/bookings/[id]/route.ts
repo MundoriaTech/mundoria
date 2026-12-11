@@ -28,6 +28,7 @@ import { offerAdminAssignedJob } from "@/lib/matching/admin-offer";
 import { checkManualAssignment } from "@/lib/matching/assignment-checks";
 import { runMatchingEngine } from "@/lib/matching/engine";
 import { filterCleanersForBooking } from "@/lib/matching/seed-accounts";
+import { CLEANER_RATE_MAX_PENCE, CLEANER_RATE_MIN_PENCE } from "@/lib/payments/cleaner-pay";
 import { maybeAuthorizeBookingIfDue } from "@/lib/payments/lifecycle";
 import { noteBookingInZoho } from "@/lib/zoho/booking-notes";
 
@@ -45,7 +46,7 @@ const schema = z.object({
     "set_cleaner_rate",
   ]),
   /** Custom cleaner £/h in pence (set_cleaner_rate); null resets to standard. */
-  cleanerRatePence: z.number().int().min(100).max(10000).nullable().optional(),
+  cleanerRatePence: z.number().int().min(CLEANER_RATE_MIN_PENCE).max(CLEANER_RATE_MAX_PENCE).nullable().optional(),
   /** set_cleaner_rate: this visit only, or this and the series' future visits. */
   rateScope: z.enum(["visit", "future"]).optional(),
   /** Saved card to retry the hold on (retry_payment). */
@@ -172,7 +173,7 @@ export async function POST(
       await noteBookingInZoho(
         params.id,
         "Cleaner pay changed",
-        `Cleaner pay set to ${result.standard ? "the standard rate" : "a custom rate"} of £${(result.ratePence / 100).toFixed(2)}/h${rateScope === "future" ? " for this and future visits" : " for this visit"}. Reason: ${note}`,
+        `Cleaner pay set to ${result.standard ? "the standard base rate" : "a custom base rate"} of £${(result.ratePence / 100).toFixed(2)}/h${rateScope === "future" ? " for this and future visits" : " for this visit"}. Reason: ${note}`,
       ).catch(() => undefined);
       return NextResponse.json({ success: true, ...result });
     } catch (error) {

@@ -34,7 +34,6 @@ const schema = z.object({
     "reject",
     "suspend",
     "remove",
-    "set_tier",
     "complete_interview",
     "fail_interview",
     "reopen_interview",
@@ -49,7 +48,6 @@ const schema = z.object({
   work_restriction: z.enum(["unrestricted", "restricted"]).optional(),
   flag_unreadable_doc: z.boolean().optional().default(false),
   reason: z.string().trim().optional().default(""),
-  tier: z.enum(["bronze", "silver", "gold", "rose_gold", "elite"]).optional(),
 });
 
 const NOTE_REQUIRED_ACTIONS = new Set([
@@ -66,7 +64,6 @@ const DEFAULT_ACTION_NOTES: Record<string, string> = {
   complete_interview: "Onboarding call marked complete.",
   reopen_interview: "Onboarding call reopened.",
   review_document: "Approved.",
-  set_tier: "Tier updated by admin.",
 };
 
 export async function POST(
@@ -90,7 +87,6 @@ export async function POST(
     document_decision,
     document_kind,
     flag_unreadable_doc,
-    tier,
     work_restriction,
   } = parsed.data;
   let reason = parsed.data.reason.trim();
@@ -120,7 +116,7 @@ export async function POST(
   const { data: current } = await auth.admin
     .from("cleaner_profiles")
     .select(
-      "tier,performance_score,total_jobs,interview_status,skills_exam_passed,status,headshot_url,headshot_status,utr_number,utr_document_url,utr_document_status,dbs_document_url,dbs_document_status,id_document_url,id_document_status,insurance_certificate_url,insurance_status,right_to_work_route,right_to_work_status,right_to_work_restriction,verification_flags,insurance_expiry_date",
+      "interview_status,skills_exam_passed,status,headshot_url,headshot_status,utr_number,utr_document_url,utr_document_status,dbs_document_url,dbs_document_status,id_document_url,id_document_status,insurance_certificate_url,insurance_status,right_to_work_route,right_to_work_status,right_to_work_restriction,verification_flags,insurance_expiry_date",
     )
     .eq("id", params.id)
     .single();
@@ -241,7 +237,6 @@ export async function POST(
     updates.certification_notes = reason;
     updates.certification_assessed_by = auth.user.id;
     updates.certification_assessed_at = new Date().toISOString();
-    updates.tier = "silver";
   }
   if (action === "reject" || action === "request_info") {
     if (action === "reject") {
@@ -292,22 +287,6 @@ export async function POST(
     updates.skills_assessment_status = "approved";
     updates.specialist_review_required = false;
   }
-  if (action === "set_tier") {
-    if (!tier) return NextResponse.json({ error: "Tier required" }, { status: 400 });
-    updates.tier = tier;
-    await auth.admin.from("performance_history").insert({
-      acceptance_score: 0,
-      cancellation_score: 0,
-      cleaner_id: params.id,
-      jobs_completed: current?.total_jobs ?? 0,
-      month: new Date().toISOString().slice(0, 7) + "-01",
-      on_time_score: 0,
-      rating_score: 0,
-      tier_after: tier,
-      tier_before: current?.tier ?? "bronze",
-      total_score: current?.performance_score ?? 0,
-    });
-  }
   if (Object.keys(updates).length > 0) {
     const { error } = await auth.admin
       .from("cleaner_profiles")
@@ -316,26 +295,12 @@ export async function POST(
     if (error) return NextResponse.json({ error: error.message }, { status: 400 });
   }
 
-  if (action === "approve" || action === "reject") {
-    await auth.admin.from("cleaner_medallion_events").insert({
-      changed_by: auth.user.id,
-      cleaner_id: params.id,
-      event_type:
-        action === "approve" ? "certification_passed" : "certification_failed",
-      metadata: {},
-      notes: reason,
-      score_delta: 0,
-      tier_after: action === "approve" ? "silver" : null,
-    });
-  }
-
   await logAdminAction({
     action,
     adminId: auth.user.id,
     entityId: params.id,
     entityType: "cleaner",
     metadata: {
-      ...(tier ? { tier } : {}),
       ...(document_kind ? { document_kind } : {}),
       ...(document_decision ? { document_decision } : {}),
     },
@@ -476,7 +441,6 @@ export async function POST(
               ? `${documentLabel}: ${reason}`
               : reason,
           live: action === "reject" && wasLive ? "yes" : undefined,
-          tier: action === "approve" ? "Silver" : undefined,
         },
         template:
           action === "approve"

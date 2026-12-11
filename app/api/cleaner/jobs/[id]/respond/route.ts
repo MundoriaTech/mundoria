@@ -70,7 +70,7 @@ export async function POST(
     }
 
     // Accept only a live offer made to this cleaner, or a job their own job
-    // board shows them (right services, area, tier, availability, and never
+    // board shows them (right services, area, availability, and never
     // a test booking for a real cleaner or the other way round).
     const hasLiveOffer = Boolean(
       offer &&

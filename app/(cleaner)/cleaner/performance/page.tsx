@@ -2,15 +2,7 @@ import { redirect } from "next/navigation";
 
 import { RatingDisputeList } from "@/components/cleaner/rating-dispute-list";
 import { SectionHeading } from "@/components/customer/dashboard/section-banner";
-import { MedallionAvatar } from "@/components/shared/medallion-avatar";
 import { getCleanerContext } from "@/lib/cleaner/server";
-import {
-  cleanerTierLabel,
-  isTopMedallionTier,
-  nextTier,
-  normalizeMedallionTier,
-  TIER_REQUIREMENTS,
-} from "@/lib/cleaner/tier";
 import { createServerClient } from "@/lib/supabase/server";
 import type { PerformanceHistory } from "@/types/cleaner";
 
@@ -40,17 +32,8 @@ export default async function CleanerPerformancePage() {
       .order("dispute_deadline"),
   ]);
   const cleaner = context.cleanerProfile;
-  const profile = context.profile;
-  if (!cleaner || !profile) redirect("/");
-  const current = normalizeMedallionTier(cleaner.tier);
-  const atTop = isTopMedallionTier(cleaner.tier);
-  const next = nextTier(current);
-  const nextLabel = cleanerTierLabel(next);
-  const requirement = TIER_REQUIREMENTS[next];
+  if (!cleaner || !context.profile) redirect("/");
   const hasCompletedJobs = cleaner.total_jobs > 0;
-  const score = Number(cleaner.performance_score);
-  const scoreThreshold = requirement.score;
-  const scoreMet = hasCompletedJobs && score >= scoreThreshold;
   const cancellationReliability = Math.max(
     0,
     100 - cleaner.cancellation_count * 10,
@@ -62,50 +45,19 @@ export default async function CleanerPerformancePage() {
       <RatingDisputeList ratings={heldRatings ?? []} />
 
       <section className="flex flex-col gap-4 rounded-[22px] bg-white p-4 sm:gap-5 sm:p-5">
-        <div className="flex flex-col gap-4 rounded-[18px] bg-[#F3F4F6] p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
-          <div className="flex items-center gap-4">
-            <MedallionAvatar
-              avatarUrl={profile.avatar_url}
-              name={profile.full_name}
-              seed={profile.id}
-              size="lg"
-              tier={cleaner.tier}
-            />
-            <div className="min-w-0">
-              <p className={tileLabel}>Current tier</p>
-              <p className="m-0 mt-1.5 text-[20px] font-semibold tracking-[-0.02em] text-[#1E1848]">
-                {cleanerTierLabel(cleaner.tier)} medallion
-              </p>
-            </div>
-          </div>
-          <div className="sm:text-right">
-            <p className={tileLabel}>Total score</p>
-            {hasCompletedJobs ? (
-              <p className="m-0 mt-1.5 text-[34px] font-semibold leading-none tracking-[-0.03em] text-[#523F97]">
-                {cleaner.performance_score}
-                <span className="text-[16px] font-semibold text-[#8B8798]">
-                  /100
-                </span>
-              </p>
-            ) : (
-              <p className="m-0 mt-1.5 text-[18px] font-semibold text-[#1E1848]">
-                No data yet
-              </p>
-            )}
-          </div>
-        </div>
-
+        <SectionHeading title="Ratings and reliability" />
         <div className="grid gap-3 sm:grid-cols-2">
           <Metric
-            label="Customer rating · 50%"
-            value={hasCompletedJobs ? cleaner.rating * 20 : null}
+            label="Customer rating"
+            outOf={5}
+            value={hasCompletedJobs ? cleaner.rating : null}
           />
           <Metric
-            label="On-time arrival · 20%"
+            label="On-time arrival"
             value={hasCompletedJobs ? cleaner.on_time_rate : null}
           />
           <Metric
-            label="Acceptance · 15%"
+            label="Acceptance"
             value={
               hasCompletedJobs || Number(cleaner.acceptance_rate) !== 100
                 ? cleaner.acceptance_rate
@@ -116,61 +68,6 @@ export default async function CleanerPerformancePage() {
             label="Reliability · cancelling often means fewer new offers"
             value={hasCompletedJobs ? cancellationReliability : null}
           />
-        </div>
-      </section>
-
-      <section className="flex flex-col gap-3 rounded-[22px] bg-white p-4 sm:p-5">
-        <SectionHeading
-          title={atTop ? "Medallion ladder" : `Progress to ${nextLabel}`}
-        />
-        <div className="rounded-[18px] bg-[#F3F4F6] p-4 sm:p-5">
-          {atTop ? (
-            <p className="m-0 text-[14px] leading-5 text-[#5F5F66]">
-              You’re at the top of the ladder. Keep your score strong to stay
-              there.
-            </p>
-          ) : (
-            <>
-              {requirement.rating > 0 ? (
-                <Progress
-                  label={
-                    hasCompletedJobs
-                      ? `Rating ${cleaner.rating} / ${requirement.rating} needed`
-                      : "Rating starts after customer reviews"
-                  }
-                  value={
-                    hasCompletedJobs
-                      ? (cleaner.rating / requirement.rating) * 100
-                      : 0
-                  }
-                />
-              ) : null}
-              {requirement.jobs > 0 ? (
-                <Progress
-                  label={`Jobs ${cleaner.total_jobs} / ${requirement.jobs} needed`}
-                  value={(cleaner.total_jobs / requirement.jobs) * 100}
-                />
-              ) : null}
-              <Progress
-                label={
-                  !hasCompletedJobs
-                    ? "Score starts after completed jobs"
-                    : scoreMet
-                      ? `Score ${score} / 100 · ${nextLabel} needs ${scoreThreshold}+ (met)`
-                      : `Score ${score} / 100 · ${nextLabel} needs ${scoreThreshold}+`
-                }
-                value={
-                  !hasCompletedJobs
-                    ? 0
-                    : scoreThreshold <= 0
-                      ? scoreMet
-                        ? 100
-                        : 0
-                      : (score / scoreThreshold) * 100
-                }
-              />
-            </>
-          )}
         </div>
       </section>
 
@@ -234,48 +131,25 @@ export default async function CleanerPerformancePage() {
 
 function Metric({
   label,
+  outOf = 100,
   value,
 }: {
   label: string;
+  outOf?: number;
   value: number | null;
 }) {
-  const width = value === null ? 0 : Math.min(100, value);
+  const width = value === null ? 0 : Math.min(100, (value / outOf) * 100);
 
   return (
     <div className="rounded-[18px] bg-[#F3F4F6] p-4 sm:p-5">
       <p className="m-0 text-[13px] leading-5 text-[#5F5F66]">{label}</p>
       <p className="m-0 mt-2 text-[22px] font-semibold tracking-[-0.02em] text-[#1E1848]">
-        {value === null ? "Not enough data" : `${Number(value).toFixed(1)}%`}
+        {value === null ? "Not enough data" : `${Number(value).toFixed(1)}${outOf === 100 ? "%" : " / 5"}`}
       </p>
       <div className="mt-3 h-2 overflow-hidden rounded-full bg-white">
         <div
           className="h-full rounded-full bg-[#524096]"
           style={{ width: `${width}%` }}
-        />
-      </div>
-    </div>
-  );
-}
-
-function Progress({
-  label,
-  value,
-}: {
-  label: string;
-  value: number;
-}) {
-  const percent = Math.min(100, Math.round(value));
-
-  return (
-    <div className="mt-4 first:mt-0">
-      <div className="mb-1.5 flex justify-between gap-3 text-[13px]">
-        <span className="font-medium text-[#1E1848]">{label}</span>
-        <span className="shrink-0 font-semibold text-[#524096]">{percent}%</span>
-      </div>
-      <div className="h-2 overflow-hidden rounded-full bg-white">
-        <div
-          className="h-full rounded-full bg-[#524096]"
-          style={{ width: `${percent}%` }}
         />
       </div>
     </div>

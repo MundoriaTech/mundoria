@@ -32,13 +32,12 @@ export default async function CustomerConversationsPage() {
     cleanerIds.length
       ? supabase
           .from("cleaner_public_profiles")
-          .select("id, full_name, avatar_url, tier")
+          .select("id, full_name, avatar_url")
           .in("id", cleanerIds)
       : Promise.resolve({ data: [] as Array<{
           id: string;
           full_name: string;
           avatar_url: string | null;
-          tier: "bronze" | "silver" | "gold" | "rose_gold" | "elite";
         }> }),
     bookingIds.length
       ? supabase
@@ -87,7 +86,6 @@ export default async function CustomerConversationsPage() {
         avatarUrl: cleaner?.avatar_url ?? null,
         bookingId: booking.id,
         href: `/messages/${booking.id}`,
-        medallionTier: cleaner?.tier ?? null,
         preview: latest
           ? messagePreviewLabel(latest)
           : "Say hello to your cleaner",

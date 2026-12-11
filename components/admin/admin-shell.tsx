@@ -276,7 +276,7 @@ const PAGE_SUBTITLES: Record<string, string> = {
   "/admin/meta-leads": "Callback requests from the Meta 20% off page, with campaign results.",
   "/admin/leads": "Every prospect, their follow-ups, AI replies and calls, and who needs a person.",
   "/admin/leads/reports": "Weekly lead automation reports.",
-  "/admin/lead-sources": "Where leads come from (Google, Meta, promos, referrals), with charts.",
+  "/admin/lead-sources": "How people reached Mundoria, and which offer (if any) they used.",
   "/admin/cases": "Unified queue across disputes, inbox, safety, and incidents.",
   "/admin/delivery": "Failed email, SMS and push deliveries that need a look.",
   "/admin/inbox": "Support conversations with customers and cleaners.",

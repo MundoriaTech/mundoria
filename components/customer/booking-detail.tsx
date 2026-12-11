@@ -707,7 +707,7 @@ export function BookingDetail({
                 How was your clean?
               </h2>
               <p className="m-0 mt-1 text-[14px] leading-5 text-[#5F5F66]">
-                Share a simple mood rating. Mundoria uses this internally for fair medallion scoring.
+                Tell us how the clean went.
               </p>
             </div>
             {!rating ? (

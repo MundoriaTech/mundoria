@@ -97,7 +97,7 @@ class PerformancePanel extends StatelessWidget {
       future: session.client
           .from('cleaner_profiles')
           .select(
-            'tier, performance_score, total_jobs, rating, cancellation_count, on_time_rate, status, onboarding_complete',
+            'performance_score, total_jobs, rating, cancellation_count, on_time_rate, status, onboarding_complete',
           )
           .eq('id', id)
           .maybeSingle(),
@@ -105,7 +105,7 @@ class PerformancePanel extends StatelessWidget {
         final row = snapshot.data;
         if (row == null) {
           return const Text(
-            'Finish onboarding to see your tier and reliability score.',
+            'Finish onboarding to see your reliability score.',
             style: TextStyle(color: MundoriaColors.muted),
           );
         }
@@ -123,7 +123,7 @@ class PerformancePanel extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Tier ${row['tier']}',
+                'Performance',
                 style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 18),
               ),
               const SizedBox(height: 6),

@@ -1,3 +1,4 @@
+import { requiresSpecialistAssessment } from "@/lib/matching/specialist-assessment";
 import { addMinutes } from "date-fns";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -21,49 +22,6 @@ import {
  * the cleaner still has to accept the offer. Keep the gates below in step
  * with the engine.
  */
-
-const TIER_RANK: Record<string, number> = {
-  bronze: 0,
-  elite: 3,
-  gold: 2,
-  rose_gold: 3,
-  silver: 1,
-};
-
-// Minimum cleaner tier per service, as gated in the matching engine.
-const SERVICE_TIER_GATES: Record<string, string> = {
-  airbnb_turnover: "silver",
-  bereavement_support: "silver",
-  communal_area: "silver",
-  deep_clean: "silver",
-  educational_facility: "silver",
-  end_of_tenancy: "gold",
-  holiday_let: "silver",
-  hospital_discharge: "gold",
-  illness_recovery: "gold",
-  move_in: "gold",
-  move_out: "gold",
-  post_construction: "gold",
-  post_injury: "gold",
-  postpartum: "gold",
-  pregnancy_support: "silver",
-  same_day: "silver",
-  serviced_accommodation: "silver",
-};
-
-// Specialist work needs an approved skills assessment when ops flagged the
-// cleaner for specialist review. Same list as the matching engine.
-const SPECIALIST_SERVICE_TYPES = new Set([
-  "end_of_tenancy",
-  "move_in",
-  "move_out",
-  "hospital_discharge",
-  "illness_recovery",
-  "post_injury",
-  "postpartum",
-  "bereavement_support",
-  "post_construction",
-]);
 
 export type AssignmentBlocker = {
   message: string;
@@ -89,10 +47,6 @@ type BookingSlot = {
 
 const ACTIVE_STATUSES = new Set(["certified", "active"]);
 
-function tierLabel(tier: string) {
-  return tier.replace("_", " ");
-}
-
 export async function checkManualAssignment(
   admin: SupabaseClient,
   booking: BookingSlot,
@@ -104,7 +58,7 @@ export async function checkManualAssignment(
   const { data: profile } = await admin
     .from("profiles")
     .select(
-      "id,full_name,role,cleaner_profiles!cleaner_profiles_id_fkey!inner(status,dbs_verified,insurance_status,insurance_expiry_date,right_to_work_status,right_to_work_expires_on,specialist_review_required,skills_assessment_status,tier)",
+      "id,full_name,role,cleaner_profiles!cleaner_profiles_id_fkey!inner(status,dbs_verified,insurance_status,insurance_expiry_date,right_to_work_status,right_to_work_expires_on,specialist_review_required,skills_assessment_status)",
     )
     .eq("id", cleanerId)
     .maybeSingle();
@@ -188,19 +142,7 @@ export async function checkManualAssignment(
     });
   }
 
-  const gate = SERVICE_TIER_GATES[booking.service_type];
-  const tier = String(cleanerProfile.tier ?? "bronze");
-  if (gate && (TIER_RANK[tier] ?? 0) < (TIER_RANK[gate] ?? 0)) {
-    blockers.push({
-      message: `this service needs a ${tierLabel(gate)} tier cleaner or above (currently ${tierLabel(tier)})`,
-      scope: "always",
-    });
-  }
-  if (
-    SPECIALIST_SERVICE_TYPES.has(booking.service_type) &&
-    cleanerProfile.specialist_review_required === true &&
-    cleanerProfile.skills_assessment_status !== "approved"
-  ) {
+  if (requiresSpecialistAssessment(booking.service_type, cleanerProfile)) {
     blockers.push({
       message: "hasn't passed the skills assessment for this specialist service",
       scope: "always",

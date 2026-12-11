@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { withCleanerShare } from "@/lib/cleaner/pay-display";
+import { requiresSpecialistAssessment } from "@/lib/matching/specialist-assessment";
 import { postcodeInArea } from "@/lib/matching/postcode";
 import { sameAudience } from "@/lib/matching/seed-accounts";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -140,7 +141,7 @@ export async function getCleanerJobs(cleanerId: string) {
     admin
       .from("bookings")
       .select(
-        "*, address:addresses(*), customer:profiles!bookings_customer_id_fkey(full_name,phone,avatar_url)",
+        "*, address:addresses(*), customer:profiles!bookings_customer_id_fkey(full_name,phone,avatar_url), booking_add_ons(add_on_id), booking_time_extensions(minutes,status)",
       )
       .eq("cleaner_id", cleanerId)
       .order("scheduled_date"),
@@ -159,7 +160,7 @@ export async function getCleanerJobs(cleanerId: string) {
     const { data } = await admin
       .from("bookings")
       .select(
-        "*, address:addresses(*), customer:profiles!bookings_customer_id_fkey(full_name,phone,avatar_url)",
+        "*, address:addresses(*), customer:profiles!bookings_customer_id_fkey(full_name,phone,avatar_url), booking_add_ons(add_on_id), booking_time_extensions(minutes,status)",
       )
       .in("id", teamIds)
       .order("scheduled_date");
@@ -196,7 +197,7 @@ export async function getAvailableJobs(cleanerId: string) {
   ] = await Promise.all([
     admin
       .from("cleaner_profiles")
-      .select("tier,status")
+      .select("status,specialist_review_required,skills_assessment_status")
       .eq("id", cleanerId)
       .single(),
     admin
@@ -226,19 +227,17 @@ export async function getAvailableJobs(cleanerId: string) {
     return [];
   }
 
-  const cleanerTier = cleaner.tier;
-
   const [{ data: pending }, { data: teamJobs }] = await Promise.all([
     admin
       .from("bookings")
-      .select("*, address:addresses(*)")
+      .select("*, address:addresses(*), booking_add_ons(add_on_id)")
       .eq("status", "pending_match")
       .gte("scheduled_date", new Date().toISOString().slice(0, 10))
       .order("scheduled_date")
       .limit(50),
     admin
       .from("bookings")
-      .select("*, address:addresses(*)")
+      .select("*, address:addresses(*), booking_add_ons(add_on_id)")
       .gt("allocated_cleaners", 1)
       .not("cleaner_id", "is", null)
       .neq("cleaner_id", cleanerId)
@@ -262,42 +261,16 @@ export async function getAvailableJobs(cleanerId: string) {
   const alreadyOnTeam = new Set(
     (teamMemberships ?? []).map((row) => row.booking_id as string),
   );
-  const tierRank = { bronze: 0, silver: 1, gold: 2, rose_gold: 3, elite: 3 };
-  const minimumTier: Record<string, keyof typeof tierRank> = {
-    regular: "bronze",
-    one_off: "bronze",
-    same_day: "silver",
-    deep_clean: "silver",
-    end_of_tenancy: "gold",
-    move_in: "gold",
-    move_out: "gold",
-    airbnb_turnover: "silver",
-    holiday_let: "silver",
-    serviced_accommodation: "silver",
-    post_construction: "gold",
-    office: "bronze",
-    retail_hospitality: "bronze",
-    educational_facility: "silver",
-    communal_area: "silver",
-    window_cleaning: "bronze",
-    pregnancy_support: "silver",
-    postpartum: "gold",
-    illness_recovery: "gold",
-    post_injury: "gold",
-    hospital_discharge: "gold",
-    bereavement_support: "silver",
-  };
+  const cleanerQualifications = cleaner;
 
   function eligible(booking: CleanerJob) {
     const day = new Date(`${booking.scheduled_date}T12:00:00`).getDay();
     const slot = (availability ?? []).find((item) => item.day_of_week === day);
     if (!slot) return false;
     const postcode = booking.address?.postcode?.toUpperCase() ?? "";
-    const requiredTier = minimumTier[booking.service_type] ?? "bronze";
     return (
       serviceSet.has(booking.service_type) &&
-      tierRank[cleanerTier as keyof typeof tierRank] >=
-        tierRank[requiredTier] &&
+      !requiresSpecialistAssessment(booking.service_type, cleanerQualifications) &&
       prefixes.some((prefix) => postcodeInArea(postcode, prefix)) &&
       booking.scheduled_start_time >= slot.start_time &&
       booking.scheduled_start_time <= slot.end_time &&
@@ -308,7 +281,7 @@ export async function getAvailableJobs(cleanerId: string) {
   const nowIso = new Date().toISOString();
   const { data: openOfferRows } = await admin
     .from("cleaner_job_responses")
-    .select("expires_at, bookings(*, address:addresses(*))")
+    .select("expires_at, bookings(*, address:addresses(*), booking_add_ons(add_on_id))")
     .eq("cleaner_id", cleanerId)
     .eq("response", "expired")
     .is("responded_at", null)

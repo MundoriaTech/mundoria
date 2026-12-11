@@ -2,7 +2,12 @@ import type { Metadata } from "next";
 
 import { LegalPage, type LegalSection } from "@/components/legal/legal-page";
 import { RESCHEDULE_CUTOFF_HOURS } from "@/lib/bookings/lead-time";
-import { CLEANER_HOURLY_RATE_PENCE } from "@/lib/payments/cleaner-pay";
+import {
+  CLEANER_EQUIPMENT_RATE_PENCE,
+  CLEANER_HOURLY_RATE_PENCE,
+  CLEANER_PRODUCTS_RATE_PENCE,
+  DEEP_CLEANER_HOURLY_RATE_PENCE,
+} from "@/lib/payments/cleaner-pay";
 import { holdWindowLabel } from "@/lib/customer/payment-status";
 import { getPaymentTimingSettings } from "@/lib/payments/lifecycle";
 import { MUNDORIA_IDENTITY } from "@/lib/seo/identity";
@@ -13,7 +18,9 @@ export const revalidate = 300;
 
 const HOLD_HOURS_TOKEN = "{holdOpenHours}";
 const FREE_CANCEL_HOURS_TOKEN = "{freeCancelHours}";
-const HOURLY_RATE = `£${(CLEANER_HOURLY_RATE_PENCE / 100).toFixed(2)}`;
+function hourlyPayLabel(pence: number) {
+  return `£${(pence / 100).toFixed(2)} per hour`;
+}
 
 export const metadata: Metadata = buildPageMetadata({
   description:
@@ -39,10 +46,11 @@ const sections: LegalSection[] = [
   },
   {
     bullets: [
-      `You are paid ${HOURLY_RATE} for every hour you are booked to work on a job. Your earnings for each job are shown on the offer and in your Earnings page.`,
-      `Your hourly rate does not depend on what the customer pays. Discounts, offers and free first-visit hours do not reduce it. Mundoria keeps the rest of the booking price as its service fee.`,
-      `On team jobs, each cleaner is paid ${HOURLY_RATE} an hour for their own hours.`,
-      `If the customer approves extra time on the day, you are paid for it at the same ${HOURLY_RATE} an hour.`,
+      `The standard base rate is ${hourlyPayLabel(CLEANER_HOURLY_RATE_PENCE)} for most services and ${hourlyPayLabel(DEEP_CLEANER_HOURLY_RATE_PENCE)} for Deep Cleaning. The offer and your Earnings page show what you earn for each job.`,
+      `Booked cleaning products add ${hourlyPayLabel(CLEANER_PRODUCTS_RATE_PENCE)} and booked cleaning equipment adds ${hourlyPayLabel(CLEANER_EQUIPMENT_RATE_PENCE)}. If both are booked, both supplements apply.`,
+      "Your pay covers all booked hours, including free first-visit hours. Discounts and offers are funded by Mundoria.",
+      "On team jobs, each cleaner earns the booking’s rate for their share of the booked cleaner-hours.",
+      "Approved extra time is paid at the booking’s hourly rate, including booked supply supplements.",
       `Customer cards are saved at booking. Payment is pre-authorised from ${HOLD_HOURS_TOKEN} before the visit once a cleaner has confirmed, and captured the next calendar day after checkout.`,
       "Earnings may change if the agreed scope is changed by the customer before or during the visit. Any change will be shown in the app.",
       "Tips, where offered, are passed on to you in full, subject to payment provider fees.",
@@ -70,7 +78,7 @@ const sections: LegalSection[] = [
   {
     bullets: [
       "If you need to cancel an accepted job, do so in the app as early as possible so we can find a replacement.",
-      "Late cancellations and repeated cancellations affect your performance score, tier and access to offers, and may result in a fee being withheld.",
+      "Late cancellations and repeated cancellations affect your performance score and access to offers, and may result in a fee being withheld.",
       `Customers can cancel free of charge up to ${FREE_CANCEL_HOURS_TOKEN} hours before the start time. If a customer cancels a job, you are not paid for it, including when they cancel late.`,
       `Customers can change the date and time of a visit up to ${RESCHEDULE_CUTOFF_HOURS} hours before it starts. A rescheduled visit is offered again and may go to a different cleaner, so it leaves your diary until you accept it again.`,
       "Genuine emergencies are considered where you tell us promptly.",
@@ -117,7 +125,7 @@ export default async function BookingPaymentPolicyPage() {
   return (
     <LegalPage
       intro="How offers, earnings, payouts, cancellations and no-shows work for cleaners on Mundoria."
-      lastUpdated="26 November 2026"
+      lastUpdated="11 December 2026"
       sections={liveSections}
       title="Booking & Payment Policy"
     />
