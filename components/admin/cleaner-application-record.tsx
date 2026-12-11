@@ -99,6 +99,7 @@ export function CleanerApplicationRecord({
   skillsExamScore,
   skillsExamWrongIds = null,
   transportMode,
+  nationalInsuranceNumber,
   utrNumber,
   utrPath,
   workingRadiusKm,
@@ -157,6 +158,7 @@ export function CleanerApplicationRecord({
   skillsExamWrongIds?: string[] | null;
   skillsExamScore: number | null;
   transportMode: string | null;
+  nationalInsuranceNumber: string | null;
   utrNumber: string | null;
   utrPath: string | null;
   workingRadiusKm: number;
@@ -243,12 +245,22 @@ export function CleanerApplicationRecord({
     ],
     checks: [
     {
-      title: "UTR",
+      title: "National Insurance",
       facts: [
-        fact("What they told us", UTR_PATH[utrPath ?? ""] ?? pretty(utrPath)),
-        fact("UTR number", utrNumber),
+        fact("National Insurance number", nationalInsuranceNumber),
       ],
     },
+    ...(utrNumber || utrPath
+      ? [
+          {
+            title: "UTR (legacy)",
+            facts: [
+              fact("What they told us", UTR_PATH[utrPath ?? ""] ?? pretty(utrPath)),
+              fact("UTR number", utrNumber),
+            ],
+          },
+        ]
+      : []),
     {
       title: "DBS",
       facts: [
@@ -257,26 +269,30 @@ export function CleanerApplicationRecord({
         fact("Issued on", formatUkDate(dbsIssuedOn)),
       ],
     },
-    {
-      title: "Insurance",
-      facts: [
-        fact(
-          "What they told us",
-          INSURANCE_PATH[insurancePath ?? ""] ?? pretty(insurancePath),
-        ),
-        fact("Provider", insuranceProvider),
-        fact("Policy number", insurancePolicyNumber),
-        fact("Name on the policy", insuranceInsuredName),
-        fact(
-          "Confirmed it covers cleaning work",
-          insuranceActivityConfirmed == null
-            ? null
-            : insuranceActivityConfirmed
-              ? "Yes"
-              : "No",
-        ),
-      ],
-    },
+    ...(insurancePath || insuranceProvider
+      ? [
+          {
+            title: "Insurance (legacy)",
+            facts: [
+              fact(
+                "What they told us",
+                INSURANCE_PATH[insurancePath ?? ""] ?? pretty(insurancePath),
+              ),
+              fact("Provider", insuranceProvider),
+              fact("Policy number", insurancePolicyNumber),
+              fact("Name on the policy", insuranceInsuredName),
+              fact(
+                "Confirmed it covers cleaning work",
+                insuranceActivityConfirmed == null
+                  ? null
+                  : insuranceActivityConfirmed
+                    ? "Yes"
+                    : "No",
+              ),
+            ],
+          },
+        ]
+      : []),
     {
       title: "Equipment and products",
       facts: [

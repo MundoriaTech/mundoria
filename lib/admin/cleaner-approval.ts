@@ -12,6 +12,7 @@ export type CleanerApprovalRow = {
   insurance_expiry_date?: string | null;
   insurance_status?: string | null;
   interview_status?: string | null;
+  national_insurance_number?: string | null;
   right_to_work_restriction?: string | null;
   right_to_work_route?: string | null;
   right_to_work_status?: string | null;
@@ -30,9 +31,10 @@ function hasFile(value: string | null | undefined) {
  * the approve action (which refuses while anything is listed) and by the
  * admin page, so the button and the server always agree.
  *
- * Uploaded documents must each be approved. DBS, insurance and a UTR proof
- * file are optional, so not uploading one doesn't block; ID, headshot, a UTR
- * (number or proof) and right to work are always needed.
+ * Uploaded documents must each be approved. DBS and insurance proof files are
+ * optional, so not uploading one doesn't block; ID, headshot, National
+ * Insurance number and right to work are always needed. Legacy UTR proof, if
+ * present, must still be verified.
  */
 export function cleanerApprovalBlockers(
   row: CleanerApprovalRow | null | undefined,
@@ -50,10 +52,12 @@ export function cleanerApprovalBlockers(
   if (!hasFile(row.id_document_url)) blockers.push("Government ID (not uploaded)");
   else if (row.id_document_status !== "verified") blockers.push("Government ID");
 
+  if (!String(row.national_insurance_number ?? "").trim()) {
+    blockers.push("National Insurance number (not provided)");
+  }
+
   if (row.utr_document_url && row.utr_document_status !== "verified") {
     blockers.push("UTR proof");
-  } else if (!row.utr_document_url && !row.utr_number) {
-    blockers.push("UTR (not provided)");
   }
 
   if (hasFile(row.dbs_document_url) && row.dbs_document_status !== "verified") {

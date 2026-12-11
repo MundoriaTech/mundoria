@@ -83,6 +83,7 @@ function normalizeCleanerProfile(
     insurance_policy_number: row.insurance_policy_number ?? null,
     insurance_provider: row.insurance_provider ?? null,
     insurance_status: row.insurance_status ?? "missing",
+    national_insurance_number: row.national_insurance_number ?? null,
     interview_completed_at: row.interview_completed_at ?? null,
     interview_completed_by: row.interview_completed_by ?? null,
     interview_notes: row.interview_notes ?? null,

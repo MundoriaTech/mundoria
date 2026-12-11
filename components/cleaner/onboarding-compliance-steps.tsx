@@ -17,8 +17,11 @@ import {
   UTR_PROOF_TYPES,
   TRANSPORT_MODE_OPTIONS,
   digitsOnly,
+  formatNiNumber,
   insuranceCoverBand,
   insuranceCoverOtherText,
+  isValidNiNumber,
+  normaliseNiNumber,
   parseTransportModes,
   serializeTransportModes,
   type DbsPath,
@@ -237,6 +240,58 @@ export function RightToWorkSection({
             uploading={documentUploading}
           />
         </div>
+      ) : null}
+      {error ? <FieldError message={error} /> : null}
+    </div>
+  );
+}
+
+export function NationalInsuranceStep({
+  error,
+  nationalInsuranceNumber,
+  onChange,
+  successMessage,
+}: {
+  error?: string;
+  nationalInsuranceNumber: string;
+  onChange: (next: string) => void;
+  successMessage?: string | null;
+}) {
+  const display = nationalInsuranceNumber
+    ? formatNiNumber(nationalInsuranceNumber)
+    : "";
+  return (
+    <div className="space-y-6">
+      <InfoCallout>
+        Your National Insurance number is used for tax and identity checks. You
+        can find it on a payslip, P60, or letters from HMRC.
+      </InfoCallout>
+      <FormField htmlFor="national-insurance-number" label="National Insurance number">
+        <Input
+          autoCapitalize="characters"
+          autoComplete="off"
+          className={cn(
+            "border-2 border-[#1c133b] bg-[#f9f6ef] uppercase tracking-[0.12em] focus-visible:bg-[#f9f6ef] focus-visible:ring-[#1c133b]",
+            error ? invalidControlClass : null,
+          )}
+          id="national-insurance-number"
+          inputMode="text"
+          maxLength={13}
+          onChange={(event) => {
+            const raw = event.target.value;
+            const normalised = normaliseNiNumber(raw).slice(0, 9);
+            onChange(normalised);
+          }}
+          placeholder="JG 10 37 59 A"
+          spellCheck={false}
+          value={display}
+        />
+      </FormField>
+      {nationalInsuranceNumber && isValidNiNumber(nationalInsuranceNumber) ? (
+        <p className="text-sm font-medium text-[#312c79]">Looks valid.</p>
+      ) : null}
+      {successMessage ? (
+        <p className="text-sm font-semibold text-[#312c79]">{successMessage}</p>
       ) : null}
       {error ? <FieldError message={error} /> : null}
     </div>

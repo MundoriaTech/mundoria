@@ -86,6 +86,7 @@ const cleaner: CleanerProfile = {
   insurance_policy_number: null,
   insurance_provider: null,
   insurance_status: "missing",
+  national_insurance_number: null,
   interview_completed_at: null,
   interview_completed_by: null,
   interview_notes: null,

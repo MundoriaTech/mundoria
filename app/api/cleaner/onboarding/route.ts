@@ -21,9 +21,11 @@ import {
   generateApplicationReference,
   isAcceptableInsuranceCover,
   isPastDateIso,
+  isValidNiNumber,
   isValidUtr,
   namesLikelyMatch,
   normalizeInsuranceCoverAmount,
+  normaliseNiNumber,
   parseTransportModes,
 } from "@/lib/cleaner/onboarding-compliance";
 import {
@@ -154,9 +156,14 @@ const schema = z
     insurance_cover_amount: z.string().trim().optional().default(""),
     insurance_insured_name: z.string().trim().optional().default(""),
     insurance_expiry_date: z.string().trim().optional().default(""),
-    insurance_path: z.enum(["have", "none", "unsure"]),
+    // No longer collected in onboarding; kept optional for older drafts.
+    insurance_path: z.enum(["have", "none", "unsure"]).optional().default("none"),
     insurance_policy_number: z.string().trim().optional().default(""),
     insurance_provider: z.string().trim().optional().default(""),
+    national_insurance_number: z
+      .string()
+      .trim()
+      .min(1, "Enter your National Insurance number"),
     interview_scheduled_at: z
       .string()
       .refine(
@@ -214,7 +221,8 @@ const schema = z
     utr_clarity_confirmed: z.boolean().optional().default(false),
     utr_document_url: z.string().trim().optional().default(""),
     utr_number: z.string().trim().optional().default(""),
-    utr_path: z.enum(["have", "none", "unsure", "waiting"]),
+    // No longer collected in onboarding; kept optional for older drafts.
+    utr_path: z.enum(["have", "none", "unsure", "waiting"]).optional().default("none"),
     verification_flags: z.record(z.unknown()).optional().default({}),
     working_areas: z
       .array(z.string().trim())
@@ -226,6 +234,14 @@ const schema = z
     years_experience: z.number().int().min(0).max(60),
   })
   .superRefine((value, ctx) => {
+    if (!isValidNiNumber(value.national_insurance_number ?? "")) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Enter a valid National Insurance number (for example JG 10 37 59 A)",
+        path: ["national_insurance_number"],
+      });
+    }
+
     if (value.utr_path === "have") {
       if (!isValidUtr(value.utr_number ?? "")) {
         ctx.addIssue({
@@ -567,6 +583,9 @@ export async function POST(request: Request) {
     version: doc.version,
   }));
 
+  const nationalInsuranceNumber = normaliseNiNumber(
+    value.national_insurance_number,
+  );
   const utrSubmitted =
     value.utr_path === "have" &&
     Boolean(value.utr_number) &&
@@ -581,6 +600,20 @@ export async function POST(request: Request) {
       {}),
     ...(value.verification_flags ?? {}),
   };
+  {
+    const { data: duplicateNi } = await admin
+      .from("cleaner_profiles")
+      .select("id")
+      .eq("national_insurance_number", nationalInsuranceNumber)
+      .neq("id", user.id)
+      .limit(1);
+    if ((duplicateNi ?? []).length > 0) {
+      return NextResponse.json(
+        { error: "That National Insurance number is already on another application." },
+        { status: 409 },
+      );
+    }
+  }
   if (value.utr_path === "have" && value.utr_number) {
     const { data: duplicateUtr } = await admin
       .from("cleaner_profiles")
@@ -720,6 +753,7 @@ export async function POST(request: Request) {
       location_tracking_consent_version:
         value.location_tracking_consent_version,
       marketing_consent_at: value.marketing_consent ? now : null,
+      national_insurance_number: nationalInsuranceNumber,
       onboarding_complete: true,
       payout_preference: value.payout_preference,
       ppe_other: null,
