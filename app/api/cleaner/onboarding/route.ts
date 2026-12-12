@@ -81,10 +81,6 @@ function ukOutwardCode(value: string) {
 const MAX_RADIUS_MILES = 15;
 const MAX_WORKING_DISTRICTS = 6;
 
-function collectsNationalInsurance() {
-  return process.env.CLEANER_NATIONAL_INSURANCE_ENABLED === "true";
-}
-
 const schema = z
   .object({
     accuracy_confirmed: z.literal(true, {
@@ -159,15 +155,14 @@ const schema = z
     insurance_cover_amount: z.string().trim().optional().default(""),
     insurance_insured_name: z.string().trim().optional().default(""),
     insurance_expiry_date: z.string().trim().optional().default(""),
-    insurance_path: z.enum(["have", "none", "unsure"]),
+    // No longer collected in onboarding; kept optional for older drafts.
+    insurance_path: z.enum(["have", "none", "unsure"]).optional().default("none"),
     insurance_policy_number: z.string().trim().optional().default(""),
     insurance_provider: z.string().trim().optional().default(""),
     national_insurance_number: z
       .string()
       .trim()
-      .max(13, "Enter a valid National Insurance number")
-      .optional()
-      .default(""),
+      .min(1, "Enter your National Insurance number"),
     interview_scheduled_at: z
       .string()
       .refine(
@@ -226,7 +221,8 @@ const schema = z
     utr_clarity_confirmed: z.boolean().optional().default(false),
     utr_document_url: z.string().trim().optional().default(""),
     utr_number: z.string().trim().optional().default(""),
-    utr_path: z.enum(["have", "none", "unsure", "waiting"]),
+    // No longer collected in onboarding; kept optional for older drafts.
+    utr_path: z.enum(["have", "none", "unsure", "waiting"]).optional().default("none"),
     verification_flags: z.record(z.unknown()).optional().default({}),
     working_areas: z
       .array(z.string().trim())
@@ -238,8 +234,7 @@ const schema = z
     years_experience: z.number().int().min(0).max(60),
   })
   .superRefine((value, ctx) => {
-    const collectNationalInsurance = collectsNationalInsurance();
-    if (collectNationalInsurance && !isValidNiNumber(value.national_insurance_number)) {
+    if (!isValidNiNumber(value.national_insurance_number ?? "")) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         message: "Enter a valid National Insurance number (for example JG 10 37 59 A)",
@@ -247,7 +242,7 @@ const schema = z
       });
     }
 
-    if (!collectNationalInsurance && value.utr_path === "have") {
+    if (value.utr_path === "have") {
       if (!isValidUtr(value.utr_number ?? "")) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
@@ -618,12 +613,10 @@ export async function POST(request: Request) {
   const nationalInsuranceNumber = normaliseNiNumber(
     value.national_insurance_number,
   );
-  const collectNationalInsurance = collectsNationalInsurance();
   const utrSubmitted =
     value.utr_path === "have" &&
-    isValidUtr(value.utr_number) &&
-    Boolean(value.utr_document_url) &&
-    value.utr_clarity_confirmed;
+    Boolean(value.utr_number) &&
+    Boolean(value.utr_document_url);
   const dbsSubmitted =
     value.dbs_path === "have" && hasAnyDocument(value.dbs_document_url);
   const insuranceSubmitted =
@@ -634,7 +627,21 @@ export async function POST(request: Request) {
       {}),
     ...(value.verification_flags ?? {}),
   };
-  if (utrSubmitted) {
+  {
+    const { data: duplicateNi } = await admin
+      .from("cleaner_profiles")
+      .select("id")
+      .eq("national_insurance_number", nationalInsuranceNumber)
+      .neq("id", user.id)
+      .limit(1);
+    if ((duplicateNi ?? []).length > 0) {
+      return NextResponse.json(
+        { error: "That National Insurance number is already on another application." },
+        { status: 409 },
+      );
+    }
+  }
+  if (value.utr_path === "have" && value.utr_number) {
     const { data: duplicateUtr } = await admin
       .from("cleaner_profiles")
       .select("id")
@@ -773,7 +780,7 @@ export async function POST(request: Request) {
       location_tracking_consent_version:
         value.location_tracking_consent_version,
       marketing_consent_at: value.marketing_consent ? now : null,
-      ...(collectNationalInsurance ? { national_insurance_number: nationalInsuranceNumber } : {}),
+      national_insurance_number: nationalInsuranceNumber,
       payout_preference: value.payout_preference,
       ppe_other: null,
       ppe_owned: [],
@@ -810,13 +817,12 @@ export async function POST(request: Request) {
       training_completed: [],
       training_path: null,
       transport_mode: value.transport_mode || null,
-      ...(!collectNationalInsurance || utrSubmitted ? {
-        utr_document_status: reviewStatusForSubmitted(utrSubmitted),
-        utr_document_url: utrSubmitted ? value.utr_document_url : null,
-        utr_number: utrSubmitted ? value.utr_number : null,
-        utr_path: value.utr_path,
-        utr_verified: false,
-      } : {}),
+      utr_document_status: reviewStatusForSubmitted(utrSubmitted),
+      utr_document_url:
+        value.utr_path === "have" ? value.utr_document_url || null : null,
+      utr_number: value.utr_path === "have" ? value.utr_number || null : null,
+      utr_path: value.utr_path,
+      utr_verified: false,
       verification_flags: verificationFlags,
       // Column is integer km; fractional values make Postgres reject the whole update.
       working_radius_km: Math.max(
@@ -853,17 +859,8 @@ export async function POST(request: Request) {
         return appointmentError(appointmentUnavailableMessage, 409);
       }
       if (error.message.includes("cleaner_profiles_application_reference_key")) continue;
-      if (error.message.includes("cleaner_profiles_national_insurance_number_uidx")) {
-        return NextResponse.json(
-          { error: "Check the National Insurance number or contact support.", field: "national_insurance_number" },
-          { status: 409 },
-        );
-      }
     }
-    if (error) Sentry.captureMessage("Cleaner application database write failed", {
-      level: "error",
-      tags: { database_error_code: error.code },
-    });
+    if (error) Sentry.captureException(error);
     application = data;
     break;
   }

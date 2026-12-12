@@ -103,7 +103,7 @@ test("approval and job eligibility agree on missing checks after an application 
     headshot_status: "verified",
     id_document_url: "applicant/id.pdf",
     id_document_status: "verified",
-    utr_number: "1234567890",
+    national_insurance_number: "JG103759A",
     dbs_document_url: "applicant/dbs.pdf",
     dbs_document_status: "verified",
     dbs_verified: true,
@@ -116,7 +116,7 @@ test("approval and job eligibility agree on missing checks after an application 
   const today = "2026-12-11";
   assert.deepEqual(cleanerApprovalBlockers(complete, today), []);
   assert.deepEqual(cleanerApprovalBlockers({ ...complete, dbs_document_url: null, insurance_certificate_url: null }, today), [
-    "DBS (not uploaded)", "Insurance (not uploaded)",
+    "DBS (not uploaded)",
   ]);
   assert.deepEqual(cleanerApprovalBlockers({ ...complete, onboarding_complete: false, dbs_verified: false }, today), [
     "Application submission", "DBS",

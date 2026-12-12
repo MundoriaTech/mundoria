@@ -46,7 +46,6 @@ export default async function CleanerLayout({ children }: { children: React.Reac
     return (
       <OnboardingWizard
         cleaner={context.cleanerProfile}
-        collectNationalInsurance={process.env.CLEANER_NATIONAL_INSURANCE_ENABLED === "true"}
         initialSkillsExamPass={Boolean(recordedPass)}
         profile={context.profile as Profile}
       />

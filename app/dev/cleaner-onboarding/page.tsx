@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 
 import { OnboardingWizard } from "@/components/cleaner/onboarding-wizard";
+import { listTakenInterviewSlots } from "@/lib/cleaner/interview-availability";
 import type { Profile } from "@/types/auth";
 import type { CleanerProfile } from "@/types/cleaner";
 
@@ -85,6 +86,7 @@ const cleaner: CleanerProfile = {
   insurance_policy_number: null,
   insurance_provider: null,
   insurance_status: "missing",
+  national_insurance_number: null,
   interview_completed_at: null,
   interview_completed_by: null,
   interview_notes: null,
@@ -132,12 +134,21 @@ export default async function CleanerOnboardingPreviewPage() {
     process.env.VERCEL_ENV === "preview" ||
     process.env.ONBOARDING_DESIGN_PREVIEW === "1";
   if (!allowPreview) notFound();
+  const takenSlots = await loadTakenInterviewSlots();
   return (
     <OnboardingWizard
       cleaner={cleaner}
-      collectNationalInsurance
       preview
       profile={profile}
+      takenSlots={takenSlots}
     />
   );
+}
+
+async function loadTakenInterviewSlots() {
+  try {
+    return await listTakenInterviewSlots();
+  } catch {
+    return [];
+  }
 }

@@ -369,18 +369,12 @@ export default async function AdminCleanerPage({
         cleanerId={params.id}
         currentStatus={cleaner.status}
         documentChecks={[
-          cleaner.national_insurance_number ? {
-            done: true,
+          {
+            done: Boolean(cleaner.national_insurance_number),
             label: "National Insurance",
-            detail: "Provided",
-          } : {
-            done:
-              cleaner.utr_document_status === "verified" ||
-              (!cleaner.utr_document_url && Boolean(cleaner.utr_number)),
-            label: "UTR",
-            detail: reviewLabel(cleaner.utr_document_status, cleaner.utr_path, {
-              kind: "utr",
-            }),
+            detail: cleaner.national_insurance_number
+              ? cleaner.national_insurance_number
+              : "Not started",
           },
           {
             // Checklist shows real progress. Optional uploads that were never
@@ -389,13 +383,6 @@ export default async function AdminCleanerPage({
             label: "DBS",
             detail: reviewLabel(cleaner.dbs_document_status, cleaner.dbs_path, {
               kind: "dbs",
-            }),
-          },
-          {
-            done: cleaner.insurance_status === "verified",
-            label: "Insurance",
-            detail: reviewLabel(cleaner.insurance_status, cleaner.insurance_path, {
-              kind: "insurance",
             }),
           },
           {
@@ -765,7 +752,7 @@ export default async function AdminCleanerPage({
             : null
         }
         transportMode={cleaner.transport_mode}
-        nationalInsuranceProvided={Boolean(cleaner.national_insurance_number)}
+        nationalInsuranceNumber={cleaner.national_insurance_number ?? null}
         utrNumber={cleaner.utr_number}
         utrPath={cleaner.utr_path}
         workingRadiusKm={cleaner.working_radius_km ?? 0}

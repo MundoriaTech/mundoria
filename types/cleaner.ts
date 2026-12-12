@@ -52,6 +52,7 @@ export interface CleanerProfile {
   id_document_status: DocumentReviewStatus;
   headshot_url: string | null;
   headshot_status: DocumentReviewStatus;
+  national_insurance_number: string | null;
   utr_number: string | null;
   utr_verified: boolean;
   utr_path: string | null;

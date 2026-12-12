@@ -263,37 +263,32 @@ export function NationalInsuranceStep({
   return (
     <div className="space-y-6">
       <InfoCallout>
-        We collect your National Insurance number for tax records. You
+        Your National Insurance number is used for tax and identity checks. You
         can find it on a payslip, P60, or letters from HMRC.
       </InfoCallout>
-      <FormField htmlFor="national-insurance-number" label="National Insurance number">
-        <Input
-          autoCapitalize="characters"
-          autoComplete="off"
-          className={cn(
-            "border-2 border-[#1c133b] bg-[#f9f6ef] uppercase tracking-[0.12em] focus-visible:bg-[#f9f6ef] focus-visible:ring-[#1c133b]",
-            error ? invalidControlClass : null,
-          )}
-          id="national-insurance-number"
-          inputMode="text"
-          maxLength={13}
-          onChange={(event) => {
-            const raw = event.target.value;
-            const normalised = normaliseNiNumber(raw).slice(0, 9);
-            onChange(normalised);
-          }}
-          placeholder="JG 10 37 59 A"
-          spellCheck={false}
-          value={display}
-        />
-      </FormField>
+      <OnboardingField
+        autoCapitalize="characters"
+        autoComplete="off"
+        error={error}
+        hint="For example, JG 10 37 59 A"
+        id="national-insurance-number"
+        inputMode="text"
+        label="National Insurance number"
+        maxLength={13}
+        onChange={(event) => {
+          const raw = event.target.value;
+          const normalised = normaliseNiNumber(raw).slice(0, 9);
+          onChange(normalised);
+        }}
+        spellCheck={false}
+        value={display}
+      />
       {nationalInsuranceNumber && isValidNiNumber(nationalInsuranceNumber) ? (
         <p className="text-sm font-medium text-[#312c79]">Looks valid.</p>
       ) : null}
       {successMessage ? (
         <p className="text-sm font-semibold text-[#312c79]">{successMessage}</p>
       ) : null}
-      {error ? <FieldError message={error} /> : null}
     </div>
   );
 }
@@ -1431,7 +1426,6 @@ export function EmergencyContactStep({
 export function AgreementsReviewStep({
   acceptedKeys,
   accuracyConfirmed,
-  collectNationalInsurance,
   error,
   marketingConsent,
   onAccuracyConfirmed,
@@ -1442,7 +1436,6 @@ export function AgreementsReviewStep({
 }: {
   acceptedKeys: string[];
   accuracyConfirmed: boolean;
-  collectNationalInsurance: boolean;
   error?: string;
   marketingConsent: boolean;
   onAccuracyConfirmed: (next: boolean) => void;
@@ -1536,8 +1529,8 @@ export function AgreementsReviewStep({
       <InfoCallout>
         Some documents may still be under review. You can submit while checks
         are pending, but your profile must be approved before you accept
-        bookings. Our team must verify your ID, DBS and insurance before
-        activation. We also need your {collectNationalInsurance ? "National Insurance number" : "UTR details"}.
+        bookings. Activation requires mandatory checks (ID, DBS, UTR,
+        insurance) to be verified.
       </InfoCallout>
       {error ? <FieldError message={error} /> : null}
     </div>

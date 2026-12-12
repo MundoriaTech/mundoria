@@ -35,7 +35,8 @@ function hasFile(value: string | null | undefined) {
  * admin page, so the button and the server always agree.
  *
  * Cleaners can submit while checks are outstanding. Approval checks their
- * interview, training, ID, headshot, tax identifier, DBS, insurance and right to work.
+ * interview, training, ID, headshot, National Insurance number, DBS and right
+ * to work. Any legacy UTR proof or insurance on file must still be verified.
  */
 export function cleanerApprovalBlockers(
   row: CleanerApprovalRow | null | undefined,
@@ -54,13 +55,11 @@ export function cleanerApprovalBlockers(
   if (!hasFile(row.id_document_url)) blockers.push("Government ID (not uploaded)");
   else if (row.id_document_status !== "verified") blockers.push("Government ID");
 
-  if (!row.national_insurance_number && !row.utr_number && !hasFile(row.utr_document_url)) {
-    blockers.push(process.env.CLEANER_NATIONAL_INSURANCE_ENABLED === "true"
-      ? "National Insurance number (not provided)"
-      : "UTR (not provided)");
+  if (!String(row.national_insurance_number ?? "").trim()) {
+    blockers.push("National Insurance number (not provided)");
   }
 
-  if (hasFile(row.utr_document_url) && row.utr_document_status !== "verified") {
+  if (row.utr_document_url && row.utr_document_status !== "verified") {
     blockers.push("UTR proof");
   }
 
@@ -69,10 +68,11 @@ export function cleanerApprovalBlockers(
     blockers.push("DBS");
   }
 
-  if (!hasFile(row.insurance_certificate_url)) blockers.push("Insurance (not uploaded)");
-  else if (row.insurance_status !== "verified") blockers.push("Insurance");
-  else if (row.insurance_expiry_date && row.insurance_expiry_date < today) {
-    blockers.push("Insurance (expired: ask for the renewed certificate)");
+  if (hasFile(row.insurance_certificate_url)) {
+    if (row.insurance_status !== "verified") blockers.push("Insurance");
+    else if (row.insurance_expiry_date && row.insurance_expiry_date < today) {
+      blockers.push("Insurance (expired: ask for the renewed certificate)");
+    }
   }
 
   if (!row.right_to_work_route) {

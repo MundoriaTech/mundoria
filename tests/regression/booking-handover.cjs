@@ -21,9 +21,6 @@ function makeDb(state) {
       if (name !== 'submit_cleaner_application') throw new Error('Unexpected RPC ' + name);
       return { async single() {
         const application = parameters.p_application;
-        if (application.national_insurance_number && state.duplicateNationalInsurance) {
-          return { data: null, error: { code: '23505', message: 'duplicate key value violates unique constraint "cleaner_profiles_national_insurance_number_uidx"' } };
-        }
         if (state.concurrentAppointment) {
           state.concurrentAppointment = false;
           state.takenInterviewSlots.push(application.interview_scheduled_at);
@@ -50,8 +47,7 @@ function makeDb(state) {
     from(table) {
     const query = {table, op:'select', filters:[], value:null};
     const chain = {};
-    for (const method of ['order','limit','range']) chain[method] = () => chain;
-    chain.select = (columns) => { query.columns = columns; return chain; };
+    for (const method of ['select','order','limit','range']) chain[method] = () => chain;
     for (const method of ['eq','neq','is','in','not','lt','gte']) chain[method] = (...args) => {query.filters.push([method,...args]);return chain;};
     for (const method of ['insert','update','upsert','delete']) chain[method] = value => {query.op=method;query.value=value;return chain;};
     function result(single = false) {
@@ -92,9 +88,6 @@ function makeDb(state) {
       }
       let data = table === 'profiles' ? state.profile : table === 'cleaner_profiles' ? state.cleaner : table === 'addresses' ? state.address : table === 'booking_drafts' ? state.draft : table === 'bookings' ? state.bookings.find(row=>query.filters.every(([op,k,v])=>op !== 'eq' || row[k] === v)) ?? null : null;
       if (data && !query.filters.every(([op,k,v])=>op !== 'eq' || data[k] === v)) data=null;
-      if (data && table === 'cleaner_profiles' && state.projectCleanerColumns && query.columns && query.columns !== '*') {
-        data = Object.fromEntries(query.columns.split(',').map(column => [column.trim(), data[column.trim()]]));
-      }
       return {data,error:null};
     }
     chain.single = chain.maybeSingle = async()=>result(true);
@@ -118,7 +111,7 @@ function setup(changes={}) {
   const stubs={
     'next/server':{NextResponse:{json:(value,opts={})=>new Response(JSON.stringify(value),{status:opts.status??200,headers:{'content-type':'application/json'}}),redirect:(url,status)=>Object.assign(new Response(null,{status,headers:{location:String(url)}}),{cookies:{set:()=>{}}})}},
     'next/headers':{cookies:()=>({get:()=>undefined})},
-    '@sentry/nextjs':{captureException:()=>{},captureMessage:()=>{}},
+    '@sentry/nextjs':{captureException:()=>{}},
     'twilio':noNetwork,
     'lucide-react':{},
     '@supabase/supabase-js':{createClient:noNetwork},
@@ -188,10 +181,10 @@ function setup(changes={}) {
       if(specifier==='react/jsx-runtime')return native(specifier);
       throw new Error('Unstubbed dependency '+specifier+' in '+file);
     };
-    vm.runInNewContext('(function(require,module,exports){'+code+'\n})',{Response,Request,URL,URLSearchParams,Date:Clock,Intl,Set,Map,Buffer,structuredClone,console,process:{env:state.env??{}},fetch:noNetwork},{filename:file})(requireSource,mod,mod.exports);
+    vm.runInNewContext('(function(require,module,exports){'+code+'\n})',{Response,Request,URL,URLSearchParams,Date:Clock,Intl,Set,Map,Buffer,structuredClone,console,process:{env:{}},fetch:noNetwork},{filename:file})(requireSource,mod,mod.exports);
     return mod.exports;
   }
-  return {state,load,stubs,db};
+  return {state,load,stubs};
 }
 function extractInitializer(relative,name,bindings={}) {
   const source=fs.readFileSync(path.join(root,relative),'utf8');
@@ -250,6 +243,7 @@ async function submitCleanerApplication(context, overrides = {}) {
       insurance_path: 'none',
       interview_scheduled_at: startsAt,
       location_tracking_consent_accepted: true,
+      national_insurance_number: 'JG103759A',
       phone: '07700900001',
       products_ownership: 'none',
       right_to_work_route: 'british_irish',
@@ -324,7 +318,7 @@ await check('ONBOARD-01', 'Resume onboarding with a saved pass and no quiz answe
     status: response.status,
     score: saved?.skills_exam_score,
     pass: (await status.json()).passed === true && response.ok &&
-      saved?.onboarding_complete === true && !Object.hasOwn(saved, 'national_insurance_number') && saved.skills_exam_score === 9 &&
+      saved?.onboarding_complete === true && saved.skills_exam_score === 9 &&
       saved.skills_exam_completed_at === created_at && saved.skills_exam_answers?.arrival === 1,
   };
 });
@@ -475,75 +469,6 @@ await check('ONBOARD-10', 'Cleaner opens payout setup before approval and retrie
     pass: pending.status === 403 && failed.status === 503 && !(await failed.json()).clientSecret &&
       retried.ok && (await retried.json()).clientSecret === 'synthetic-only' &&
       creationKeys.length === 2 && creationKeys[0] === creationKeys[1] && Boolean(creationKeys[0]),
-  };
-});
-
-await check('ONBOARD-11', 'Submit a resumed draft with National Insurance and an insurance certificate', 'Keep the policy and accept the new tax identifier without requiring a legacy UTR upload', async () => {
-  const context = cleanerOnboardingContext([{ cleaner_id: U, created_at: '2026-12-07T14:00:00Z', score: 9, total: 12, passed: true, answers: { arrival: 1 } }]);
-  context.state.env = { CLEANER_NATIONAL_INSURANCE_ENABLED: 'true' };
-  const documents = {
-    insurance_path: 'have',
-    insurance_provider: 'Synthetic insurer',
-    insurance_policy_number: 'QA-SYNTHETIC',
-    insurance_certificate_url: U + '/insurance.pdf',
-    insurance_insured_name: 'Mundoria QA',
-    insurance_expiry_date: '2027-03-01',
-    insurance_cover_amount: '1000000',
-    insurance_activity_confirmed: true,
-    utr_path: 'have',
-  };
-  const missing = await submitCleanerApplication(context, documents);
-  const missingMessage = await missing.json();
-  const submitted = await submitCleanerApplication(context, { ...documents, national_insurance_number: 'jg 10 37 59 a' });
-  const saved = cleanerProfileWrite(context);
-  return {
-    missingStatus: missing.status, submittedStatus: submitted.status,
-    pass: missing.status === 400 && missingMessage.field === 'national_insurance_number' &&
-      submitted.ok && saved?.national_insurance_number === 'JG103759A' &&
-      saved?.insurance_certificate_url === documents.insurance_certificate_url &&
-      saved?.insurance_status === 'pending' && saved?.skills_exam_score === 9,
-  };
-});
-
-await check('ONBOARD-12', 'Two submissions use the same National Insurance number', 'The database conflict returns to the tax identifier step without saving the application', async () => {
-  const context = cleanerOnboardingContext([{ cleaner_id: U, created_at: '2026-12-07T14:00:00Z', score: 9, total: 12, passed: true, answers: { arrival: 1 } }]);
-  context.state.env = { CLEANER_NATIONAL_INSURANCE_ENABLED: 'true' };
-  context.state.duplicateNationalInsurance = true;
-  const response = await submitCleanerApplication(context, { national_insurance_number: 'JG103759A' });
-  const result = await response.json();
-  return { status: response.status, pass: response.status === 409 &&
-    result.field === 'national_insurance_number' && !cleanerProfileWrite(context) && !result.error.includes('JG103759A') };
-});
-
-await check('ONBOARD-13', 'An admin reviews a cleaner who submitted National Insurance', 'Approval reads National Insurance and still requires verified insurance', async () => {
-  const context = cleanerOnboardingContext();
-  context.state.projectCleanerColumns = true;
-  Object.assign(context.state.cleaner, {
-    onboarding_complete: true, interview_status: 'completed', skills_exam_passed: true,
-    headshot_url: 'headshot.jpg', headshot_status: 'verified',
-    id_document_url: 'id.pdf', id_document_status: 'verified',
-    dbs_document_url: 'dbs.pdf', dbs_document_status: 'verified', dbs_verified: true,
-    right_to_work_route: 'british_irish', right_to_work_status: 'verified',
-    national_insurance_number: 'JG103759A',
-  });
-  context.stubs['next/cache'] = { revalidatePath() {} };
-  context.stubs['@/lib/admin/auth'] = {
-    requireAdmin: async () => ({ admin: context.db, user: { id: other } }),
-    logAdminAction: async () => {},
-  };
-  const { POST } = context.load('app/api/admin/cleaners/[id]/route.ts');
-  const approve = () => POST(new Request('https://qa.invalid/api/admin/cleaners/' + U, {
-    method: 'POST',
-    body: JSON.stringify({ action: 'approve' }),
-  }), { params: { id: U } });
-  const missing = await approve();
-  const missingMessage = await missing.json();
-  Object.assign(context.state.cleaner, { insurance_certificate_url: 'insurance.pdf', insurance_status: 'verified' });
-  const approved = await approve();
-  return {
-    missingStatus: missing.status, approvedStatus: approved.status,
-    pass: missing.status === 400 && missingMessage.error.includes('Insurance (not uploaded)') &&
-      !missingMessage.error.includes('UTR') && approved.ok && cleanerProfileWrite(context)?.status === 'certified',
   };
 });
 

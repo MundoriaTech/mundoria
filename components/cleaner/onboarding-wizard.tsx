@@ -60,10 +60,8 @@ import {
   RightToWorkSection,
   EmergencyContactStep,
   EquipmentComplianceStep,
-  InsuranceComplianceStep,
   LocationExtras,
   NationalInsuranceStep,
-  UtrComplianceStep,
 } from "@/components/cleaner/onboarding-compliance-steps";
 import {
   ChoicePills,
@@ -76,12 +74,9 @@ import {
   CLEANER_AGREEMENT_DOCS,
   PREFERRED_HOURS_BANDS,
   assessDocumentFile,
-  isAcceptableInsuranceCover,
-  isPastDateIso,
   isValidNiNumber,
-  isValidUtr,
-  normaliseNiNumber,
   mergeVerificationFlags,
+  normaliseNiNumber,
   parseTransportModes,
   type DbsPath,
   type InsurancePath,
@@ -273,27 +268,6 @@ function uploadedFileName(stored: string, fallback: string) {
   return name || fallback;
 }
 
-/** One row per uploaded file, for a multi-file DocumentUpload. */
-function listFileRows(
-  kind: DocKind,
-  pages: string[],
-  uploadingSlot: DocSlotKey | null,
-  uploadProgress: number,
-  onRemove: (kind: DocKind, side: number) => void,
-) {
-  return pages.map((url, index) => {
-    const slotKey = `${kind}:${index}` as DocSlotKey;
-    const uploadingHere = uploadingSlot === slotKey;
-    return {
-      key: slotKey,
-      name: uploadedFileName(url, `File ${index + 1}`),
-      onRemove: () => onRemove(kind, index),
-      progress: uploadingHere ? uploadProgress : undefined,
-      uploading: uploadingHere,
-    };
-  });
-}
-
 function isSingleDocKind(kind: DocKind) {
   return kind === "headshot" || kind === "training";
 }
@@ -342,7 +316,7 @@ const ONBOARDING_FIELD_CLASS =
   "border-2 border-[#1c133b] bg-[#f9f6ef] focus-visible:bg-[#f9f6ef] focus-visible:ring-[#1c133b]";
 
 /**
- * Pack page headings in sentence case (not Title Case). Keep acronyms: UTR, DBS.
+ * Pack page headings in sentence case (not Title Case). Keep acronyms: DBS, NI.
  * Order mirrors the recruitment prototype: apply → meet the team → checks.
  */
 const STEPS = [
@@ -357,9 +331,8 @@ const STEPS = [
   { id: "ready", label: "Your checklist", minutes: 1 },
   { id: "photo", label: "Your profile picture", minutes: 2 },
   { id: "identity", label: "Identity & right to work", minutes: 3 },
-  { id: "utr", label: "Your UTR", minutes: 3 },
+  { id: "ni", label: "National Insurance number", minutes: 2 },
   { id: "dbs", label: "Your DBS check", minutes: 3 },
-  { id: "insurance", label: "Your insurance", minutes: 3 },
   { id: "quiz", label: "Getting started guide", minutes: 5 },
   { id: "consent", label: "Location consent", minutes: 1 },
   { id: "emergency", label: "Your emergency contact", minutes: 2 },
@@ -370,9 +343,8 @@ const STEPS = [
 const CHECKLIST_TASK_IDS = [
   "photo",
   "identity",
-  "utr",
+  "ni",
   "dbs",
-  "insurance",
   "quiz",
   "consent",
   "emergency",
@@ -386,8 +358,8 @@ const SUMMARY_LABELS: Partial<Record<StepId, string>> = {
   dbs: "Basic DBS check",
   emergency: "Emergency contact",
   identity: "Identity & right to work",
+  ni: "National Insurance number",
   photo: "Personal information & profile photo",
-  utr: "UTR verification",
   work: "Services, availability and kit",
 };
 
@@ -422,10 +394,8 @@ const STEP_WHY: Record<StepId, string> = {
   coverage:
     "Work where it suits you. Tell us which areas you’d like to cover so we can match suitable bookings.",
   identity: "We verify identity before any jobs go live.",
-  utr: "We’ll use your UTR to verify your tax registration.",
+  ni: "We’ll use your National Insurance number for tax and identity checks.",
   dbs: "To help keep customers and cleaners safe, we require a Basic DBS check as part of joining Mundoria.",
-  insurance:
-    "Public Liability Insurance helps protect you if someone is injured or property is damaged because of your cleaning work, subject to the policy.",
   quiz: "Review essential booking, communication and safety standards, then complete the knowledge check.",
   consent: "GPS is only used when you check in and check out of an active job.",
   appointment:
@@ -444,9 +414,8 @@ const STEP_HEADER_ICONS: Record<StepId, string> = {
   work: "/images/marketing/icons/services-mark.svg",
   coverage: "/images/marketing/icons/coverage-mark.svg",
   identity: "/images/marketing/icons/identity-mark.svg",
-  utr: "/images/marketing/icons/utr-mark.svg",
+  ni: "/images/marketing/icons/utr-mark.svg",
   dbs: "/images/marketing/icons/dbs-mark.svg",
-  insurance: "/images/marketing/icons/dbs-mark.svg",
   quiz: "/images/marketing/icons/quiz-mark.svg",
   consent: "/images/marketing/icons/consent-mark.svg",
   appointment: "/images/marketing/icons/appointment-mark.svg",
@@ -454,20 +423,6 @@ const STEP_HEADER_ICONS: Record<StepId, string> = {
   emergency: "/images/marketing/icons/consent-mark.svg",
   agreements: "/images/marketing/icons/onboarding-mark.svg",
 };
-
-const NATIONAL_INSURANCE_LABEL = "National Insurance number";
-
-function onboardingStepLabel(step: (typeof STEPS)[number], collectNationalInsurance: boolean) {
-  return step.id === "utr" && collectNationalInsurance
-    ? NATIONAL_INSURANCE_LABEL
-    : step.label;
-}
-
-function onboardingStepWhy(stepId: StepId, collectNationalInsurance: boolean) {
-  return stepId === "utr" && collectNationalInsurance
-    ? "We’ll use your National Insurance number for tax records."
-    : STEP_WHY[stepId];
-}
 
 const DAY_CHIP_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 const SIMPLE_AVAILABILITY_START = "09:00";
@@ -494,13 +449,15 @@ function panelMotionFor(
 
 /** Map removed step ids from older local drafts onto the consolidated flow. */
 function resolveOnboardingStepId(stepId: string): StepId {
-  if (stepId === "ni") return "utr";
   if (
     stepId === "services" ||
     stepId === "hours" ||
     stepId === "equipment"
   ) {
     return "work";
+  }
+  if (stepId === "utr" || stepId === "insurance") {
+    return "ni";
   }
   if ((STEPS as readonly { id: string }[]).some((step) => step.id === stepId)) {
     return stepId as StepId;
@@ -547,8 +504,7 @@ type FieldIssue = { field: string; message: string };
 
 function stepForApplicationField(field: string): StepId | undefined {
   if (field.startsWith("dbs_")) return "dbs";
-  if (field.startsWith("utr_") || field === "national_insurance_number") return "utr";
-  if (field.startsWith("insurance_")) return "insurance";
+  if (field === "national_insurance_number") return "ni";
   if (field.startsWith("emergency_") || field === "safety_acknowledged") return "emergency";
   if (field.startsWith("right_to_work_") || field === "date_of_birth" || field === "id_document_url") return "identity";
   if (field.startsWith("home_base") || field.startsWith("working_") || field === "transport_mode") return "coverage";
@@ -583,8 +539,6 @@ type AvailabilityDay = {
 };
 
 type OnboardingData = {
-  collect_national_insurance: boolean;
-  national_insurance_number: string;
   accuracy_confirmed: boolean;
   eligibility_age: boolean;
   eligibility_bank: boolean;
@@ -646,6 +600,7 @@ type OnboardingData = {
   insurance_path: InsurancePath | null;
   insurance_policy_number: string;
   insurance_provider: string;
+  national_insurance_number: string;
   location_tracking_consent_accepted: boolean;
   location_tracking_consent_version: string;
   payout_preference: "weekly" | "monthly";
@@ -683,14 +638,12 @@ type OnboardingData = {
 
 export function OnboardingWizard({
   cleaner,
-  collectNationalInsurance = false,
   initialSkillsExamPass = false,
   preview = false,
   profile,
   takenSlots = [],
 }: {
   cleaner: CleanerProfile;
-  collectNationalInsurance?: boolean;
   initialSkillsExamPass?: boolean;
   preview?: boolean;
   profile: Profile;
@@ -727,8 +680,6 @@ export function OnboardingWizard({
   );
   const advanceTimer = useRef<number | null>(null);
   const [data, setData] = useState<OnboardingData>({
-    collect_national_insurance: collectNationalInsurance,
-    national_insurance_number: "",
     accuracy_confirmed: Boolean(cleaner.info_accuracy_confirmed_at),
     eligibility_age: false,
     eligibility_bank: false,
@@ -802,6 +753,9 @@ export function OnboardingWizard({
     insurance_path: (cleaner.insurance_path as InsurancePath | null) ?? null,
     insurance_policy_number: cleaner.insurance_policy_number ?? "",
     insurance_provider: cleaner.insurance_provider ?? "",
+    national_insurance_number: normaliseNiNumber(
+      cleaner.national_insurance_number ?? "",
+    ),
     location_tracking_consent_accepted: Boolean(
       cleaner.location_tracking_consent_at,
     ),
@@ -852,7 +806,6 @@ export function OnboardingWizard({
   const draftKey = `mundoria-cleaner-onboarding:${profile.id}`;
 
   useEffect(() => {
-    if (preview) return;
     try {
       const saved = window.localStorage.getItem(draftKey);
       const draft = saved ? (JSON.parse(saved) as Partial<OnboardingData>) : null;
@@ -862,8 +815,6 @@ export function OnboardingWizard({
             const restored = sanitizeOnboardingData({
               ...current,
               ...draft,
-              collect_national_insurance: current.collect_national_insurance,
-              national_insurance_number: current.national_insurance_number,
               skills_exam_passed_check: initialSkillsExamPass || current.skills_exam_passed_check,
             });
             return restored.interview_scheduled_at &&
@@ -879,7 +830,7 @@ export function OnboardingWizard({
       setDraftSaveFailed(true);
     }
     setDraftRestored(true);
-  }, [draftKey, initialSkillsExamPass, preview]);
+  }, [draftKey, initialSkillsExamPass]);
 
   // Retry the lookup in the browser if no pass was loaded with the page.
   useEffect(() => {
@@ -903,17 +854,14 @@ export function OnboardingWizard({
   }, [initialSkillsExamPass, preview]);
 
   useEffect(() => {
-    if (preview || !draftRestored || submitted) return;
+    if (!draftRestored || submitted) return;
     try {
-      window.localStorage.setItem(
-        draftKey,
-        JSON.stringify({ ...data, national_insurance_number: undefined }),
-      );
+      window.localStorage.setItem(draftKey, JSON.stringify(data));
       setDraftSaveFailed(false);
     } catch {
       setDraftSaveFailed(true);
     }
-  }, [data, draftKey, draftRestored, preview, submitted]);
+  }, [data, draftKey, draftRestored, submitted]);
 
   useEffect(() => {
     const accountName = profile.full_name.trim();
@@ -1341,7 +1289,7 @@ export function OnboardingWizard({
         setExpanded(step.id);
         setFieldIssue(validationError);
         setNotice({
-          message: `Still to do in “${onboardingStepLabel(step, collectNationalInsurance)}”. ${validationError.message}`,
+          message: `Still to do in “${step.label}”. ${validationError.message}`,
           title: "Couldn’t submit your application",
         });
         return;
@@ -1396,13 +1344,9 @@ export function OnboardingWizard({
       } catch {
         // The server already has the application.
       }
-      setData((current) => ({
-        ...current,
-        national_insurance_number: "",
-        interview_scheduled_at: result.interview_scheduled_at === undefined
-          ? current.interview_scheduled_at
-          : result.interview_scheduled_at,
-      }));
+      if (result.interview_scheduled_at !== undefined) {
+        setData((current) => ({ ...current, interview_scheduled_at: result.interview_scheduled_at ?? null }));
+      }
       setApplicationReference(result.application_reference ?? null);
       setSubmitted(true);
     } catch (submitError) {
@@ -1519,20 +1463,11 @@ export function OnboardingWizard({
     void submit();
   }
 
-  /** "I'll do this later" on UTR / DBS / insurance: soft path, then move on. */
-  function deferStep(stepId: "utr" | "dbs" | "insurance") {
+  /** "I'll do this later" on DBS: soft path, then move on. */
+  function deferStep(stepId: "dbs") {
     const patch: Partial<OnboardingData> = {};
-    if (stepId === "utr" && (!data.utr_path || data.utr_path === "have")) {
-      patch.utr_path = "none";
-    }
     if (stepId === "dbs" && (!data.dbs_path || data.dbs_path === "have")) {
       patch.dbs_path = "apply";
-    }
-    if (
-      stepId === "insurance" &&
-      (!data.insurance_path || data.insurance_path === "have")
-    ) {
-      patch.insurance_path = "none";
     }
     const nextData = { ...data, ...patch };
     if (Object.keys(patch).length > 0) setData(nextData);
@@ -1549,9 +1484,7 @@ export function OnboardingWizard({
         ? "Preview only, nothing is saved."
         : draftSaveFailed
           ? "This browser couldn’t save your draft. Keep this page open until you submit."
-        : collectNationalInsurance
-          ? "Your draft is saved in this browser. You’ll enter your National Insurance number again when you come back."
-          : "Your draft is saved in this browser. Come back on this device to finish and submit for review.",
+        : "Your draft is saved in this browser. Come back on this device to finish and submit for review.",
     );
   }
 
@@ -1567,8 +1500,7 @@ export function OnboardingWizard({
   const appointmentActive = activeStep.id === "appointment";
   const isLastStep = activeStep.id === "agreements";
   const allComplete = STEPS.every((step) => isStepComplete(step.id, data));
-  const isDocumentStep = ["photo", "identity", "dbs", "insurance"].includes(activeStep.id)
-    || (activeStep.id === "utr" && !collectNationalInsurance);
+  const isDocumentStep = ["photo", "identity", "dbs"].includes(activeStep.id);
   const continueLabel = submitting
     ? "Submitting…"
     : isLastStep
@@ -1611,9 +1543,7 @@ export function OnboardingWizard({
 
   if (submitted) {
     const outstanding = [
-      !collectNationalInsurance && data.utr_path !== "have" ? "UTR number and proof" : null,
       data.dbs_path !== "have" ? "Basic DBS certificate" : null,
-      data.insurance_path !== "have" ? "Public Liability insurance" : null,
     ].filter((item): item is string => Boolean(item));
     return (
       <main
@@ -1904,7 +1834,7 @@ export function OnboardingWizard({
                     Step {stepIndex} of {GROUPS.length}
                   </span>
                   <span className="mt-0.5 block truncate text-sm font-semibold text-[#1c133b]">
-                    {onboardingStepLabel(activeStep, collectNationalInsurance)}
+                    {activeStep.label}
                   </span>
                 </span>
                 <ChevronDown
@@ -1978,7 +1908,7 @@ export function OnboardingWizard({
                 />
                 <div className="min-w-0 flex-1">
                   <h2 className="text-[1.65rem] font-semibold leading-tight tracking-[-0.03em] text-[#312c79] sm:text-[2.55rem] sm:leading-none">
-                    {onboardingStepLabel(activeStep, collectNationalInsurance)}
+                    {activeStep.label}
                   </h2>
                 </div>
                 {/* Admin messages about the application (more info needed,
@@ -1990,7 +1920,7 @@ export function OnboardingWizard({
                 ) : null}
               </div>
               <p className="mt-2.5 max-w-xl text-sm leading-6 text-[#5a5470] sm:mt-3.5 sm:text-base sm:leading-7">
-                {onboardingStepWhy(activeStep.id, collectNationalInsurance)}
+                {STEP_WHY[activeStep.id]}
               </p>
               {appointmentActive ? (
                 <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium text-[#5a5470]">
@@ -2245,7 +2175,7 @@ function StepBody({
   data: OnboardingData;
   docPreviews: Partial<Record<DocSlotKey, { isPdf: boolean; url: string }>>;
   issue: FieldIssue | null;
-  onDefer: (stepId: "utr" | "dbs" | "insurance") => void;
+  onDefer: (stepId: "dbs") => void;
   onEditStep: (stepId: StepId) => void;
   onFile: (kind: DocKind, file: File, side?: number) => void;
   onRemove: (kind: DocKind, side?: number) => void;
@@ -2315,10 +2245,10 @@ function StepBody({
                 >
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-semibold text-[#1c133b]">
-                      {onboardingStepLabel(step, data.collect_national_insurance)}
+                      {step.label}
                     </span>
                     <span className="mt-0.5 block text-xs text-[#6f6a82]">
-                      {onboardingStepWhy(id, data.collect_national_insurance)}
+                      {STEP_WHY[id]}
                     </span>
                   </span>
                   <span
@@ -2335,7 +2265,7 @@ function StepBody({
           })}
         </ul>
         <p className="text-xs leading-5 text-[#6f6a82]">
-          {data.collect_national_insurance ? "You can defer DBS or insurance" : "You can defer UTR, DBS or insurance"} and finish them from your
+          You can defer UTR, DBS or insurance and finish them from your
           dashboard later. Location permission is only for check-in and
           check-out on jobs.
         </p>
@@ -2454,52 +2384,13 @@ function StepBody({
     );
   }
 
-  if (stepId === "utr" && data.collect_national_insurance) {
+  if (stepId === "ni") {
     return (
       <NationalInsuranceStep
-        error={issueFor("national_insurance_number")}
+        error={issueFor("ni")}
         nationalInsuranceNumber={data.national_insurance_number}
         onChange={(next) => onUpdate("national_insurance_number", next)}
         successMessage={stepSuccess}
-      />
-    );
-  }
-
-  if (stepId === "utr") {
-    const utrPages = parseDocumentList(data.utr_document_url);
-    return (
-      <UtrComplianceStep
-        clarityConfirmed={data.utr_clarity_confirmed}
-        error={issueFor("utr")}
-        onClarityConfirmed={(next) => onUpdate("utr_clarity_confirmed", next)}
-        onDefer={() => onDefer("utr")}
-        onPath={(next) => {
-          onUpdate("utr_path", next);
-          if (next === "none") onUpdate("utr_number", "");
-        }}
-        onProofFile={(file) => onFile("utr", file, utrPages.length)}
-        onProofRemove={() => onRemove("utr", 0)}
-        proofFiles={listFileRows("utr", utrPages, uploadingSlot, uploadProgress, onRemove)}
-        onUtrChange={(next) => onUpdate("utr_number", next)}
-        onWaiting={(waiting) =>
-          onUpdate("utr_path", waiting ? "waiting" : "none")
-        }
-        path={data.utr_path}
-        proofPreview={docPreviews["utr:0"]}
-        proofQualityWarning={
-          data.verification_flags.unreadable_doc
-            ? String(
-                data.verification_flags.unreadable_doc_hint ??
-                  "This upload may be hard to read. Prefer a clearer scan or photo.",
-              )
-            : null
-        }
-        proofUploaded={utrPages.length > 0}
-        proofUploading={uploadingSlot === `utr:${utrPages.length}`}
-        successMessage={stepSuccess}
-        uploadProgress={uploadProgress}
-        utrNumber={data.utr_number}
-        waitingRegistered={data.utr_path === "waiting"}
       />
     );
   }
@@ -2582,40 +2473,6 @@ function StepBody({
     );
   }
 
-  if (stepId === "insurance") {
-    const insurancePages = parseDocumentList(data.insurance_certificate_url);
-    return (
-      <InsuranceComplianceStep
-        activityConfirmed={data.insurance_activity_confirmed}
-        coverAmount={data.insurance_cover_amount}
-        error={issueFor("insurance")}
-        expiryDate={data.insurance_expiry_date}
-        insuredName={data.insurance_insured_name}
-        onActivityConfirmed={(next) =>
-          onUpdate("insurance_activity_confirmed", next)
-        }
-        onCoverAmount={(next) => onUpdate("insurance_cover_amount", next)}
-        onDefer={() => onDefer("insurance")}
-        onExpiryDate={(next) => onUpdate("insurance_expiry_date", next)}
-        files={listFileRows("insurance", insurancePages, uploadingSlot, uploadProgress, onRemove)}
-        onFile={(file) => onFile("insurance", file, insurancePages.length)}
-        onInsuredName={(next) => onUpdate("insurance_insured_name", next)}
-        onPath={(next) => onUpdate("insurance_path", next)}
-        onPolicyNumber={(next) => onUpdate("insurance_policy_number", next)}
-        onProvider={(next) => onUpdate("insurance_provider", next)}
-        onRemove={() => onRemove("insurance", 0)}
-        path={data.insurance_path}
-        policyNumber={data.insurance_policy_number}
-        preview={docPreviews["insurance:0"]}
-        provider={data.insurance_provider}
-        successMessage={stepSuccess}
-        uploaded={insurancePages.length > 0}
-        uploading={uploadingSlot === `insurance:${insurancePages.length}`}
-        uploadProgress={uploadProgress}
-      />
-    );
-  }
-
   if (stepId === "emergency") {
     return (
       <EmergencyContactStep
@@ -2650,7 +2507,6 @@ function StepBody({
       <AgreementsReviewStep
         acceptedKeys={data.agreement_keys}
         accuracyConfirmed={data.accuracy_confirmed}
-        collectNationalInsurance={data.collect_national_insurance}
         error={issueFor("agreements")}
         marketingConsent={data.marketing_consent}
         onAccuracyConfirmed={(next) => onUpdate("accuracy_confirmed", next)}
@@ -2665,9 +2521,7 @@ function StepBody({
         summaryRows={STEPS.filter(
           (step) => step.id !== "agreements" && step.id !== "ready",
         ).map((step) => ({
-            label: step.id === "utr" && data.collect_national_insurance
-              ? NATIONAL_INSURANCE_LABEL
-              : SUMMARY_LABELS[step.id] ?? step.label,
+            label: SUMMARY_LABELS[step.id as StepId] ?? step.label,
             status: isStepComplete(step.id, data)
               ? "Complete"
               : "Needs attention",
@@ -4088,8 +3942,6 @@ function sanitizeOnboardingData(value: OnboardingData): OnboardingData {
     equipment_other: String(value.equipment_other ?? "").trim(),
     insurance_activity_confirmed: Boolean(value.insurance_activity_confirmed),
     insurance_insured_name: String(value.insurance_insured_name ?? "").trim(),
-    collect_national_insurance: Boolean(value.collect_national_insurance),
-    national_insurance_number: normaliseNiNumber(String(value.national_insurance_number ?? "")),
     marketing_consent: Boolean(value.marketing_consent),
     ppe_other: "",
     preferred_hours_band: String(value.preferred_hours_band ?? "").trim(),
@@ -4173,9 +4025,12 @@ function sanitizeOnboardingData(value: OnboardingData): OnboardingData {
     ).trim(),
     insurance_cover_amount: String(value.insurance_cover_amount ?? "").trim(),
     insurance_expiry_date: String(value.insurance_expiry_date ?? "").trim(),
-    insurance_path: insurancePath,
+    insurance_path: insurancePath ?? "none",
     insurance_policy_number: String(value.insurance_policy_number ?? "").trim(),
     insurance_provider: String(value.insurance_provider ?? "").trim(),
+    national_insurance_number: normaliseNiNumber(
+      String(value.national_insurance_number ?? ""),
+    ),
     location_tracking_consent_accepted: Boolean(
       value.location_tracking_consent_accepted,
     ),
@@ -4214,7 +4069,7 @@ function sanitizeOnboardingData(value: OnboardingData): OnboardingData {
     utr_number: String(value.utr_number ?? "")
       .replace(/\D/g, "")
       .slice(0, 10),
-    utr_path: utrPath ?? (value.collect_national_insurance ? "none" : null),
+    utr_path: utrPath ?? "none",
     verification_flags:
       value.verification_flags &&
       typeof value.verification_flags === "object" &&
@@ -4362,29 +4217,12 @@ function validateStep(stepId: StepId, value: OnboardingData): FieldIssue | null 
     }
   }
 
-  if (stepId === "utr" && data.collect_national_insurance) {
-    return isValidNiNumber(data.national_insurance_number)
-      ? null
-      : issue("national_insurance_number", "Enter a valid National Insurance number.");
-  }
-
-  if (stepId === "utr") {
-    if (!data.utr_path) {
-      return issue("utr", "Choose whether you already have a UTR.");
-    }
-    if (data.utr_path === "have") {
-      if (!isValidUtr(data.utr_number)) {
-        return issue("utr", "Enter your 10-digit UTR number.");
-      }
-      if (!data.utr_document_url) {
-        return issue("utr", "Upload a document showing your UTR.");
-      }
-      if (!data.utr_clarity_confirmed) {
-        return issue(
-          "utr",
-          "Confirm your name and UTR are clearly visible on the document.",
-        );
-      }
+  if (stepId === "ni") {
+    if (!isValidNiNumber(data.national_insurance_number)) {
+      return issue(
+        "ni",
+        "Enter a valid National Insurance number (for example JG 10 37 59 A).",
+      );
     }
   }
 
@@ -4411,50 +4249,6 @@ function validateStep(stepId: StepId, value: OnboardingData): FieldIssue | null 
         return issue(
           "dbs",
           "Upload at least one page of your DBS certificate.",
-        );
-      }
-    }
-  }
-
-  if (stepId === "insurance") {
-    if (!data.insurance_path) {
-      return issue("insurance", "Choose your insurance status.");
-    }
-    if (data.insurance_path === "have") {
-      if (!data.insurance_provider) {
-        return issue("insurance", "Enter your insurance provider.");
-      }
-      if (!data.insurance_policy_number) {
-        return issue("insurance", "Enter your policy number.");
-      }
-      if (!data.insurance_insured_name) {
-        return issue("insurance", "Enter the name on your insurance policy.");
-      }
-      if (!isAcceptableInsuranceCover(data.insurance_cover_amount)) {
-        return issue(
-          "insurance",
-          data.insurance_cover_amount === "other" ||
-            !data.insurance_cover_amount
-            ? "Enter your cover amount (minimum £1 million)."
-            : "Cover must be at least £1 million Public Liability.",
-        );
-      }
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(data.insurance_expiry_date)) {
-        return issue("insurance", "Enter the policy expiry date.");
-      }
-      if (isPastDateIso(data.insurance_expiry_date)) {
-        return issue(
-          "insurance",
-          "Insurance expiry must be today or in the future.",
-        );
-      }
-      if (!data.insurance_certificate_url) {
-        return issue("insurance", "Upload your insurance certificate.");
-      }
-      if (!data.insurance_activity_confirmed) {
-        return issue(
-          "insurance",
-          "Confirm your policy covers professional cleaning work.",
         );
       }
     }
@@ -4550,24 +4344,17 @@ function stepSuccessMessage(stepId: StepId, value: OnboardingData) {
   if (
     isChecklistTaskId(stepId) &&
     stepId !== "agreements" &&
-    stepId !== "utr" &&
+    stepId !== "ni" &&
     stepId !== "dbs" &&
-    stepId !== "insurance" &&
     stepId !== "emergency"
   ) {
     return "Saved — back to your checklist.";
   }
-  if (stepId === "utr" && value.collect_national_insurance) {
-    return "National Insurance number entered.";
-  }
-  if (stepId === "utr" && value.utr_path === "have") {
-    return "UTR proof saved in your draft.";
+  if (stepId === "ni" && isValidNiNumber(value.national_insurance_number)) {
+    return "National Insurance number saved!";
   }
   if (stepId === "dbs" && value.dbs_path === "have") {
     return "DBS certificate saved in your draft.";
-  }
-  if (stepId === "insurance" && value.insurance_path === "have") {
-    return "Insurance documents saved in your draft.";
   }
   if (stepId === "emergency") return "Emergency contact saved!";
   return null;
