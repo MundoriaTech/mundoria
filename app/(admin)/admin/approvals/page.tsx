@@ -107,7 +107,7 @@ export default async function AdminApprovalsPage() {
                 <BookingLink request={request} />
                 {request.requested_by === user.id ? (
                   <p className="text-xs font-medium text-amber-800">
-                    Your request — another admin has to decide it.
+                    Your request. Another admin has to decide it.
                   </p>
                 ) : null}
               </div>

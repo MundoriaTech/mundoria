@@ -1,7 +1,6 @@
 import { notFound } from "next/navigation";
 
 import { OnboardingWizard } from "@/components/cleaner/onboarding-wizard";
-import { listTakenInterviewSlots } from "@/lib/cleaner/interview-availability";
 import type { Profile } from "@/types/auth";
 import type { CleanerProfile } from "@/types/cleaner";
 
@@ -86,7 +85,6 @@ const cleaner: CleanerProfile = {
   insurance_policy_number: null,
   insurance_provider: null,
   insurance_status: "missing",
-  national_insurance_number: null,
   interview_completed_at: null,
   interview_completed_by: null,
   interview_notes: null,
@@ -94,8 +92,6 @@ const cleaner: CleanerProfile = {
   interview_status: "not_started",
   location_tracking_consent_at: null,
   location_tracking_consent_version: null,
-  medallion_score: 0,
-  medallion_under_review_at: null,
   no_show_count: 0,
   on_time_rate: 0,
   onboarding_complete: false,
@@ -117,7 +113,6 @@ const cleaner: CleanerProfile = {
   specialised_training: null,
   status: "pending",
   stripe_onboarding_complete: false,
-  tier: "bronze",
   total_jobs: 0,
   transport_mode: null,
   utr_document_status: "missing",
@@ -137,21 +132,12 @@ export default async function CleanerOnboardingPreviewPage() {
     process.env.VERCEL_ENV === "preview" ||
     process.env.ONBOARDING_DESIGN_PREVIEW === "1";
   if (!allowPreview) notFound();
-  const takenSlots = await loadTakenInterviewSlots();
   return (
     <OnboardingWizard
       cleaner={cleaner}
+      collectNationalInsurance
       preview
       profile={profile}
-      takenSlots={takenSlots}
     />
   );
-}
-
-async function loadTakenInterviewSlots() {
-  try {
-    return await listTakenInterviewSlots();
-  } catch {
-    return [];
-  }
 }

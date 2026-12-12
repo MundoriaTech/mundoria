@@ -282,7 +282,7 @@ export function ReinstateBooking({
                 <span>
                   <b>Offer it to a cleaner</b>
                   <span className="block text-muted-foreground">
-                    They get an offer to accept — they aren&apos;t booked silently.
+                    They get an offer to accept. They aren&apos;t booked silently.
                   </span>
                 </span>
               </label>

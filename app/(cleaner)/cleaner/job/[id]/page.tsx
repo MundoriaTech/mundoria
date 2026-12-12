@@ -1,3 +1,4 @@
+import { cleanerHourlyPay } from "@/lib/payments/cleaner-pay";
 import { CleanerExtraTime } from "@/components/shared/extra-time";
 import type { ExtraTimeRow } from "@/lib/bookings/extra-time";
 import { notFound } from "next/navigation";
@@ -69,7 +70,11 @@ export default async function CleanerJobPage({
         <CleanerExtraTime
           bookingId={job.id}
           inProgress={job.status === "in_progress"}
-          rateOverridePence={(data as { cleaner_hourly_rate_pence?: number | null }).cleaner_hourly_rate_pence ?? null}
+          cleanerRatePence={cleanerHourlyPay({
+            addOnIds: job.add_ons.map((item) => item.add_on_id),
+            hourlyRatePence: data.cleaner_hourly_rate_pence,
+            serviceType: job.service_type,
+          }).total}
           rows={(extraTime ?? []) as ExtraTimeRow[]}
         />
       ) : null}

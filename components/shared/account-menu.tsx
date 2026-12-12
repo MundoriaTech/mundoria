@@ -20,11 +20,9 @@ import { useSafeHover } from "@/hooks/use-safe-hover";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
-import { MedallionAvatar } from "@/components/shared/medallion-avatar";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { clearPersonalBrowserData } from "@/lib/auth/clear-personal-data";
 import { cn } from "@/lib/utils";
-import type { CleanerTier } from "@/types/cleaner";
 
 export type AccountMenuItem = {
   href: string;
@@ -35,7 +33,6 @@ export type AccountMenuItem = {
 export function AccountMenu({
   items,
   profile,
-  tier,
   variant = "compact",
 }: {
   items: AccountMenuItem[];
@@ -45,8 +42,6 @@ export function AccountMenu({
     full_name: string;
     id: string;
   };
-  /** When set, wraps the avatar in the metal medallion ring. */
-  tier?: CleanerTier | null;
   /** `panel` matches the customer dashboard header card. */
   variant?: "compact" | "panel";
 }) {
@@ -156,26 +151,14 @@ export function AccountMenu({
         }}
         type="button"
       >
-        {tier ? (
-          <MedallionAvatar
-            avatarUrl={profile.avatar_url}
-            className="shrink-0"
-            name={profile.full_name}
-            preview={false}
-            seed={profile.id}
-            size={isPanel ? "md" : "sm"}
-            tier={tier}
-          />
-        ) : (
-          <UserAvatar
-            className="shrink-0"
-            name={profile.full_name}
-            preview={false}
-            seed={profile.id}
-            size={isPanel ? "md" : "sm"}
-            url={profile.avatar_url}
-          />
-        )}
+        <UserAvatar
+          className="shrink-0"
+          name={profile.full_name}
+          preview={false}
+          seed={profile.id}
+          size={isPanel ? "md" : "sm"}
+          url={profile.avatar_url}
+        />
         {isPanel ? (
           <>
             <span className="flex min-w-0 flex-1 flex-col gap-[3px]">

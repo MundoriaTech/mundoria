@@ -187,3 +187,37 @@ test("room controls retain 44px targets at narrow phone widths", async ({
     expect(box.x + box.width).toBeLessThanOrEqual(320);
   }
 });
+
+test("cleaner pay previews booked supplies and resets a deep-clean series to the standard base", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 700 });
+  await page.route("**/api/admin/bookings/deep-clean-fixture", (route) =>
+    route.fulfill({ json: { success: true, updated: [{}] } }),
+  );
+  await page.goto("/dev/ui-review?view=cleaner-pay");
+  await page.getByRole("button", { name: "Reject optional cookies" }).click();
+  await page.getByRole("button", { name: "Change cleaner pay…" }).click({ timeout: 10_000 });
+  const modal = page.getByRole("dialog", { name: "Change cleaner pay" });
+  const baseInput = modal.getByRole("textbox", { name: "Base hourly rate" });
+  await expect(baseInput).toHaveValue("15.00");
+  await expect(modal.getByText("£1.50/h", { exact: true })).toBeVisible();
+  await expect(modal.getByText("£2.00/h", { exact: true })).toBeVisible();
+  await expect(modal.getByText("£37.00", { exact: true })).toBeVisible();
+  await baseInput.fill("17.50");
+  await expect(modal.getByText("£42.00", { exact: true })).toBeVisible();
+  await modal.getByRole("button", { name: "Use standard base rate of £16.00/h" }).click();
+  await expect(baseInput).toHaveValue("16.00");
+  await expect(modal.getByText("£19.50/h", { exact: true })).toBeVisible();
+  await expect(modal.getByText("£39.00", { exact: true })).toBeVisible();
+  await modal.getByRole("radio", { name: "This and future visits in the series" }).check();
+  await modal.getByRole("textbox", { name: "Reason for change (required)" }).fill("Restore the standard base");
+  const request = page.waitForRequest((item) =>
+    item.method() === "POST" && item.url().endsWith("/api/admin/bookings/deep-clean-fixture"),
+  );
+  await modal.getByRole("button", { name: "Save cleaner pay" }).click();
+  expect((await request).postDataJSON()).toMatchObject({
+    action: "set_cleaner_rate",
+    cleanerRatePence: null,
+    rateScope: "future",
+  });
+  await expect(modal).toHaveCount(0);
+});

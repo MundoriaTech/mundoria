@@ -389,23 +389,6 @@
     }
   }
 
-  @keyframes medallion-shine {
-    0% {
-      transform: translateX(-120%) rotate(18deg);
-      opacity: 0;
-    }
-    20% {
-      opacity: 0.55;
-    }
-    55% {
-      opacity: 0.2;
-    }
-    100% {
-      transform: translateX(120%) rotate(18deg);
-      opacity: 0;
-    }
-  }
-
   @keyframes password-eye-wake {
     0% {
       transform: scaleY(0.2);
@@ -468,20 +451,7 @@
     }
   }
 
-  .medallion-shine {
-    background: linear-gradient(
-      105deg,
-      transparent 35%,
-      rgba(255, 255, 255, 0.55) 50%,
-      transparent 65%
-    );
-  }
-
   @media (prefers-reduced-motion: no-preference) {
-    .medallion-shine {
-      animation: medallion-shine 4.5s ease-in-out infinite;
-    }
-
     .password-eye-wake {
       animation: password-eye-wake 0.36s cubic-bezier(0.34, 1.35, 0.64, 1) both;
       transform-box: fill-box;

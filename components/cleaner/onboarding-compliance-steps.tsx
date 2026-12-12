@@ -263,7 +263,7 @@ export function NationalInsuranceStep({
   return (
     <div className="space-y-6">
       <InfoCallout>
-        Your National Insurance number is used for tax and identity checks. You
+        We collect your National Insurance number for tax records. You
         can find it on a payslip, P60, or letters from HMRC.
       </InfoCallout>
       <FormField htmlFor="national-insurance-number" label="National Insurance number">
@@ -1431,6 +1431,7 @@ export function EmergencyContactStep({
 export function AgreementsReviewStep({
   acceptedKeys,
   accuracyConfirmed,
+  collectNationalInsurance,
   error,
   marketingConsent,
   onAccuracyConfirmed,
@@ -1441,6 +1442,7 @@ export function AgreementsReviewStep({
 }: {
   acceptedKeys: string[];
   accuracyConfirmed: boolean;
+  collectNationalInsurance: boolean;
   error?: string;
   marketingConsent: boolean;
   onAccuracyConfirmed: (next: boolean) => void;
@@ -1534,8 +1536,8 @@ export function AgreementsReviewStep({
       <InfoCallout>
         Some documents may still be under review. You can submit while checks
         are pending, but your profile must be approved before you accept
-        bookings. Activation requires mandatory checks (ID, DBS, UTR,
-        insurance) to be verified.
+        bookings. Our team must verify your ID, DBS and insurance before
+        activation. We also need your {collectNationalInsurance ? "National Insurance number" : "UTR details"}.
       </InfoCallout>
       {error ? <FieldError message={error} /> : null}
     </div>

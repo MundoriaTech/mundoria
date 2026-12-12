@@ -7,13 +7,11 @@ import { ChatEmojiPicker } from "@/components/customer/chat-emoji-picker";
 import { pillPrimaryStyle } from "@/components/customer/dashboard/section-banner";
 import { ActionError } from "@/components/shared/action-error";
 import { ChatMessage } from "@/components/shared/chat-message";
-import { MedallionAvatar } from "@/components/shared/medallion-avatar";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { trackCrmEvent } from "@/lib/analytics/crm-events";
 import { ownStoragePath } from "@/lib/storage/own-object";
 import { createBrowserClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
-import type { CleanerTier } from "@/types/cleaner";
 import type { Message, MessageAttachment } from "@/types/customer";
 
 const MAX_ATTACHMENTS = 4;
@@ -36,7 +34,6 @@ export function Chat({
   peerAvatarUrl,
   peerLabel,
   peerSeed,
-  peerTier,
   safetyHold = false,
   subtitle,
 }: {
@@ -47,8 +44,6 @@ export function Chat({
   peerAvatarUrl?: string | null;
   peerLabel?: string;
   peerSeed?: string | null;
-  /** When set, peer is a cleaner — show the medallion ring. */
-  peerTier?: CleanerTier | null;
   /** When true, show a safety-review banner above the thread. */
   safetyHold?: boolean;
   subtitle?: string;
@@ -300,22 +295,12 @@ export function Chat({
     <div className="flex h-[max(12rem,calc(var(--visible-height,100dvh)-11rem-env(safe-area-inset-bottom)))] min-h-0 flex-col overflow-hidden rounded-[22px] bg-white sm:h-[max(12rem,calc(var(--visible-height,100dvh)-12rem))]">
       <div className="shrink-0 p-4 sm:p-5">
         <div className="flex items-center gap-3.5 rounded-[18px] bg-[#F3F4F6] px-4 py-3.5">
-          {peerTier ? (
-            <MedallionAvatar
-              avatarUrl={peerAvatarUrl}
-              name={peerLabel ?? "Cleaner"}
-              seed={peerSeed}
-              size="sm"
-              tier={peerTier}
-            />
-          ) : (
-            <UserAvatar
-              name={peerLabel ?? "Conversation"}
-              seed={peerSeed}
-              size="sm"
-              url={peerAvatarUrl}
-            />
-          )}
+          <UserAvatar
+            name={peerLabel ?? "Conversation"}
+            seed={peerSeed}
+            size="sm"
+            url={peerAvatarUrl}
+          />
           <div className="min-w-0 flex-1">
             <p className="m-0 truncate text-[15px] font-semibold text-[#1E1848]">
               {peerLabel ?? "Conversation"}

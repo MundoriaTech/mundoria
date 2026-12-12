@@ -2,7 +2,9 @@
 import {
   SKILLS_EXAM_LOCK_HOURS,
   SKILLS_EXAM_MAX_FAILS,
+  type SkillsExamAnswer,
 } from "@/lib/cleaner/skills-exam";
+import { scoreSkillsExam } from "@/lib/cleaner/skills-exam-key";
 import type { createAdminClient } from "@/lib/supabase/admin";
 
 type Admin = ReturnType<typeof createAdminClient>;
@@ -15,13 +17,35 @@ export type SkillsExamAttempt = {
   wrong_topics: string[];
 };
 
+type RecordedSkillsPass = {
+  answers: Record<string, SkillsExamAnswer>;
+  created_at: string;
+  score: number;
+  total: number;
+};
+
+/** A marked pass belongs to the cleaner's account and survives reopening a draft. */
+export async function getRecordedSkillsPass(admin: Admin, cleanerId: string) {
+  const { data, error } = await admin
+    .from("skills_exam_attempts")
+    .select("answers,created_at,score,total")
+    .eq("cleaner_id", cleanerId)
+    .eq("passed", true)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw error;
+  return data as RecordedSkillsPass | null;
+}
+
 export async function listSkillsExamAttempts(admin: Admin, cleanerId: string) {
-  const { data } = await admin
+  const { data, error } = await admin
     .from("skills_exam_attempts")
     .select("created_at,passed,score,total,wrong_topics")
     .eq("cleaner_id", cleanerId)
     .order("created_at", { ascending: false })
     .limit(50);
+  if (error) throw error;
   return (data ?? []) as SkillsExamAttempt[];
 }
 
@@ -48,6 +72,23 @@ export function skillsExamLock(attempts: SkillsExamAttempt[], now = Date.now()) 
   return until > now
     ? { lockedUntil: new Date(until).toISOString(), triesLeft: 0 }
     : { lockedUntil: null, triesLeft: SKILLS_EXAM_MAX_FAILS };
+}
+
+/** Submit against the recorded result. Older clients may send answers for server marking. */
+export async function checkOnboardingSkillsExam(
+  admin: Admin,
+  cleanerId: string,
+  answers: Record<string, SkillsExamAnswer>,
+) {
+  const recordedPass = await getRecordedSkillsPass(admin, cleanerId);
+  if (recordedPass) return { outcome: "passed" as const, ...recordedPass };
+
+  const lock = skillsExamLock(await listSkillsExamAttempts(admin, cleanerId));
+  if (lock.lockedUntil) return { outcome: "locked" as const, lockedUntil: lock.lockedUntil };
+
+  const { passed, score, total } = scoreSkillsExam(answers);
+  if (!passed) return { outcome: "failed" as const, score, total };
+  return { outcome: "passed" as const, answers, created_at: new Date().toISOString(), score, total };
 }
 
 /** Topics missed more than once across failed attempts, most often first. */

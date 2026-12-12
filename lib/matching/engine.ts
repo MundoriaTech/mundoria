@@ -8,6 +8,7 @@ import {
   routeTimeMinutes,
   routingModeFromTransport,
 } from "@/lib/maps/route-time";
+import { requiresSpecialistAssessment } from "@/lib/matching/specialist-assessment";
 import { postcodeInArea } from "@/lib/matching/postcode";
 import {
   loadMatchingTravelBufferMinutes,
@@ -17,22 +18,6 @@ import { sameAudience } from "@/lib/matching/seed-accounts";
 import { alertAdmins } from "@/lib/notifications/admin";
 import { sendPushNotification } from "@/lib/notifications/send";
 import { createAdminClient } from "@/lib/supabase/admin";
-
-const tierRank = { bronze: 0, silver: 1, gold: 2, rose_gold: 3, elite: 3 };
-
-// Specialist work needs an approved skills assessment when ops flagged the
-// cleaner for specialist review. (deep_clean is silver-gated, so not listed.)
-const SPECIALIST_SERVICE_TYPES = new Set([
-  "end_of_tenancy",
-  "move_in",
-  "move_out",
-  "hospital_discharge",
-  "illness_recovery",
-  "post_injury",
-  "postpartum",
-  "bereavement_support",
-  "post_construction",
-]);
 
 // Booking add-ons where the cleaner brings the Mundoria product/equipment kit.
 const SUPPLY_ADD_ON_IDS = ["cleaning_products", "cleaning_equipment"];
@@ -62,7 +47,6 @@ export async function listReplacementCandidates(
         right.reliability -
           right.rankPenalty -
           (left.reliability - left.rankPenalty) ||
-        tierRank[right.tier] - tierRank[left.tier] ||
         ((left as { routeMinutes?: number | null }).routeMinutes ??
           Number.POSITIVE_INFINITY) -
           ((right as { routeMinutes?: number | null }).routeMinutes ??
@@ -79,10 +63,9 @@ export async function listReplacementCandidates(
       reliability: row.reliability,
       score:
         (row.preferred ? 10_000 : 0) +
-        tierRank[row.tier] * 1_000 -
+        row.reliability * 10 -
         row.rankPenalty * 10 -
         (Number.isFinite(row.distance) ? row.distance / 100 : 10_000),
-      tier: row.tier,
     }));
   const ineligible = considered
     .filter((row) => !row.eligible)
@@ -95,7 +78,6 @@ export async function listReplacementCandidates(
       reasonLabels: skipReasonLabels(row.reasons),
       reasons: row.reasons,
       reliability: row.reliability,
-      tier: row.tier,
     }));
   return { eligible, ineligible };
 }
@@ -113,7 +95,6 @@ function skipReasonLabels(reasons: Record<string, unknown>): string[] {
     );
   }
   if (reasons.slot_available === false) labels.push("Outside availability");
-  if (reasons.tier_ok === false) labels.push("Tier too low for this service");
   if (reasons.reliability_ok === false) labels.push("Reliability too low");
   if (reasons.insurance_expired) labels.push("Insurance expired");
   if (reasons.right_to_work_ended) labels.push("Right to work ended");
@@ -159,7 +140,7 @@ export async function runMatchingEngine(
     admin
       .from("profiles")
       .select(
-        "id,email,full_name,notification_preferences,onesignal_player_id,cleaner_profiles!cleaner_profiles_id_fkey!inner(tier,status,dbs_verified,insurance_status,insurance_expiry_date,right_to_work_status,right_to_work_expires_on,working_radius_km,location_tracking_consent_at,cancellation_count,cleaner_fault_cancel_count,specialist_review_required,skills_assessment_status,transport_mode,equipment_ownership,equipment_transport),cleaner_services!inner(service_type,is_active),cleaner_availability!inner(day_of_week,start_time,end_time,is_available),cleaner_working_areas(postcode_prefix,latitude,longitude)",
+        "id,email,full_name,notification_preferences,onesignal_player_id,cleaner_profiles!cleaner_profiles_id_fkey!inner(status,dbs_verified,insurance_status,insurance_expiry_date,right_to_work_status,right_to_work_expires_on,working_radius_km,location_tracking_consent_at,cancellation_count,cleaner_fault_cancel_count,specialist_review_required,skills_assessment_status,transport_mode,equipment_ownership,equipment_transport),cleaner_services!inner(service_type,is_active),cleaner_availability!inner(day_of_week,start_time,end_time,is_available),cleaner_working_areas(postcode_prefix,latitude,longitude)",
       )
       .eq("role", "cleaner")
       .in("cleaner_profiles.status", ["certified", "active"])
@@ -197,7 +178,6 @@ export async function runMatchingEngine(
     loadMatchingTravelBufferMinutes(admin),
   ]);
   const needsSupply = (supplyAddOns ?? []).length > 0;
-  const specialistService = SPECIALIST_SERVICE_TYPES.has(booking.service_type);
   const favouriteIds = new Set(
     (favouriteRows ?? []).map((row) => row.cleaner_id as string),
   );
@@ -310,31 +290,6 @@ export async function runMatchingEngine(
         ? overrideKm * 1000
         : Math.min(cleanerRadiusMetres, PLATFORM_CAP_METRES);
     const inRadius = Number.isFinite(distance) && distance <= radiusLimit;
-    const tierOk =
-      tierRank[cleanerProfile.tier as keyof typeof tierRank] >=
-      tierRank[
-        (
-          {
-            airbnb_turnover: "silver",
-            bereavement_support: "silver",
-            communal_area: "silver",
-            deep_clean: "silver",
-            educational_facility: "silver",
-            end_of_tenancy: "gold",
-            holiday_let: "silver",
-            hospital_discharge: "gold",
-            illness_recovery: "gold",
-            move_in: "gold",
-            move_out: "gold",
-            post_construction: "gold",
-            post_injury: "gold",
-            postpartum: "gold",
-            pregnancy_support: "silver",
-            same_day: "silver",
-            serviced_accommodation: "silver",
-          } as Record<string, keyof typeof tierRank>
-        )[booking.service_type] ?? "bronze"
-      ];
     const consentOk = Boolean(cleanerProfile.location_tracking_consent_at);
     const insuranceExpiry = cleanerProfile.insurance_expiry_date as
       | string
@@ -365,10 +320,7 @@ export async function runMatchingEngine(
       favouriteIds.has(candidate.id);
     const reliabilityOk = reliability >= 40 || isPreferred;
     const blocked = blockedIds.has(candidate.id);
-    const specialistBlocked =
-      specialistService &&
-      cleanerProfile.specialist_review_required === true &&
-      cleanerProfile.skills_assessment_status !== "approved";
+    const specialistBlocked = requiresSpecialistAssessment(booking.service_type, cleanerProfile);
     const travelModes = parseTransportModes(
       (cleanerProfile.transport_mode as string | null) ?? "",
     ).modes;
@@ -399,7 +351,6 @@ export async function runMatchingEngine(
       !rightToWorkEnded &&
       slotAvailable &&
       !conflict &&
-      tierOk &&
       reliabilityOk &&
       (distances.length ? inRadius : postcodeMatch);
     return [
@@ -442,10 +393,8 @@ export async function runMatchingEngine(
           specialist_blocked: specialistBlocked,
           transport_penalty: slowTransportLongTrip,
           travel_buffer_minutes: travelBufferMinutes,
-          tier_ok: tierOk,
           location_consent: consentOk,
         },
-        tier: cleanerProfile.tier as keyof typeof tierRank,
       },
     ];
   });
@@ -467,7 +416,6 @@ export async function runMatchingEngine(
         right.reliability -
           right.rankPenalty -
           (left.reliability - left.rankPenalty) ||
-        tierRank[right.tier] - tierRank[left.tier] ||
         (left.routeMinutes ?? Number.POSITIVE_INFINITY) -
           (right.routeMinutes ?? Number.POSITIVE_INFINITY) ||
         left.distance - right.distance,
@@ -494,7 +442,7 @@ export async function runMatchingEngine(
       reasons: candidate.reasons,
       score:
         (candidate.preferred ? 10_000 : 0) +
-        tierRank[candidate.tier] * 1_000 -
+        candidate.reliability * 10 -
         candidate.rankPenalty * 10 -
         (Number.isFinite(candidate.distance) ? candidate.distance / 100 : 10_000),
     })),

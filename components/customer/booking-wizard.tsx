@@ -16,7 +16,7 @@ import {
 } from "@stripe/stripe-js";
 
 import { ActionError } from "@/components/shared/action-error";
-import { MedallionAvatar } from "@/components/shared/medallion-avatar";
+import { UserAvatar } from "@/components/shared/user-avatar";
 import {
   ChevronDown,
   ChevronLeft,
@@ -2772,14 +2772,13 @@ function KnownCleanersStep({
               onClick={() => onSelect(cleaner.id)}
               type="button"
             >
-              <MedallionAvatar
-                avatarUrl={cleaner.avatarUrl}
+              <UserAvatar
                 className="h-14 w-14"
                 name={cleaner.fullName}
                 preview={false}
                 seed={cleaner.id}
                 size="md"
-                tier={cleaner.tier}
+                url={cleaner.avatarUrl}
               />
               <div className="min-w-0">
                 <p className="truncate font-semibold text-[#1c133b]">

@@ -3,6 +3,7 @@ export const INTERVIEW_DURATION_MINUTES = 30;
 export const INTERVIEW_HOURS = [9, 11, 13, 14, 15] as const;
 /** Onboarding calls need this much notice before the slot start. */
 export const INTERVIEW_MIN_LEAD_HOURS = 48;
+export const INTERVIEW_WINDOW_DAYS = 30;
 
 export function interviewEarliestStartsAt(now = new Date()) {
   return new Date(
@@ -69,7 +70,7 @@ export function upcomingInterviewDays(
   const start = londonDateParts(now);
   const earliest = interviewEarliestStartsAt(now).getTime();
   const days: InterviewDay[] = [];
-  for (let offset = 0; days.length < dayCount && offset < 30; offset += 1) {
+  for (let offset = 0; days.length < dayCount && offset < INTERVIEW_WINDOW_DAYS; offset += 1) {
     const date = addCalendarDays(start, offset);
     const weekday = new Date(
       Date.UTC(date.year, date.month - 1, date.day, 12),
@@ -109,11 +110,22 @@ export function isBookableInterviewSlot(
   taken: string[] = [],
   now = new Date(),
 ) {
-  const target = Math.floor(new Date(startsAt).getTime() / 60_000);
-  return upcomingInterviewDays(now, taken, 12).some((day) =>
-    day.slots.some(
-      (slot) => Math.floor(new Date(slot.startsAt).getTime() / 60_000) === target,
-    ),
+  const date = new Date(startsAt);
+  const timestamp = date.getTime();
+  if (!Number.isFinite(timestamp) || timestamp <= interviewEarliestStartsAt(now).getTime()) return false;
+
+  const start = londonDateParts(now);
+  const end = addCalendarDays(start, INTERVIEW_WINDOW_DAYS);
+  if (timestamp >= londonLocalToUtc(end.year, end.month, end.day, 0, 0).getTime()) return false;
+
+  const weekday = weekdayFormat.format(date);
+  if (weekday === "Saturday" || weekday === "Sunday") return false;
+  const [hour, minuteOfHour] = timeFormat.format(date).split(":").map(Number);
+  if (minuteOfHour !== 0 || !INTERVIEW_HOURS.some((startHour) => startHour === hour)) return false;
+
+  const minute = Math.floor(timestamp / 60_000);
+  return !taken.some(
+    (value) => Math.floor(new Date(value).getTime() / 60_000) === minute,
   );
 }
 

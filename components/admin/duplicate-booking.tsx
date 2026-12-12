@@ -23,7 +23,7 @@ export function DuplicateBooking({
   async function prepare() {
     const ok = await confirm({
       action: "Prepare rebook",
-      description: `Copies the service, address and preferences into a new draft for ${customerName}. They pick a new date and pay at today's prices — the old payment is never reused.`,
+      description: `Copies the service, address and preferences into a new draft for ${customerName}. They pick a new date and pay at today's prices. The old payment is never reused.`,
       title: "Duplicate this booking?",
     });
     if (!ok) return;

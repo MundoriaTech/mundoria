@@ -32,13 +32,10 @@ const STATUS: Record<ExtraTimeRow["status"], string> = {
 };
 
 function History({
-  earnings = false,
-  rateOverridePence = null,
+  cleanerRatePence,
   rows,
 }: {
-  earnings?: boolean;
-  /** Admin-set cleaner rate on this booking (null = standard). */
-  rateOverridePence?: number | null;
+  cleanerRatePence?: number;
   rows: ExtraTimeRow[];
 }) {
   if (!rows.length) return null;
@@ -47,10 +44,12 @@ function History({
       {rows.map((row) => (
         <li className="flex flex-wrap justify-between gap-2" key={row.id}>
           <span>
-            +{label(row.minutes)} ·{" "}
-            {earnings
-              ? `you earn ${money(extraTimeCleanerPence(row.minutes, rateOverridePence))}`
-              : money(row.amount_pence)}
+            +{label(row.minutes)}
+            {cleanerRatePence === undefined
+              ? ` · ${money(row.amount_pence)}`
+              : ["approved", "pending"].includes(row.status)
+                ? ` · Estimated pay ${money(extraTimeCleanerPence(row.minutes, cleanerRatePence))}`
+                : null}
           </span>
           <span className="text-muted-foreground">{STATUS[row.status]}</span>
         </li>
@@ -73,12 +72,12 @@ async function post(url: string, body: unknown) {
 export function CleanerExtraTime({
   bookingId,
   inProgress,
-  rateOverridePence = null,
+  cleanerRatePence,
   rows,
 }: {
   bookingId: string;
   inProgress: boolean;
-  rateOverridePence?: number | null;
+  cleanerRatePence: number;
   rows: ExtraTimeRow[];
 }) {
   const router = useRouter();
@@ -129,7 +128,7 @@ export function CleanerExtraTime({
         </p>
       ) : null}
       {error ? <div className="mt-3"><ActionError message={error} title="Couldn’t send the request" /></div> : null}
-      <History earnings rateOverridePence={rateOverridePence} rows={rows} />
+      <History cleanerRatePence={cleanerRatePence} rows={rows} />
     </section>
   );
 }

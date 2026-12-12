@@ -13,7 +13,12 @@ import {
   normalizeServicePricing,
   type ServicePricingConfig,
 } from "@/lib/customer/pricing-config";
-import { CLEANER_HOURLY_RATE_PENCE } from "@/lib/payments/cleaner-pay";
+import {
+  CLEANER_EQUIPMENT_RATE_PENCE,
+  CLEANER_HOURLY_RATE_PENCE,
+  CLEANER_PRODUCTS_RATE_PENCE,
+  DEEP_CLEANER_HOURLY_RATE_PENCE,
+} from "@/lib/payments/cleaner-pay";
 import type { ServiceType } from "@/types/customer";
 
 interface Settings {
@@ -105,8 +110,10 @@ export function SettingsForm({ initial }: { initial: Settings | null }) {
         <div className="mt-4 grid gap-5 sm:grid-cols-2">
           <Field label="Cleaner pay">
             <p className="rounded-md border bg-muted/40 px-3 py-2 text-sm text-[#1c133b]">
-              £{(CLEANER_HOURLY_RATE_PENCE / 100).toFixed(2)} an hour per cleaner, for
-              every hour worked. Mundoria keeps the rest of each booking.
+              Base pay is £{(CLEANER_HOURLY_RATE_PENCE / 100).toFixed(2)}/h for most services and
+              £{(DEEP_CLEANER_HOURLY_RATE_PENCE / 100).toFixed(2)}/h for Deep Cleaning.
+              Booked products add £{(CLEANER_PRODUCTS_RATE_PENCE / 100).toFixed(2)}/h and
+              booked equipment adds £{(CLEANER_EQUIPMENT_RATE_PENCE / 100).toFixed(2)}/h.
             </p>
           </Field>
           <Field label="Geofence radius (metres)">

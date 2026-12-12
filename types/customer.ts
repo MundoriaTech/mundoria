@@ -84,7 +84,6 @@ export interface CleanerPublicProfile {
   full_name: string;
   avatar_url: string | null;
   bio: string | null;
-  tier: "bronze" | "silver" | "gold" | "rose_gold" | "elite";
   rating: number;
   total_jobs: number;
   years_experience: number | null;
@@ -98,7 +97,6 @@ export interface KnownCleaner {
   id: string;
   lastVisitDate: string;
   rating: number;
-  tier: CleanerPublicProfile["tier"];
   visitCount: number;
 }
 

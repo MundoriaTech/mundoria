@@ -380,8 +380,7 @@ export function isValidUtr(value: string) {
 }
 
 /**
- * UK National Insurance number: 2 letters, 6 digits, 1 letter (e.g. QQ123456C).
- * Temporary numbers starting with TN are rejected.
+ * UK National Insurance number format and reserved prefixes (HMRC NIM39110).
  */
 export function normaliseNiNumber(value: string) {
   return value.replace(/[\s-]+/g, "").toUpperCase();
@@ -389,11 +388,8 @@ export function normaliseNiNumber(value: string) {
 
 export function isValidNiNumber(value: string) {
   const normalised = normaliseNiNumber(value);
-  if (!/^[A-CEGHJ-PR-TW-Z]{2}\d{6}[A-D]$/.test(normalised)) return false;
-  if (normalised.startsWith("GB") || normalised.startsWith("NK") || normalised.startsWith("TN")) {
-    return false;
-  }
-  return true;
+  return /^[A-CEGHJ-PR-TW-Z][A-CEGHJ-NPR-TW-Z]\d{6}[A-D]$/.test(normalised)
+    && !/^(BG|GB|KN|NK|NT|TN|ZZ)/.test(normalised);
 }
 
 /** Display form with spaces: QQ 12 34 56 C */

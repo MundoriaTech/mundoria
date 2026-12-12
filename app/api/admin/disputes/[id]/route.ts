@@ -179,16 +179,11 @@ export async function POST(
         { status: 400 },
       );
     }
-    const { error } = await auth.admin.rpc(
-      action === "uphold_rating"
-        ? "void_rating_from_medallion"
-        : "apply_rating_to_medallion",
-      {
-        actor_id: auth.user.id,
-        resolution_notes: notes,
-        target_rating_id: dispute.rating_id,
-      },
-    );
+    const { error } = await auth.admin.rpc("resolve_customer_rating", {
+      resolution: action === "uphold_rating" ? "void" : "apply",
+      resolution_notes: notes,
+      target_rating_id: dispute.rating_id,
+    });
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 400 });
     }

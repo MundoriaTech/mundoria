@@ -48,10 +48,9 @@ export async function POST(request: Request) {
 
     return NextResponse.json(
       {
-        error:
-          "Stripe is not configured yet. Add STRIPE_SECRET_KEY to .env.local and restart the dev server.",
+        error: "Payout setup is temporarily unavailable. Try again shortly.",
       },
-      { status: 400 },
+      { status: 503 },
     );
   }
 
@@ -70,12 +69,14 @@ export async function POST(request: Request) {
           ...identity,
           userId: user.id,
         }),
+        { idempotencyKey: `mundoria_cleaner_connect_${user.id}` },
       );
       accountId = account.id;
-      await admin
+      const { error } = await admin
         .from("profiles")
         .update({ stripe_account_id: accountId })
         .eq("id", user.id);
+      if (error) throw error;
     } else {
       account = await syncCleanerConnectAccount(stripe, accountId, identity);
     }
@@ -119,12 +120,9 @@ export async function POST(request: Request) {
 
     return NextResponse.json(
       {
-        error:
-          error instanceof Error
-            ? error.message
-            : "Unable to start payout setup.",
+        error: "Couldn’t open payout setup. Try again shortly. If it keeps happening, contact Mundoria support.",
       },
-      { status: 400 },
+      { status: 503 },
     );
   }
 }

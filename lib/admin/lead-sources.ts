@@ -43,6 +43,25 @@ export const CHANNEL_LABELS: Record<ChannelKey, string> = {
   website_signup: "Website signup",
 };
 
+/** Plain-English meaning of each channel bucket. */
+export const CHANNEL_HELP: Record<ChannelKey, string> = {
+  abandoned_booking:
+    "Started a booking, then left before paying. Counted when we save the draft as a lead.",
+  google:
+    "Came via Google Ads or Google search tracking (utm_source google, or paid-search mediums like cpc/ppc).",
+  meta: "Came via Facebook or Instagram, including the Meta 20% off landing page.",
+  newsletter: "Signed up to Mundoria Mag (the newsletter).",
+  other:
+    "Source missing, marked other/unknown, or a tag we do not yet map to a named channel.",
+  phone_walk_in:
+    "Logged by the desk as a phone call, walk-in, event, or generic social (not a tracked Meta/Google click).",
+  promo_landing:
+    "Used a Mundoria offer page (book 2 get 1 free, or the site free-hour popup), not a paid-ads click.",
+  referral: "Came through a customer or cleaner referral code.",
+  website_signup:
+    "Created an account on the website without a paid-ad or promo tag.",
+};
+
 export const PROMO_LABELS: Record<PromoKey, string> = {
   free_hour: "Book 2 get 1 free / free hour",
   meta_20_off: "Meta 20% off",
@@ -50,6 +69,36 @@ export const PROMO_LABELS: Record<PromoKey, string> = {
   referral: "Referral",
   site_popup: "Site popup (free hour)",
 };
+
+/** Plain-English meaning of each offer bucket. */
+export const PROMO_HELP: Record<PromoKey, string> = {
+  free_hour: "Landed on the book-2-get-1-free / extra hour offer page.",
+  meta_20_off: "Used the Meta 20% off first-clean page.",
+  none: "The lead record has no recognised offer tag.",
+  referral: "Used a referral, not a paid promo.",
+  site_popup:
+    "Used the website popup that gives a free first hour (separate from the dedicated offer page).",
+};
+
+const RAW_SOURCE_LABELS: Record<string, string> = {
+  "book-2-get-1-free": "Book 2 get 1 free page",
+  booking_draft: "Abandoned booking draft",
+  event: "Event (desk)",
+  "mag-newsletter": "Mundoria Mag signup",
+  "meta-20-off": "Meta 20% off page",
+  other: "Other",
+  phone_call: "Phone call (desk)",
+  referral: "Referral",
+  "site-popup-1h-free": "Site free-hour popup",
+  signup: "Website signup",
+  social_media: "Social (desk, not Meta ads)",
+  unknown: "Unknown / blank",
+  walk_in: "Walk-in (desk)",
+};
+
+export function rawSourceLabel(source: string) {
+  return Object.hasOwn(RAW_SOURCE_LABELS, source) ? RAW_SOURCE_LABELS[source] : source;
+}
 
 export const CHANNEL_COLORS: Record<ChannelKey, string> = {
   abandoned_booking: "#9a91b0",
@@ -200,7 +249,7 @@ export function buildLeadSourcesSnapshot(
   return {
     byChannel: countMapToList(channelCounts, (key) => CHANNEL_LABELS[key as ChannelKey] ?? key),
     byPromo: countMapToList(promoCounts, (key) => PROMO_LABELS[key as PromoKey] ?? key),
-    byRawSource: countMapToList(rawCounts, (key) => key),
+    byRawSource: countMapToList(rawCounts, rawSourceLabel),
     campaigns: Array.from(campaignMap.values())
       .sort((a, b) => b.leads - a.leads || a.campaign.localeCompare(b.campaign))
       .slice(0, 20),

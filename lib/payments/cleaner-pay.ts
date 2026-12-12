@@ -1,20 +1,50 @@
-/**
- * Cleaners are paid a flat hourly rate for every hour they work, whatever the
- * customer paid (discounts, free first-visit hours and weekend uplifts don't
- * change it). Mundoria keeps the rest of the booking total — or takes a loss
- * when gift/discount hours make cleaner pay higher than the customer total
- * (`amount_platform` can be negative).
- */
+/** Default cleaner base rates and supplements, in pence per cleaner-hour. */
 export const CLEANER_HOURLY_RATE_PENCE = 1300;
+export const DEEP_CLEANER_HOURLY_RATE_PENCE = 1600;
+export const CLEANER_PRODUCTS_RATE_PENCE = 150;
+export const CLEANER_EQUIPMENT_RATE_PENCE = 200;
+export const CLEANER_RATE_MIN_PENCE = 100;
+export const CLEANER_RATE_MAX_PENCE = 10000;
+
+export function standardCleanerRatePence(serviceType: string) {
+  return serviceType === "deep_clean" ? DEEP_CLEANER_HOURLY_RATE_PENCE : CLEANER_HOURLY_RATE_PENCE;
+}
+
+type PayRate = {
+  addOnIds?: readonly string[];
+  /** Admin-set base rate for this booking. */
+  hourlyRatePence?: number | null;
+  serviceType: string;
+};
+
+export function cleanerHourlyPay({ addOnIds = [], hourlyRatePence, serviceType }: PayRate) {
+  const standard = standardCleanerRatePence(serviceType);
+  const base = hourlyRatePence ?? standard;
+  const products = addOnIds.includes("cleaning_products") ? CLEANER_PRODUCTS_RATE_PENCE : 0;
+  const equipment = addOnIds.includes("cleaning_equipment") ? CLEANER_EQUIPMENT_RATE_PENCE : 0;
+  return { base, products, equipment, standard, total: base + products + equipment };
+}
 
 type PayHours = {
   allocatedCleaners?: number | null;
-  /** Admin-set custom rate for this booking; null/undefined = standard. */
-  hourlyRatePence?: number | null;
-  /** Total cleaner-hours across the team (office quotes); wins when set. */
+  /** Total cleaner-hours across the team (office quotes). */
   cleanerHours?: number | null;
   estimatedDurationHours?: number | null;
 };
+
+type TimeExtension = { minutes: number; status: string };
+
+/** The visit timer includes approved extensions, which are paid separately. */
+export function bookedDurationHours(
+  duration: number | null | undefined,
+  extensions: readonly TimeExtension[] = [],
+) {
+  const extraMinutes = extensions.reduce(
+    (sum, row) => ["approved", "charged", "failed"].includes(row.status) ? sum + row.minutes : sum,
+    0,
+  );
+  return Math.max(0, Number((Number(duration ?? 0) - extraMinutes / 60).toFixed(2)));
+}
 
 /** Paid cleaner-hours on a booking, summed across every cleaner on it. */
 export function paidCleanerHours({
@@ -29,54 +59,56 @@ export function paidCleanerHours({
   return Number.isFinite(hours) && hours > 0 ? hours * cleaners : 0;
 }
 
-/** The booking's cleaner rate: an admin-set custom rate, else the standard. */
-export function cleanerRatePence(custom?: number | null) {
-  const rate = Number(custom ?? 0);
-  return Number.isFinite(rate) && rate > 0 ? Math.round(rate) : CLEANER_HOURLY_RATE_PENCE;
+export function cleanerPayPence(booking: PayHours & PayRate) {
+  return Math.round(paidCleanerHours(booking) * cleanerHourlyPay(booking).total);
 }
 
-/** What the cleaners on a booking earn between them, in pence. */
-export function cleanerPayPence(hours: PayHours) {
-  return Math.round(paidCleanerHours(hours) * cleanerRatePence(hours.hourlyRatePence));
-}
-
-/**
- * Split a customer total into cleaner pay and platform share (pence).
- * Platform is negative when gift hours / discounts leave Mundoria underwater —
- * that must remain insertable on `bookings` or checkout fails after card save.
- */
-export function splitBookingAmount(totalPence: number, hours: PayHours) {
+/** Split the customer total. Mundoria covers any shortfall in cleaner pay. */
+export function splitBookingAmount(totalPence: number, booking: PayHours & PayRate) {
   const total = Math.max(0, Math.round(Number(totalPence) || 0));
-  const cleaner = cleanerPayPence(hours);
+  const cleaner = cleanerPayPence(booking);
   return { amount_cleaner: cleaner, amount_platform: total - cleaner };
 }
 
-/** What one cleaner earns for extra minutes on the day, in pence. */
-export function extraTimeCleanerPence(minutes: number, customRatePence?: number | null) {
-  return Math.round((cleanerRatePence(customRatePence) * Math.max(0, minutes)) / 60);
+/** What one cleaner earns for approved extra minutes on the day, in pence. */
+export function extraTimeCleanerPence(minutes: number, ratePence: number) {
+  return Math.round((ratePence * Math.max(0, minutes)) / 60);
 }
 
-/**
- * One cleaner's view of a booking's pay: their hours, rate and share. Teams
- * split the booking's cleaner pay equally (same as the job offer).
- */
+/** Hourly detail for the cleaner's app, alongside the recorded share. */
 export function cleanerPayForOne(booking: {
   allocated_cleaners?: number | null;
   amount_cleaner?: number | null;
+  booking_add_ons?: { add_on_id: string }[] | null;
+  booking_time_extensions?: TimeExtension[] | null;
   cleaner_hourly_rate_pence?: number | null;
   cleaner_hours?: number | null;
   estimated_duration_hours?: number | null;
-}) {
+  service_type: string;
+}, { amountIsShare = false } = {}) {
   const team = Math.max(1, Number(booking.allocated_cleaners ?? 1) || 1);
-  const hours = paidCleanerHours({
+  const totalHours = paidCleanerHours({
     allocatedCleaners: booking.allocated_cleaners,
     cleanerHours: booking.cleaner_hours,
-    estimatedDurationHours: booking.estimated_duration_hours,
+    estimatedDurationHours: bookedDurationHours(
+      booking.estimated_duration_hours,
+      booking.booking_time_extensions ?? undefined,
+    ),
   });
+  const { total } = cleanerHourlyPay({
+    addOnIds: booking.booking_add_ons?.map((item) => item.add_on_id),
+    hourlyRatePence: booking.cleaner_hourly_rate_pence,
+    serviceType: booking.service_type,
+  });
+  const divisor = amountIsShare ? 1 : team;
+  const pence = Math.floor(Number(booking.amount_cleaner ?? 0) / divisor);
+  const expectedShare = Math.floor(Math.round(totalHours * total) / team);
   return {
     customRate: booking.cleaner_hourly_rate_pence != null,
-    hours: Number((hours / team).toFixed(2)),
-    pence: Math.floor(Number(booking.amount_cleaner ?? 0) / team),
-    ratePence: cleanerRatePence(booking.cleaner_hourly_rate_pence),
+    hours: Number((totalHours / team).toFixed(2)),
+    pence,
+    // Older visits can have a different recorded amount. Display their actual
+    // share without presenting a formula that disagrees with it.
+    ratePence: booking.amount_cleaner != null && totalHours > 0 && pence === expectedShare ? total : null,
   };
 }

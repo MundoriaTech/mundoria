@@ -13,6 +13,7 @@ import { listTakenInterviewSlots } from "@/lib/cleaner/interview-availability";
 import {
   formatInterviewSlot,
   interviewEarliestStartsAt,
+  INTERVIEW_WINDOW_DAYS,
   isBookableInterviewSlot,
   upcomingInterviewDays,
 } from "@/lib/cleaner/interview-slots";
@@ -31,10 +32,8 @@ import {
 import {
   CHARTER_AGREEMENTS,
   SKILLS_EXAM_PASS_SCORE,
-  SKILLS_EXAM_QUESTIONS,
 } from "@/lib/cleaner/skills-exam";
-import { listSkillsExamAttempts, skillsExamLock } from "@/lib/cleaner/skills-exam-attempts";
-import { scoreSkillsExam } from "@/lib/cleaner/skills-exam-key";
+import { checkOnboardingSkillsExam } from "@/lib/cleaner/skills-exam-attempts";
 import {
   hasAnyDocument,
   parseDocumentList,
@@ -81,6 +80,10 @@ function ukOutwardCode(value: string) {
 
 const MAX_RADIUS_MILES = 15;
 const MAX_WORKING_DISTRICTS = 6;
+
+function collectsNationalInsurance() {
+  return process.env.CLEANER_NATIONAL_INSURANCE_ENABLED === "true";
+}
 
 const schema = z
   .object({
@@ -156,20 +159,22 @@ const schema = z
     insurance_cover_amount: z.string().trim().optional().default(""),
     insurance_insured_name: z.string().trim().optional().default(""),
     insurance_expiry_date: z.string().trim().optional().default(""),
-    // No longer collected in onboarding; kept optional for older drafts.
-    insurance_path: z.enum(["have", "none", "unsure"]).optional().default("none"),
+    insurance_path: z.enum(["have", "none", "unsure"]),
     insurance_policy_number: z.string().trim().optional().default(""),
     insurance_provider: z.string().trim().optional().default(""),
     national_insurance_number: z
       .string()
       .trim()
-      .min(1, "Enter your National Insurance number"),
+      .max(13, "Enter a valid National Insurance number")
+      .optional()
+      .default(""),
     interview_scheduled_at: z
       .string()
       .refine(
         (value) => !Number.isNaN(Date.parse(value)),
         "Choose a valid appointment time.",
-      ),
+      )
+      .transform((value) => new Date(Math.floor(Date.parse(value) / 60_000) * 60_000).toISOString()),
     location_tracking_consent_accepted: z.literal(true, {
       errorMap: () => ({ message: "Location consent is required" }),
     }),
@@ -200,7 +205,7 @@ const schema = z
         z.number().int().min(0).max(3),
         z.array(z.number().int().min(0).max(3)).min(1).max(4),
       ]),
-    ),
+    ).optional().default({}),
     reference_company: z.string().trim().optional().default(""),
     reference_contact_ok: z.boolean().optional().default(false),
     reference_email: z.string().trim().optional().default(""),
@@ -221,8 +226,7 @@ const schema = z
     utr_clarity_confirmed: z.boolean().optional().default(false),
     utr_document_url: z.string().trim().optional().default(""),
     utr_number: z.string().trim().optional().default(""),
-    // No longer collected in onboarding; kept optional for older drafts.
-    utr_path: z.enum(["have", "none", "unsure", "waiting"]).optional().default("none"),
+    utr_path: z.enum(["have", "none", "unsure", "waiting"]),
     verification_flags: z.record(z.unknown()).optional().default({}),
     working_areas: z
       .array(z.string().trim())
@@ -234,7 +238,8 @@ const schema = z
     years_experience: z.number().int().min(0).max(60),
   })
   .superRefine((value, ctx) => {
-    if (!isValidNiNumber(value.national_insurance_number ?? "")) {
+    const collectNationalInsurance = collectsNationalInsurance();
+    if (collectNationalInsurance && !isValidNiNumber(value.national_insurance_number)) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         message: "Enter a valid National Insurance number (for example JG 10 37 59 A)",
@@ -242,7 +247,7 @@ const schema = z
       });
     }
 
-    if (value.utr_path === "have") {
+    if (!collectNationalInsurance && value.utr_path === "have") {
       if (!isValidUtr(value.utr_number ?? "")) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
@@ -466,13 +471,35 @@ function reviewStatusForSubmitted(hasMaterial: boolean) {
   return hasMaterial ? ("pending" as const) : ("missing" as const);
 }
 
+const appointmentUnavailableMessage = "That appointment time is no longer available. Choose another.";
+
+function appointmentError(error: string, status: number) {
+  return NextResponse.json({ code: "appointment_selection_required", error }, { status });
+}
+
+async function getTakenSlots(cleanerId: string) {
+  return listTakenInterviewSlots(cleanerId).catch((error) => {
+    Sentry.captureException(error);
+    return null;
+  });
+}
+
+function availabilityError() {
+  return NextResponse.json(
+    { error: "Couldn’t check appointment availability. Try again in a moment." },
+    { status: 503 },
+  );
+}
+
 export async function GET(request: Request) {
   const { user } = await getRequestUser(request);
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  const taken = await listTakenInterviewSlots(user.id);
-  const days = upcomingInterviewDays(new Date(), taken, 8);
+  const taken = await getTakenSlots(user.id);
+  if (!taken) return availabilityError();
+  const days = upcomingInterviewDays(new Date(), taken, INTERVIEW_WINDOW_DAYS);
   return NextResponse.json({
-    slots: days.flatMap((day) =>
+    days,
+    slots: days.slice(0, 8).flatMap((day) =>
       day.slots.map((slot) => ({
         label: `${day.label} · ${slot.label}`,
         startsAt: slot.startsAt,
@@ -482,13 +509,6 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const parsed = schema.safeParse(await request.json());
-  if (!parsed.success) {
-    return NextResponse.json(
-      { error: firstValidationMessage(parsed.error) },
-      { status: 400 },
-    );
-  }
   const { user } = await getRequestUser(request);
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
@@ -502,56 +522,68 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Cleaner account required" }, { status: 403 });
   }
 
-  const { data: existingProfile } = await admin
+  const { data: existingProfile, error: profileError } = await admin
     .from("cleaner_profiles")
-    .select("onboarding_complete,verification_flags")
+    .select("onboarding_complete,verification_flags,application_reference,interview_scheduled_at")
     .eq("id", user.id)
     .maybeSingle();
-  if (existingProfile?.onboarding_complete) {
+  if (!existingProfile || profileError) {
+    if (profileError) Sentry.captureException(profileError);
     return NextResponse.json(
-      { error: "Your application has already been submitted." },
-      { status: 409 },
+      { error: "Couldn’t load your application. Refresh the page and try again." },
+      { status: 503 },
     );
   }
+  if (existingProfile.onboarding_complete) return applicationReceipt(existingProfile);
 
-  if (Date.parse(parsed.data.interview_scheduled_at) <= Date.now()) {
+  const parsed = schema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
     return NextResponse.json(
-      { error: "That appointment time has passed. Choose a new time." },
+      { error: issue?.message ?? "Complete every onboarding step.", field: typeof issue?.path[0] === "string" ? issue.path[0] : undefined },
       { status: 400 },
     );
   }
-  if (
-    Date.parse(parsed.data.interview_scheduled_at) <=
-    interviewEarliestStartsAt().getTime()
-  ) {
-    return NextResponse.json(
-      { error: "Choose a time at least 48 hours from now." },
-      { status: 400 },
-    );
+
+  const taken = await getTakenSlots(user.id);
+  if (!taken) return availabilityError();
+  const nowForAppointment = new Date();
+  const appointmentTime = Date.parse(parsed.data.interview_scheduled_at);
+  if (appointmentTime <= nowForAppointment.getTime()) {
+    return appointmentError("That appointment time has passed. Choose a new time.", 400);
   }
-  const taken = await listTakenInterviewSlots(user.id);
-  if (!isBookableInterviewSlot(parsed.data.interview_scheduled_at, taken)) {
-    return NextResponse.json(
-      { error: "That appointment time is no longer available. Choose another." },
-      { status: 409 },
-    );
+  if (appointmentTime <= interviewEarliestStartsAt(nowForAppointment).getTime()) {
+    return appointmentError("Choose a time at least 48 hours from now.", 400);
+  }
+  if (!isBookableInterviewSlot(parsed.data.interview_scheduled_at, taken, nowForAppointment)) {
+    return appointmentError(appointmentUnavailableMessage, 409);
   }
 
-  // Marked here with the server-side answer key, and the quiz lock applies.
-  const examLock = skillsExamLock(await listSkillsExamAttempts(admin, user.id));
-  if (examLock.lockedUntil) {
+  const exam = await checkOnboardingSkillsExam(admin, user.id, parsed.data.skills_exam_answers)
+    .catch((error) => {
+      Sentry.captureException(error);
+      return null;
+    });
+  if (!exam) {
+    return NextResponse.json(
+      { error: "We couldn’t check your saved skills result. Try submitting again in a moment." },
+      { status: 503 },
+    );
+  }
+  if (exam.outcome === "locked") {
     return NextResponse.json(
       {
-        error: `The skills check is locked until ${new Date(examLock.lockedUntil).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/London" })}. Re-read the training, then try again.`,
+        code: "skills_check_required",
+        error: `The skills check is locked until ${new Date(exam.lockedUntil).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/London" })}. Re-read the training, then try again.`,
       },
       { status: 423 },
     );
   }
-  const exam = scoreSkillsExam(parsed.data.skills_exam_answers);
-  if (!exam.passed) {
+  if (exam.outcome === "failed") {
     return NextResponse.json(
       {
-        error: `Skills check: you scored ${exam.score}/${exam.total}. You need at least ${SKILLS_EXAM_PASS_SCORE}/${SKILLS_EXAM_QUESTIONS.length} to continue, review the questions and try again.`,
+        code: "skills_check_required",
+        error: `Skills check: you scored ${exam.score}/${exam.total}. You need ${SKILLS_EXAM_PASS_SCORE}/${exam.total} to continue. Review the questions and check your answers again.`,
       },
       { status: 400 },
     );
@@ -586,10 +618,12 @@ export async function POST(request: Request) {
   const nationalInsuranceNumber = normaliseNiNumber(
     value.national_insurance_number,
   );
+  const collectNationalInsurance = collectsNationalInsurance();
   const utrSubmitted =
     value.utr_path === "have" &&
-    Boolean(value.utr_number) &&
-    Boolean(value.utr_document_url);
+    isValidUtr(value.utr_number) &&
+    Boolean(value.utr_document_url) &&
+    value.utr_clarity_confirmed;
   const dbsSubmitted =
     value.dbs_path === "have" && hasAnyDocument(value.dbs_document_url);
   const insuranceSubmitted =
@@ -600,21 +634,7 @@ export async function POST(request: Request) {
       {}),
     ...(value.verification_flags ?? {}),
   };
-  {
-    const { data: duplicateNi } = await admin
-      .from("cleaner_profiles")
-      .select("id")
-      .eq("national_insurance_number", nationalInsuranceNumber)
-      .neq("id", user.id)
-      .limit(1);
-    if ((duplicateNi ?? []).length > 0) {
-      return NextResponse.json(
-        { error: "That National Insurance number is already on another application." },
-        { status: 409 },
-      );
-    }
-  }
-  if (value.utr_path === "have" && value.utr_number) {
+  if (utrSubmitted) {
     const { data: duplicateUtr } = await admin
       .from("cleaner_profiles")
       .select("id")
@@ -753,8 +773,7 @@ export async function POST(request: Request) {
       location_tracking_consent_version:
         value.location_tracking_consent_version,
       marketing_consent_at: value.marketing_consent ? now : null,
-      national_insurance_number: nationalInsuranceNumber,
-      onboarding_complete: true,
+      ...(collectNationalInsurance ? { national_insurance_number: nationalInsuranceNumber } : {}),
       payout_preference: value.payout_preference,
       ppe_other: null,
       ppe_owned: [],
@@ -775,8 +794,8 @@ export async function POST(request: Request) {
         ? value.reference_relationship || null
         : null,
       safety_acknowledged_at: now,
-      skills_exam_answers: value.skills_exam_answers,
-      skills_exam_completed_at: now,
+      skills_exam_answers: exam.answers,
+      skills_exam_completed_at: exam.created_at,
       skills_exam_passed: true,
       skills_assessment_status: skillsAssessmentStatus,
       skills_exam_score: exam.score,
@@ -791,12 +810,13 @@ export async function POST(request: Request) {
       training_completed: [],
       training_path: null,
       transport_mode: value.transport_mode || null,
-      utr_document_status: reviewStatusForSubmitted(utrSubmitted),
-      utr_document_url:
-        value.utr_path === "have" ? value.utr_document_url || null : null,
-      utr_number: value.utr_path === "have" ? value.utr_number || null : null,
-      utr_path: value.utr_path,
-      utr_verified: false,
+      ...(!collectNationalInsurance || utrSubmitted ? {
+        utr_document_status: reviewStatusForSubmitted(utrSubmitted),
+        utr_document_url: utrSubmitted ? value.utr_document_url : null,
+        utr_number: utrSubmitted ? value.utr_number : null,
+        utr_path: value.utr_path,
+        utr_verified: false,
+      } : {}),
       verification_flags: verificationFlags,
       // Column is integer km; fractional values make Postgres reject the whole update.
       working_radius_km: Math.max(
@@ -806,94 +826,65 @@ export async function POST(request: Request) {
       years_experience: value.years_experience,
   };
 
-  let applicationReference = generateApplicationReference();
-  let updateError: { code?: string; message: string } | null = null;
-  let update: Partial<typeof baseUpdate> = baseUpdate;
+  const homePrefix = ukOutwardCode(value.home_base);
+  const areaPrefixes = Array.from(new Set(
+    [homePrefix, ...value.working_areas.map(ukOutwardCode)].filter(Boolean),
+  ));
+  const preferences = {
+    p_availability: flattenAvailability(value.availability),
+    p_areas: areaPrefixes.map((postcode_prefix) => ({
+      latitude: postcode_prefix === homePrefix ? value.home_base_lat : null,
+      longitude: postcode_prefix === homePrefix ? value.home_base_lng : null,
+      postcode_prefix,
+    })),
+    p_services: Array.from(new Set(value.services)),
+  };
+
+  let application: ApplicationReceipt | null = null;
   for (let attempt = 0; attempt < 4; attempt += 1) {
-    const { error } = await admin
-      .from("cleaner_profiles")
-      .update({ ...update, application_reference: applicationReference })
-      .eq("id", user.id);
-    updateError = error;
-    // 23505 = unique violation on application_reference; try a fresh code.
+    const { data, error } = await admin.rpc("submit_cleaner_application", {
+      p_application: { ...baseUpdate, application_reference: generateApplicationReference() },
+      p_cleaner_id: user.id,
+      p_contact: { avatar_url: value.headshot_url, full_name: value.full_name, phone: value.phone },
+      ...preferences,
+    }).single<ApplicationReceipt>();
     if (error?.code === "23505") {
-      applicationReference = generateApplicationReference();
-      continue;
+      if (error.message.includes("cleaner_profiles_interview_slot_idx")) {
+        return appointmentError(appointmentUnavailableMessage, 409);
+      }
+      if (error.message.includes("cleaner_profiles_application_reference_key")) continue;
+      if (error.message.includes("cleaner_profiles_national_insurance_number_uidx")) {
+        return NextResponse.json(
+          { error: "Check the National Insurance number or contact support.", field: "national_insurance_number" },
+          { status: 409 },
+        );
+      }
     }
-    // Before the skills_exam_answers migration is applied, save the rest.
-    if ((error?.code === "PGRST204" || error?.code === "42703") && "skills_exam_answers" in update) {
-      const { skills_exam_answers: _answers, ...rest } = update;
-      void _answers;
-      update = rest;
-      continue;
-    }
+    if (error) Sentry.captureMessage("Cleaner application database write failed", {
+      level: "error",
+      tags: { database_error_code: error.code },
+    });
+    application = data;
     break;
   }
-  if (updateError) {
-    return NextResponse.json({ error: updateError.message }, { status: 400 });
-  }
-
-  const homePrefix = ukOutwardCode(value.home_base);
-  const areaPrefixes = Array.from(
-    new Set(
-      [
-        homePrefix,
-        ukOutwardCode(value.home_base),
-        ...value.working_areas.map((item) => ukOutwardCode(item))]
-        .map((item) => item.trim().toUpperCase())
-        .filter(Boolean),
-    ),
-  );
-  if (areaPrefixes.length === 0) {
+  if (!application) {
     return NextResponse.json(
-      { error: "Add a home postcode or coverage area." },
-      { status: 400 },
+      { error: "Couldn’t save your application. Your draft is still available. Try again." },
+      { status: 503 },
     );
   }
+  if (!application.submitted) return applicationReceipt(application);
+  const applicationReference = application.application_reference;
+  if (!applicationReference) return applicationReceipt(application);
 
-  await Promise.all([
-    admin
-      .from("profiles")
-      .update({
-        avatar_url: value.headshot_url,
-        full_name: value.full_name,
-        phone: value.phone,
-      })
-      .eq("id", user.id),
-    admin.from("cleaner_services").delete().eq("cleaner_id", user.id),
-    admin.from("cleaner_working_areas").delete().eq("cleaner_id", user.id),
-    admin.from("cleaner_availability").delete().eq("cleaner_id", user.id),
-  ]);
-  await Promise.all([
-    admin.from("cleaner_services").insert(
-      value.services.map((service_type) => ({
-        cleaner_id: user.id,
-        service_type,
-      })),
-    ),
-    admin.from("cleaner_working_areas").insert(
-      areaPrefixes.map((postcode_prefix) => ({
-        cleaner_id: user.id,
-        latitude:
-          postcode_prefix === homePrefix ? value.home_base_lat : null,
-        longitude:
-          postcode_prefix === homePrefix ? value.home_base_lng : null,
-        postcode_prefix,
-      })),
-    ),
-    admin.from("cleaner_availability").insert(
-      flattenAvailability(value.availability).map((row) => ({
-        ...row,
-        cleaner_id: user.id,
-      })),
-    ),
-  ]);
-
-  const { data: admins } = await admin
+  const { data: admins } = await Promise.resolve(admin
     .from("profiles")
     .select("id")
-    .eq("role", "admin");
-  await admin.from("notifications").insert([
+    .eq("role", "admin")).catch((error) => {
+      Sentry.captureException(error);
+      return { data: null };
+    });
+  await Promise.resolve(admin.from("notifications").insert([
     ...(admins ?? []).map((recipient) => ({
       body: `${value.full_name} booked a 30-minute onboarding call for ${interviewWhen}.`,
       data: { cleaner_id: user.id },
@@ -908,14 +899,14 @@ export async function POST(request: Request) {
       type: "interview_booked",
       user_id: user.id,
     },
-  ]);
+  ])).catch((error) => Sentry.captureException(error));
   await createInAppNotification(
     user.id,
     "cleaner_application_submitted",
     "Application submitted",
     `Thanks, your application ${applicationReference} is under review. You can track progress in your dashboard.`,
     { application_reference: applicationReference },
-  );
+  ).catch((error) => Sentry.captureException(error));
   try {
     const { data: pushProfile } = await admin
       .from("profiles")
@@ -936,12 +927,12 @@ export async function POST(request: Request) {
   } catch (pushError) {
     Sentry.captureException(pushError);
   }
-  await admin.from("admin_alert_queue").insert({
+  await Promise.resolve(admin.from("admin_alert_queue").insert({
     body: `${value.full_name} applied to clean with Mundoria and booked a 30-minute onboarding call for ${interviewWhen}. Please review their documents before the call.`,
     data: { cleanerName: value.full_name, cleaner_id: user.id, name: value.full_name },
     title: "A cleaner has applied",
     type: "cleaner_application",
-  });
+  })).catch((error) => Sentry.captureException(error));
 
   try {
     if (process.env.RESEND_API_KEY && profile.email) {
@@ -1035,12 +1026,19 @@ export async function POST(request: Request) {
   // Then the full picture: documents, answers, areas, availability.
   await syncCleanerToZoho(user.id);
 
-  return NextResponse.json({
-    application_reference: applicationReference,
-    success: true,
-  });
+  return applicationReceipt(application);
 }
 
-function firstValidationMessage(error: z.ZodError) {
-  return error.issues[0]?.message ?? "Complete every onboarding step.";
+type ApplicationReceipt = {
+  application_reference: string | null;
+  interview_scheduled_at: string | null;
+  submitted: boolean;
+};
+
+function applicationReceipt(application: Omit<ApplicationReceipt, "submitted">) {
+  return NextResponse.json({
+    application_reference: application.application_reference,
+    interview_scheduled_at: application.interview_scheduled_at,
+    success: true,
+  });
 }

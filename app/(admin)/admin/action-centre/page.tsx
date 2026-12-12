@@ -494,7 +494,7 @@ export default async function ActionCentrePage({
             </span>
             <p className="font-medium">
               {statusFilter === "active"
-                ? "All clear — nothing needs attention"
+                ? "All clear. Nothing needs attention"
                 : "Nothing here yet"}
             </p>
             <p className="max-w-sm text-sm text-muted-foreground">

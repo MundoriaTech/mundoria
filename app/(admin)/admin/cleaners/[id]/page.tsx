@@ -25,8 +25,7 @@ import {
   UserActivityTimeline,
   type UserActivityRow,
 } from "@/components/admin/user-activity-timeline";
-import { TierBadge } from "@/components/cleaner/tier-badge";
-import { MedallionAvatar } from "@/components/shared/medallion-avatar";
+import { UserAvatar } from "@/components/shared/user-avatar";
 import {
   getHardDeleteEligibility,
   hardDeleteBlockMessage,
@@ -55,7 +54,7 @@ import { bookingServiceName, formatMoney } from "@/lib/customer/services";
 import { CustomerCommunicationsPanel } from "@/components/admin/customer-communications-panel";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createServerClient } from "@/lib/supabase/server";
-import type { CleanerTier, InterviewStatus } from "@/types/cleaner";
+import type { InterviewStatus } from "@/types/cleaner";
 
 export default async function AdminCleanerPage({
   params,
@@ -82,7 +81,6 @@ export default async function AdminCleanerPage({
     { data: profile },
     { data: cleaner },
     { data: history },
-    { data: medallionEvents },
     { data: bookings },
     { data: ratings },
     { data: activity },
@@ -102,11 +100,6 @@ export default async function AdminCleanerPage({
       .select("*")
       .eq("cleaner_id", params.id)
       .order("month", { ascending: false }),
-    admin
-      .from("cleaner_medallion_events")
-      .select("*")
-      .eq("cleaner_id", params.id)
-      .order("created_at", { ascending: false }),
     admin
       .from("bookings")
       .select("*")
@@ -164,6 +157,15 @@ export default async function AdminCleanerPage({
     loadCleanerPerformance(params.id),
   ]);
   if (!profile || !cleaner) notFound();
+  let draftUploadCount: number | null | undefined;
+  if (tab === "overview" && !cleaner.onboarding_complete) {
+    const { data: files, error } = await admin.storage
+      .from("cleaner-documents")
+      .list(profile.id, { limit: 100 });
+    // Show that the supporting files arrived without treating them as
+    // submitted documents or exposing their filenames in the draft summary.
+    draftUploadCount = error ? null : (files ?? []).filter((file) => file.id).length;
+  }
   const pipelineStage = cleanerPipelineStage({
     ...cleaner,
     created_at: profile.created_at,
@@ -245,7 +247,7 @@ export default async function AdminCleanerPage({
 
   const reviewLabel = verificationLifecycleLabel;
   // Quiz history for the Decide panel: attempts and topics to go over.
-  const examAttempts = await listSkillsExamAttempts(admin, params.id);
+  const examAttempts = await listSkillsExamAttempts(admin, params.id).catch(() => []);
   const passIndex = examAttempts.findIndex((attempt) => attempt.passed);
   const examHistory = examAttempts.length
     ? {
@@ -289,19 +291,17 @@ export default async function AdminCleanerPage({
   return (
     <div className="space-y-5 sm:space-y-6">
       <div className="flex items-start gap-3 sm:gap-4">
-        <MedallionAvatar
-          avatarUrl={profile.avatar_url}
+        <UserAvatar
           name={profile.full_name}
           seed={profile.id}
           size="lg"
-          tier={cleaner.tier as CleanerTier}
+          url={profile.avatar_url}
         />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2 sm:gap-3">
             <h1 className="break-words text-2xl font-semibold tracking-tight sm:text-3xl">
               {profile.full_name}
             </h1>
-            <TierBadge size="sm" tier={cleaner.tier as CleanerTier} />
             <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-foreground">
               {adminCleanerStatusLabel(cleaner.status)}
             </span>
@@ -368,14 +368,19 @@ export default async function AdminCleanerPage({
         bio={cleaner.bio}
         cleanerId={params.id}
         currentStatus={cleaner.status}
-        currentTier={cleaner.tier as CleanerTier}
         documentChecks={[
-          {
-            done: Boolean(cleaner.national_insurance_number),
+          cleaner.national_insurance_number ? {
+            done: true,
             label: "National Insurance",
-            detail: cleaner.national_insurance_number
-              ? cleaner.national_insurance_number
-              : "Not started",
+            detail: "Provided",
+          } : {
+            done:
+              cleaner.utr_document_status === "verified" ||
+              (!cleaner.utr_document_url && Boolean(cleaner.utr_number)),
+            label: "UTR",
+            detail: reviewLabel(cleaner.utr_document_status, cleaner.utr_path, {
+              kind: "utr",
+            }),
           },
           {
             // Checklist shows real progress. Optional uploads that were never
@@ -384,6 +389,13 @@ export default async function AdminCleanerPage({
             label: "DBS",
             detail: reviewLabel(cleaner.dbs_document_status, cleaner.dbs_path, {
               kind: "dbs",
+            }),
+          },
+          {
+            done: cleaner.insurance_status === "verified",
+            label: "Insurance",
+            detail: reviewLabel(cleaner.insurance_status, cleaner.insurance_path, {
+              kind: "insurance",
             }),
           },
           {
@@ -424,7 +436,6 @@ export default async function AdminCleanerPage({
         interviewStatus={
           (cleaner.interview_status as InterviewStatus | null) ?? "not_started"
         }
-        medallionScore={cleaner.medallion_score ?? 0}
         skillsAssessmentStatus={
           (cleaner.skills_assessment_status as string | null) ?? null
         }
@@ -438,6 +449,7 @@ export default async function AdminCleanerPage({
 
       <DocumentChecksSection
         cleanerId={params.id}
+        draftUploadCount={draftUploadCount}
         items={[
           {
             detail: [
@@ -753,7 +765,7 @@ export default async function AdminCleanerPage({
             : null
         }
         transportMode={cleaner.transport_mode}
-        nationalInsuranceNumber={cleaner.national_insurance_number ?? null}
+        nationalInsuranceProvided={Boolean(cleaner.national_insurance_number)}
         utrNumber={cleaner.utr_number}
         utrPath={cleaner.utr_path}
         workingRadiusKm={cleaner.working_radius_km ?? 0}
@@ -763,22 +775,10 @@ export default async function AdminCleanerPage({
       <UserActivityTimeline events={(activity ?? []) as UserActivityRow[]} />
 
       <PagedHistoryTable
-        headers={["Date", "Event", "Score", "Tier change", "Notes"]}
-        rows={(medallionEvents ?? []).map((item) => [
-          ukDate(item.created_at),
-          item.event_type.replaceAll("_", " "),
-          `${item.score_before ?? "-"} → ${item.score_after ?? "-"}`,
-          `${item.tier_before ?? "-"} → ${item.tier_after ?? "-"}`,
-          item.notes ?? "-",
-        ])}
-        title="Account history"
-      />
-      <PagedHistoryTable
-        headers={["Month", "Score", "Tier change", "Jobs"]}
+        headers={["Month", "Score", "Jobs"]}
         rows={(history ?? []).map((item) => [
           item.month,
           item.total_score,
-          `${item.tier_before} → ${item.tier_after}`,
           item.jobs_completed,
         ])}
         title="Performance history"
@@ -794,11 +794,10 @@ export default async function AdminCleanerPage({
         title="Booking history"
       />
       <PagedHistoryTable
-        headers={["Date", "Mood", "Internal score", "Status", "Comment"]}
+        headers={["Date", "Mood", "Status", "Comment"]}
         rows={(ratings ?? []).map((item) => [
           ukDate(item.created_at),
           item.mood ?? item.overall_score,
-          item.internal_score ?? "-",
           item.application_status ?? "applied",
           item.comment ?? "-",
         ])}

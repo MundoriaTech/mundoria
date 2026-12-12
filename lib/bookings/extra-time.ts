@@ -7,7 +7,7 @@ import {
   sendPushNotification,
   sendSMS,
 } from "@/lib/notifications/send";
-import { extraTimeCleanerPence } from "@/lib/payments/cleaner-pay";
+import { cleanerHourlyPay, extraTimeCleanerPence } from "@/lib/payments/cleaner-pay";
 import { addPayoutAmount, chargeIdOf, chargeSavedCard } from "@/lib/payments/service";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { CleaningStandard, ServiceType } from "@/types/customer";
@@ -229,7 +229,7 @@ export async function adminAddExtraTime({
 
 /**
  * Charge every approved, uncharged extension on a booking as one payment
- * and add the cleaner's share (less the booking's commission) to their
+ * and add the hourly cleaner pay, including booked supplies, to their
  * payout. Called after the main capture, or straight away when time is
  * approved after the visit was already charged.
  */
@@ -243,7 +243,7 @@ export async function chargeApprovedExtraTime(bookingId: string) {
       .eq("status", "approved"),
     admin
       .from("bookings")
-      .select("customer_id,cleaner_id,cleaner_hourly_rate_pence,stripe_payment_method_id")
+      .select("customer_id,cleaner_id,cleaner_hourly_rate_pence,service_type,stripe_payment_method_id,booking_add_ons(add_on_id)")
       .eq("id", bookingId)
       .single(),
   ]);
@@ -275,10 +275,13 @@ export async function chargeApprovedExtraTime(bookingId: string) {
         cleanerId: booking.cleaner_id as string,
         grossPence: total,
         kind: "extra_time",
-        // The cleaner earns their hourly rate for the extra time, not a share of the charge.
         netPence: extraTimeCleanerPence(
           minutes,
-          booking.cleaner_hourly_rate_pence as number | null,
+          cleanerHourlyPay({
+            addOnIds: booking.booking_add_ons.map((item) => item.add_on_id),
+            hourlyRatePence: booking.cleaner_hourly_rate_pence,
+            serviceType: booking.service_type,
+          }).total,
         ),
       });
     }

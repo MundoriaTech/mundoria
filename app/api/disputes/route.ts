@@ -65,6 +65,10 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Booking not found." }, { status: 404 });
   }
 
+  if (value.rating_id && booking.cleaner_id !== user.id) {
+    return NextResponse.json({ error: "Only the rated cleaner can dispute this rating." }, { status: 403 });
+  }
+
   const { data: created, error } = await admin.from("disputes").insert({
     booking_id: value.booking_id,
     category_path: value.category_path,
@@ -87,6 +91,28 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: error.message }, { status: 400 });
   }
 
+  if (value.rating_id) {
+    const { data: heldRating, error: ratingError } = await admin
+      .from("ratings")
+      .update({ application_status: "disputed" })
+      .eq("id", value.rating_id)
+      .eq("booking_id", booking.id)
+      .eq("cleaner_id", user.id)
+      .eq("application_status", "pending_hold")
+      .gt("dispute_deadline", new Date().toISOString())
+      .select("id")
+      .maybeSingle();
+
+    if (ratingError || !heldRating) {
+      const { error: cleanupError } = await admin.from("disputes").delete().eq("id", created.id);
+      const failure = ratingError ?? cleanupError;
+      return NextResponse.json(
+        { error: failure?.message ?? "This rating is no longer open for dispute." },
+        { status: failure ? 500 : 409 },
+      );
+    }
+  }
+
   // A customer's dispute about a visit pauses the next-day charge until an
   // admin resolves it (resolving restarts it; a refund releases the hold).
   if (
@@ -102,14 +128,6 @@ export async function POST(request: Request) {
         payment_capture_scheduled_for: null,
       })
       .eq("id", booking.id);
-  }
-
-  if (value.rating_id) {
-    await admin
-      .from("ratings")
-      .update({ application_status: "disputed" })
-      .eq("id", value.rating_id)
-      .eq("application_status", "pending_hold");
   }
 
   // Booking disputes (not a cleaner challenging a rating) go on the customer's Contact.

@@ -36,7 +36,7 @@ export async function GET(request: Request, { params }: { params: { id: string }
       admin.from("profiles").select("full_name,avatar_url").eq("id", params.id).maybeSingle(),
       admin
         .from("cleaner_profiles")
-        .select("bio,rating,total_jobs,years_experience,tier,dbs_verified,id_verified,references_verified")
+        .select("bio,rating,total_jobs,years_experience,dbs_verified,id_verified,references_verified")
         .eq("id", params.id)
         .maybeSingle(),
       admin
@@ -48,6 +48,7 @@ export async function GET(request: Request, { params }: { params: { id: string }
         .from("ratings")
         .select("overall_score,comment,highlights,created_at,customer:profiles!ratings_customer_id_fkey(full_name)")
         .eq("cleaner_id", params.id)
+        .eq("application_status", "applied")
         .order("created_at", { ascending: false })
         .limit(20),
       admin
@@ -73,7 +74,6 @@ export async function GET(request: Request, { params }: { params: { id: string }
       services: Array.from(
         new Set((services ?? []).map((row) => serviceDefinition(row.service_type).label)),
       ),
-      tier: cleaner?.tier ?? null,
       verified: Boolean(cleaner?.dbs_verified && cleaner?.id_verified),
       yearsExperience: cleaner?.years_experience ?? null,
     },

@@ -14,7 +14,7 @@ import {
 import type { InfoRequest } from "@/lib/cleaner/info-request";
 import { formatInterviewSlot } from "@/lib/cleaner/interview-slots";
 import { cn } from "@/lib/utils";
-import type { CleanerTier, InterviewStatus } from "@/types/cleaner";
+import type { InterviewStatus } from "@/types/cleaner";
 
 const STATUS_AFTER: Record<string, string> = {
   approve: "certified",
@@ -35,13 +35,11 @@ export function CleanerReviewPanel({
   bio,
   cleanerId,
   currentStatus,
-  currentTier,
   documentChecks = [],
   infoRequest = null,
   onboardingComplete = true,
   interviewScheduledAt = null,
   interviewStatus,
-  medallionScore,
   skillsAssessmentStatus = null,
   skillsExamPassed,
   skillsExamHistory = null,
@@ -55,14 +53,12 @@ export function CleanerReviewPanel({
   bio: string | null;
   cleanerId: string;
   currentStatus: string;
-  currentTier: CleanerTier;
   documentChecks?: Array<{ detail: string; done: boolean; label: string }>;
   /** The latest "Request more info" and the cleaner's reply, if any. */
   infoRequest?: InfoRequest | null;
   onboardingComplete?: boolean;
   interviewScheduledAt?: string | null;
   interviewStatus: InterviewStatus;
-  medallionScore: number;
   skillsAssessmentStatus?: string | null;
   skillsExamPassed: boolean;
   /** Server-marked quiz attempts: how they got on and what to go over. */
@@ -87,13 +83,11 @@ export function CleanerReviewPanel({
   const [restrictNote, setRestrictNote] = useState("");
   const [status, setStatus] = useState(currentStatus);
   const [interview, setInterview] = useState(interviewStatus);
-  const [tier, setTier] = useState<CleanerTier>(currentTier);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const noteOk = (note: string) => note.trim().length >= 3;
 
   useEffect(() => setStatus(currentStatus), [currentStatus]);
-  useEffect(() => setTier(currentTier), [currentTier]);
   useEffect(() => setInterview(interviewStatus), [interviewStatus]);
 
   async function act(action: string, note = "") {
@@ -153,7 +147,6 @@ export function CleanerReviewPanel({
       body: JSON.stringify({
         action,
         ...(reason ? { reason } : {}),
-        tier,
       }),
       headers: { "Content-Type": "application/json" },
       method: "POST",
@@ -167,7 +160,6 @@ export function CleanerReviewPanel({
 
     const nextStatus = STATUS_AFTER[action];
     if (nextStatus) setStatus(nextStatus);
-    if (action === "approve") setTier("silver");
     if (action === "complete_interview") setInterview("completed");
     if (action === "fail_interview") setInterview("failed");
     if (action === "reopen_interview") setInterview("awaiting");
@@ -252,8 +244,7 @@ export function CleanerReviewPanel({
         <p className="mt-3 text-sm text-muted-foreground">
           {yearsExperience} years experience
         </p>
-        <div className="mt-5 grid grid-cols-2 gap-2 text-center sm:gap-3">
-          <Metric label="Score" value={medallionScore} />
+        <div className="mt-5 w-fit text-center">
           <Metric label="Jobs" value={totalJobs} />
         </div>
 
@@ -383,7 +374,7 @@ export function CleanerReviewPanel({
               ? `Already ${adminCleanerStatusLabel(status).toLowerCase()}`
               : wasOffLive
                 ? "Puts them back on live jobs. Their documents must still be approved."
-                : "Every uploaded document must be approved first. They start on silver."
+                : "Every uploaded document must be approved first."
           }
         >
           {!isCertified ? (

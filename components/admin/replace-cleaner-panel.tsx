@@ -7,7 +7,6 @@ import { ActionError } from "@/components/shared/action-error";
 import { useFeedback } from "@/components/shared/feedback-provider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { humanize } from "@/lib/admin/format";
 
 type Eligible = {
   cleanerId: string;
@@ -16,7 +15,6 @@ type Eligible = {
   preferred: boolean;
   reliability: number;
   score: number;
-  tier: string;
 };
 
 type Ineligible = {
@@ -25,7 +23,6 @@ type Ineligible = {
   distanceMetres: number | null;
   reasonLabels: string[];
   reliability: number;
-  tier: string;
 };
 
 function miles(metres: number | null) {
@@ -142,7 +139,7 @@ export function ReplaceCleanerPanel({ bookingId }: { bookingId: string }) {
       <Input
         className="mt-3"
         onChange={(event) => setNote(event.target.value)}
-        placeholder="Required note — why this cleaner?"
+        placeholder="Required note: why this cleaner?"
         value={note}
       />
 
@@ -172,7 +169,7 @@ export function ReplaceCleanerPanel({ bookingId }: { bookingId: string }) {
                       ) : null}
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      {humanize(row.tier)} · reliability {row.reliability} ·{" "}
+                      Reliability {row.reliability} ·{" "}
                       {miles(row.distanceMetres)}
                     </p>
                   </div>

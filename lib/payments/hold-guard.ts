@@ -10,9 +10,10 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { noteBookingInZoho } from "@/lib/zoho/booking-notes";
 
 /**
- * Stripe uncaptured card holds typically expire after ~7 days. We alert while
- * there is still time, chase missing checkouts (capture only schedules after
- * checkout), and sync Mundoria when Stripe releases a hold.
+ * Stripe uncaptured card holds typically expire after ~7 days. Capture is
+ * scheduled for the day after the booked visit (not gated on check-in/out).
+ * We still alert on ageing holds, chase missing checkouts for ops evidence,
+ * and sync Mundoria when Stripe releases a hold.
  */
 
 export const HOLD_ALERT_AFTER_DAYS = 5;
@@ -115,7 +116,7 @@ export async function syncCanceledHeldPaymentIntent(input: {
     detail: `The £${(Number(booking.amount_total ?? 0) / 100).toFixed(2)} card hold for the visit on ${booking.scheduled_date} was released by Stripe before Mundoria charged it. Confirm whether the clean happened, then send a payment link or write the amount off.`,
     dueAt: null,
     priority: "urgent",
-    title: "Card hold expired — money returned to customer",
+    title: "Card hold expired. Money returned to customer",
     type: "hold_expired",
   });
 
@@ -198,7 +199,7 @@ export async function chaseOverdueCheckout(bookingId: string) {
     cleaner_id: booking.cleaner_id,
     decision: "checkout_overdue_alert",
     reasons: {
-      note: "Visit start passed without cleaner checkout; capture cannot be scheduled.",
+      note: "Visit start passed without cleaner checkout.",
     },
   });
 
@@ -207,20 +208,20 @@ export async function chaseOverdueCheckout(bookingId: string) {
     booking.cleaner_id,
     "job_reminder",
     "Please check out of your Mundoria visit",
-    "Your visit time has passed and checkout is still missing. Check out in the app so the customer can be charged correctly.",
+    "Your visit time has passed and checkout is still missing. Check out in the app so the visit is marked finished.",
     { booking_id: bookingId },
   ).catch(() => undefined);
   await sendPushNotification(
     booking.cleaner_id,
     "Please check out",
-    "Your Mundoria visit still needs checkout so payment can be taken.",
+    "Your Mundoria visit still needs checkout so the job is marked finished.",
     { booking_id: bookingId },
   ).catch(() => undefined);
 
   await alertAdmins(
     "payment_failed",
     "Cleaner checkout overdue",
-    `${cleaner?.full_name ?? "A cleaner"} has not checked out of a visit that should already be finished. Without checkout the card hold can expire and the money goes back to the customer.`,
+    `${cleaner?.full_name ?? "A cleaner"} has not checked out of a visit that should already be finished. Payment still runs the day after the booked visit; checkout is needed for completion records.`,
     { booking_id: bookingId },
   );
 

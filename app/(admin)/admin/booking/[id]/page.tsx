@@ -47,7 +47,7 @@ import {
 } from "@/lib/customer/services";
 import { PaymentConsole } from "@/components/admin/payment-console";
 import { CleanerPayPanel } from "@/components/admin/cleaner-pay-panel";
-import { CLEANER_HOURLY_RATE_PENCE, paidCleanerHours } from "@/lib/payments/cleaner-pay";
+import { bookedDurationHours, cleanerHourlyPay, paidCleanerHours } from "@/lib/payments/cleaner-pay";
 import { requireAdmin } from "@/lib/admin/auth";
 import { hasPermission } from "@/lib/admin/permissions";
 import { availableTransitions } from "@/lib/bookings/transitions";
@@ -63,7 +63,7 @@ export default async function AdminBookingPage({ params }: { params: { id: strin
     { data: timeline },
     { data: messages },
     { data: cleaners },
-    { data: addOns },
+    { data: addOns, error: addOnsError },
     { data: team },
     { data: offers },
     reserves,
@@ -103,11 +103,11 @@ export default async function AdminBookingPage({ params }: { params: { id: strin
   const canChangeCleanerPay = adminAuth
     ? hasPermission(adminRolesOf(adminAuth.profile), "payouts:execute")
     : false;
-  const { count: cleanerPayoutItems } = await admin
-    .from("payout_items")
-    .select("id", { count: "exact", head: true })
-    .eq("booking_id", params.id)
-    .neq("kind", "tip");
+  const [cleanerPayoutItems, fixedCleanerPayments] = await Promise.all([
+    admin.from("payout_items").select("id", { count: "exact", head: true }).eq("booking_id", params.id).neq("kind", "tip"),
+    admin.from("booking_cleaner_pay_overrides").select("pay_pence").eq("booking_id", params.id),
+  ]);
+  const fixedPayments = (fixedCleanerPayments.data ?? []).map((row) => Number(row.pay_pence));
   const statusOptions = availableTransitions(booking);
   const [{ data: promo }, { data: preferredCleaner }, { data: preparer }, { data: redeemedCallback }, { data: cancelledBy }] = await Promise.all([
     booking.promo_code_id
@@ -341,7 +341,7 @@ export default async function AdminBookingPage({ params }: { params: { id: strin
     recommendation ? ["Recommendation", recommendation] : null,
     extraNotes ? ["Customer notes", extraNotes] : null,
   ].filter((row): row is [string, string] => Boolean(row));
-  const { data: extraTime } = await admin
+  const { data: extraTime, error: extraTimeError } = await admin
     .from("booking_time_extensions").select("id,minutes,amount_pence,reason,status,created_at,decided_at").eq("booking_id", params.id).order("created_at", { ascending: false });
   const pricing = await loadServicePricing();
   const sessionHours = Math.max(0, (durationHours ?? 0) - offerHours);
@@ -851,23 +851,29 @@ export default async function AdminBookingPage({ params }: { params: { id: strin
         bookingId={params.id}
         canChange={canChangeCleanerPay}
         cleanerPence={Number(booking.amount_cleaner ?? 0)}
-        customRatePence={
-          booking.cleaner_hourly_rate_pence != null ? Number(booking.cleaner_hourly_rate_pence) : null
-        }
+        fixedPayments={fixedPayments}
         isRecurring={Boolean(booking.is_recurring)}
         locked={
-          booking.status === "cancelled"
-            ? "This booking is cancelled, so its pay can't be changed."
-            : (cleanerPayoutItems ?? 0) > 0
-              ? "The cleaner's pay for this visit is already in a payout, so it can't be changed here."
-              : null
+          cleanerPayoutItems.error || fixedCleanerPayments.error || addOnsError || extraTimeError
+            ? "Cleaner pay details could not be loaded. Reload the booking to edit pay."
+            : fixedPayments.length > 0
+              ? "A fixed cleaner payment applies to this visit."
+              : ["cancelled", "no_show"].includes(booking.status)
+                ? "Restore the visit before changing cleaner pay."
+                : ["released", "refunded"].includes(booking.payment_status) || (cleanerPayoutItems.count ?? 0) > 0
+                  ? "Payment has already been captured or cleaner pay has entered a payout."
+                  : null
         }
         paidHours={paidCleanerHours({
           allocatedCleaners: booking.allocated_cleaners,
           cleanerHours: booking.cleaner_hours,
-          estimatedDurationHours: booking.estimated_duration_hours,
+          estimatedDurationHours: bookedDurationHours(booking.estimated_duration_hours, extraTime ?? []),
         })}
-        standardRatePence={CLEANER_HOURLY_RATE_PENCE}
+        pay={cleanerHourlyPay({
+          addOnIds: addOnRows.map((row) => row.add_on_id),
+          hourlyRatePence: booking.cleaner_hourly_rate_pence,
+          serviceType: booking.service_type,
+        })}
         teamSize={Math.max(1, Number(booking.allocated_cleaners ?? 1) || 1)}
       />
       <PaymentConsole bookingId={params.id} canRefundMoney={canRefundMoney} />

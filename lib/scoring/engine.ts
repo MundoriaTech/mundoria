@@ -1,6 +1,5 @@
 import { endOfMonth, startOfMonth, subMonths } from "date-fns";
 
-import { sendPushNotification } from "@/lib/notifications/send";
 import {
   isCleanerAttributedCancel,
   tallyFaultBreakdown,
@@ -29,8 +28,9 @@ export async function calculateCleanerScores(referenceDate = new Date()) {
           .lte("scheduled_date", to.toISOString().slice(0, 10)),
         admin
           .from("ratings")
-          .select("overall_score,created_at")
+          .select("overall_score")
           .eq("cleaner_id", cleaner.id)
+          .eq("application_status", "applied")
           .gte("created_at", from.toISOString())
           .lte("created_at", to.toISOString()),
         admin
@@ -94,19 +94,6 @@ export async function calculateCleanerScores(referenceDate = new Date()) {
       onTimeScore * 0.2 +
       acceptanceScore * 0.15 +
       cancellationScore * 0.15;
-    const totalJobs = Number(cleaner.total_jobs ?? 0);
-    const tier =
-      totalScore >= 90 &&
-      averageRating >= 4.9 &&
-      totalJobs >= 60 &&
-      Number(cleaner.no_show_count) === 0
-        ? "rose_gold"
-        : totalScore >= 75 && averageRating >= 4.7 && totalJobs >= 30
-          ? "gold"
-          : totalScore >= 60 && averageRating >= 4.3 && totalJobs >= 10
-            ? "silver"
-            : "bronze";
-
     const lifetimeFault = tallyFaultBreakdown(lifetimeCancels ?? []);
     const cleanerFaultCancelCount =
       lifetimeFault.cleaner + Number(cleaner.no_show_count ?? 0);
@@ -118,8 +105,6 @@ export async function calculateCleanerScores(referenceDate = new Date()) {
         cleaner_fault_cancel_count: cleanerFaultCancelCount,
         on_time_rate: onTimeScore,
         performance_score: totalScore,
-        rating: averageRating,
-        tier,
       })
       .eq("id", cleaner.id);
     await admin.from("performance_history").upsert(
@@ -134,26 +119,15 @@ export async function calculateCleanerScores(referenceDate = new Date()) {
         on_time_score: onTimeScore,
         platform_fault_cancels: fault.platform,
         rating_score: ratingScore,
-        tier_after: tier,
-        tier_before: cleaner.tier,
         total_score: totalScore,
         unspecified_fault_cancels: fault.unspecified,
       },
       { onConflict: "cleaner_id,month" },
     );
-    if (tier !== cleaner.tier) {
-      await sendPushNotification(
-        cleaner.id,
-        "Your Mundoria tier changed",
-        `You are now ${tier}. Your latest performance score is ${totalScore.toFixed(1)}.`,
-        { tier, total_score: totalScore },
-      );
-    }
     results.push({
       cleanerFaultCancels,
       cleanerId: cleaner.id,
       fault,
-      tier,
       totalScore,
     });
   }

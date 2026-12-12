@@ -1,6 +1,5 @@
 import type { Address, Booking, ServiceType } from "@/types/customer";
 
-export type CleanerTier = "bronze" | "silver" | "gold" | "rose_gold" | "elite";
 export type CleanerStatus =
   | "pending"
   | "in_training"
@@ -26,12 +25,9 @@ export interface CleanerProfile {
   id: string;
   bio: string | null;
   years_experience: number | null;
-  tier: CleanerTier;
   performance_score: number;
   rating: number;
   total_jobs: number;
-  medallion_score: number;
-  medallion_under_review_at: string | null;
   acceptance_rate: number;
   on_time_rate: number;
   cancellation_count: number;
@@ -56,7 +52,6 @@ export interface CleanerProfile {
   id_document_status: DocumentReviewStatus;
   headshot_url: string | null;
   headshot_status: DocumentReviewStatus;
-  national_insurance_number: string | null;
   utr_number: string | null;
   utr_verified: boolean;
   utr_path: string | null;
@@ -166,6 +161,8 @@ export interface CleanerAvailability {
 }
 
 export interface CleanerJob extends Booking {
+  booking_add_ons?: { add_on_id: string }[];
+  booking_time_extensions?: { minutes: number; status: string }[];
   address?: Address | null;
   customer?: {
     full_name: string;
@@ -181,8 +178,6 @@ export interface PerformanceHistory {
   month: string;
   total_score: number;
   jobs_completed: number;
-  tier_before: CleanerTier;
-  tier_after: CleanerTier;
 }
 
 export type RatingMood = "excellent" | "good" | "fair" | "bad" | "awful";
@@ -191,29 +186,6 @@ export type RatingApplicationStatus =
   | "disputed"
   | "applied"
   | "voided";
-
-export interface CleanerMedallionEvent {
-  id: string;
-  cleaner_id: string;
-  rating_id: string | null;
-  changed_by: string | null;
-  event_type:
-    | "rating_applied"
-    | "rating_voided"
-    | "tier_changed"
-    | "manual_adjustment"
-    | "certification_passed"
-    | "certification_failed"
-    | "under_review";
-  score_delta: number;
-  score_before: number | null;
-  score_after: number | null;
-  tier_before: CleanerTier | null;
-  tier_after: CleanerTier | null;
-  notes: string | null;
-  metadata: Record<string, unknown>;
-  created_at: string;
-}
 
 export interface Payout {
   id: string;

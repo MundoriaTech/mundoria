@@ -117,9 +117,17 @@ export const SIGNED_OUT_JOURNEYS: Journey[] = [
   {
     expectMarker: "login-form-cleaner",
     expectPath: "/login/cleaner",
+    expectRedirectTo: "/cleaner/dashboard",
     id: "cleaner-dashboard",
     start: "/cleaner/dashboard",
     title: "Cleaner opens their dashboard",
+  },
+  {
+    expectMarker: "signup-form",
+    expectPath: "/signup/cleaner",
+    id: "cleaner-signup",
+    start: "/signup/cleaner",
+    title: "Start a cleaner application",
   },
   {
     expectMarker: "login-form-admin",

@@ -258,8 +258,9 @@ export async function recordCheckout({
 }
 
 /**
- * The visit is done: make sure the held payment is captured next day (UK).
- * Safe to call more than once. Alerts admins if there's no hold to capture.
+ * The visit is done: make sure the held payment has a next-day UK capture time
+ * (normally already set when the hold was placed). Safe to call more than once.
+ * Alerts admins if there's no hold to capture.
  */
 export async function ensureCaptureScheduled(
   bookingId: string,

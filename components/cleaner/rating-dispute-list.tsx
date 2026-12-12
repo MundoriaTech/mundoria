@@ -27,7 +27,7 @@ export function RatingDisputeList({ ratings }: { ratings: HeldRating[] }) {
       <SectionHeading title="Ratings open for dispute" />
       <p className="m-0 text-[14px] leading-5 text-[#5F5F66]">
         Bad or awful feedback is held for 48 hours before it affects your
-        medallion score. Dispute anything you believe is unfair.
+        customer rating. Dispute anything you believe is unfair.
       </p>
       <div className="flex flex-col gap-1.5">
         {ratings.map((rating) => (

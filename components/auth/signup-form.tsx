@@ -187,6 +187,7 @@ export function SignupForm({
   async function resendOtp() {
     if (!otpEmail) return;
     setFormError(null);
+    setOtpNotice(null);
     setOtpBusy(true);
     try {
       const response = await fetch("/api/auth/signup/resend-otp", {
@@ -200,6 +201,7 @@ export function SignupForm({
       }
       setOtpNotice(result.message ?? "We sent a new code.");
       setOtpDevCode(result.devCode ?? null);
+      setOtpCode("");
     } catch (error) {
       setFormError(
         error instanceof Error ? error.message : "Unable to resend the code",

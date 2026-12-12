@@ -4,6 +4,7 @@ import { z } from "zod";
 import { SKILLS_EXAM_MAX_FAILS, SKILLS_EXAM_TOPIC_HELP } from "@/lib/cleaner/skills-exam";
 import {
   consecutiveFails,
+  getRecordedSkillsPass,
   listSkillsExamAttempts,
   skillsExamLock,
 } from "@/lib/cleaner/skills-exam-attempts";
@@ -20,11 +21,19 @@ const schema = z.object({
 export async function GET(request: Request) {
   const { user } = await getRequestUser(request);
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  const attempts = await listSkillsExamAttempts(createAdminClient(), user.id);
-  return NextResponse.json({
-    ...skillsExamLock(attempts),
-    passed: attempts[0]?.passed ?? false,
-  });
+  const admin = createAdminClient();
+  const recordedPass = await getRecordedSkillsPass(admin, user.id).catch(() => undefined);
+  if (recordedPass === undefined) {
+    return NextResponse.json({ error: "Couldn’t check your saved skills result." }, { status: 503 });
+  }
+  if (recordedPass) {
+    return NextResponse.json({ lockedUntil: null, passed: true, triesLeft: SKILLS_EXAM_MAX_FAILS });
+  }
+  const attempts = await listSkillsExamAttempts(admin, user.id).catch(() => null);
+  if (!attempts) {
+    return NextResponse.json({ error: "Couldn’t check your skills history." }, { status: 503 });
+  }
+  return NextResponse.json({ ...skillsExamLock(attempts), passed: false });
 }
 
 /**
@@ -41,7 +50,25 @@ export async function POST(request: Request) {
   }
 
   const admin = createAdminClient();
-  const before = await listSkillsExamAttempts(admin, user.id);
+  const recordedPass = await getRecordedSkillsPass(admin, user.id).catch(() => undefined);
+  if (recordedPass === undefined) {
+    return NextResponse.json({ error: "Couldn’t check your saved skills result. Try again." }, { status: 503 });
+  }
+  if (recordedPass) {
+    return NextResponse.json({
+      lockedUntil: null,
+      maxFails: SKILLS_EXAM_MAX_FAILS,
+      passed: true,
+      score: recordedPass.score,
+      total: recordedPass.total,
+      triesLeft: SKILLS_EXAM_MAX_FAILS,
+      weakTopics: [],
+    });
+  }
+  const before = await listSkillsExamAttempts(admin, user.id).catch(() => null);
+  if (!before) {
+    return NextResponse.json({ error: "Couldn’t check your skills history. Try again." }, { status: 503 });
+  }
   const lock = skillsExamLock(before);
   if (lock.lockedUntil) {
     return NextResponse.json({ error: "locked", lockedUntil: lock.lockedUntil }, { status: 423 });

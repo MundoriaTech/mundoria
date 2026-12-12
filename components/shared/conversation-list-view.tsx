@@ -4,7 +4,6 @@ import { ChevronRight, MessageCircle } from "lucide-react";
 import Link from "next/link";
 
 import type { ConversationListItem } from "@/components/shared/conversation-list";
-import { MedallionAvatar } from "@/components/shared/medallion-avatar";
 import {
   ClientPagination,
   usePagedItems,
@@ -51,23 +50,12 @@ export function ConversationListView({
           key={item.bookingId}
         >
           <div className="relative shrink-0">
-            {item.medallionTier ? (
-              <MedallionAvatar
-                avatarUrl={item.avatarUrl}
-                className="h-12 w-12"
-                name={item.title}
-                seed={item.seed ?? item.bookingId}
-                size="sm"
-                tier={item.medallionTier}
-              />
-            ) : (
-              <UserAvatar
-                className="h-12 w-12"
-                name={item.title}
-                seed={item.seed}
-                url={item.avatarUrl}
-              />
-            )}
+            <UserAvatar
+              className="h-12 w-12"
+              name={item.title}
+              seed={item.seed}
+              url={item.avatarUrl}
+            />
             {item.unread ? (
               <span className="pointer-events-none absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-[#F3F4F6] bg-[#524096]" />
             ) : null}

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import { CLEANER_DOCUMENT_LABELS, documentStatusColumn } from "@/lib/cleaner/document-reviews";
+import { CLEANER_DOCUMENT_LABELS, documentStatusColumn, documentVerifiedColumn } from "@/lib/cleaner/document-reviews";
 import { MAX_DBS_DOCUMENT_PAGES, serializeDocumentList } from "@/lib/cleaner/document-urls";
 import { DBS_RENEWAL_YEARS, dbsRenewalDate, documentRenewableEarly } from "@/lib/cleaner/document-due";
 import { openInfoRequest, withInfoResponse } from "@/lib/cleaner/info-request";
@@ -20,6 +20,10 @@ import { getRequestUser } from "@/lib/supabase/request-client";
  * "pending" for an admin to review; everything already approved stays.
  */
 const schema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("headshot"),
+    paths: z.tuple([z.string().trim().min(1)]),
+  }),
   z.object({
     // A new DBS needs its issue date: it's renewed every 3 years from it.
     issued_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
@@ -87,6 +91,8 @@ export async function POST(request: Request) {
   }
 
   const updates: Record<string, unknown> = { [statusColumn]: "pending" };
+  const verifiedColumn = documentVerifiedColumn(input.kind);
+  if (verifiedColumn) updates[verifiedColumn] = false;
   if (input.kind === "right_to_work") {
     const issue = rightToWorkIssue({
       date_of_birth: input.date_of_birth,
@@ -125,7 +131,9 @@ export async function POST(request: Request) {
     if (input.paths.some((path) => !path.startsWith(`${user.id}/`))) {
       return NextResponse.json({ error: "Upload the file again." }, { status: 400 });
     }
-    if (input.kind === "id" || input.kind === "dbs") {
+    if (input.kind === "headshot") {
+      updates.headshot_url = admin.storage.from("avatars").getPublicUrl(input.paths[0]).data.publicUrl;
+    } else if (input.kind === "id" || input.kind === "dbs") {
       updates[input.kind === "id" ? "id_document_url" : "dbs_document_url"] =
         input.paths.length === 1 ? input.paths[0] : JSON.stringify(input.paths);
       if (input.kind === "dbs") {

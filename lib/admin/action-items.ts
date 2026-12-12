@@ -223,7 +223,7 @@ async function captureFailedSignals(): Promise<ActionItemSignal[]> {
       cleanerId: booking.cleaner_id,
       customerId: booking.customer_id,
       dedupeKey: `capture_failed:${booking.id}`,
-      detail: `Capturing the payment failed three times after the visit on ${visitLabel(booking.scheduled_date, booking.scheduled_start_time)}. The clean is done but Mundoria has not been paid — send a payment link or write the amount off.`,
+      detail: `Capturing the payment failed three times after the visit on ${visitLabel(booking.scheduled_date, booking.scheduled_start_time)}. The clean is done but Mundoria has not been paid. Send a payment link or write the amount off.`,
       dueAt: null,
       priority: "high",
       title: "Payment capture failed",
@@ -262,7 +262,7 @@ async function holdExpiringSignals(): Promise<ActionItemSignal[]> {
         cleanerId: booking.cleaner_id,
         customerId: booking.customer_id,
         dedupeKey: `hold_expiring:${booking.id}`,
-        detail: `A £${(Number(booking.amount_total ?? 0) / 100).toFixed(2)} card hold for the visit on ${visitLabel(booking.scheduled_date, booking.scheduled_start_time)} is ${HOLD_ALERT_AFTER_DAYS}+ days old and capture has not been scheduled yet (usually after cleaner checkout). If Stripe’s hold expires, the money goes back to the customer automatically.`,
+        detail: `A £${(Number(booking.amount_total ?? 0) / 100).toFixed(2)} card hold for the visit on ${visitLabel(booking.scheduled_date, booking.scheduled_start_time)} is ${HOLD_ALERT_AFTER_DAYS}+ days old and capture has not been scheduled yet. If Stripe’s hold expires, the money goes back to the customer automatically.`,
         dueAt: expiresAt?.toISOString() ?? null,
         priority: "urgent",
         title: "Card hold nearing Stripe expiry",
@@ -297,7 +297,7 @@ async function holdExpiredSignals(): Promise<ActionItemSignal[]> {
       detail: `The £${(Number(booking.amount_total ?? 0) / 100).toFixed(2)} card hold for the visit on ${visitLabel(booking.scheduled_date, booking.scheduled_start_time)} was released by Stripe before Mundoria charged it. Confirm whether the clean happened, then send a payment link or write the amount off.`,
       dueAt: null,
       priority: "urgent",
-      title: "Card hold expired — money returned to customer",
+      title: "Card hold expired. Money returned to customer",
       type: "hold_expired",
     }));
 }
@@ -337,7 +337,7 @@ async function checkoutOverdueSignals(): Promise<ActionItemSignal[]> {
       cleanerId: booking.cleaner_id,
       customerId: booking.customer_id,
       dedupeKey: `checkout_overdue:${booking.id}`,
-      detail: `The visit on ${visitLabel(booking.scheduled_date, booking.scheduled_start_time)} still has no cleaner checkout. Capture only schedules after checkout — without it the card hold can expire and Stripe returns the money to the customer.`,
+      detail: `The visit on ${visitLabel(booking.scheduled_date, booking.scheduled_start_time)} still has no cleaner checkout. Payment is still scheduled for the day after the booked visit; checkout is needed so the job is marked finished.`,
       dueAt: visitStart(
         booking.scheduled_date,
         booking.scheduled_start_time,
@@ -413,7 +413,7 @@ async function noShowSignals(): Promise<ActionItemSignal[]> {
     detail: `The cleaner did not arrive for the visit on ${visitLabel(booking.scheduled_date, booking.scheduled_start_time)}. A replacement is needed.`,
     dueAt: booking.replacement_deadline ?? null,
     priority: "high",
-    title: "Cleaner no-show — replacement needed",
+    title: "Cleaner no-show. Replacement needed",
     type: "cleaner_no_show",
   }));
 }

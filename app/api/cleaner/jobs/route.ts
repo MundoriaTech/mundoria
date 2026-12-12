@@ -10,7 +10,7 @@ export async function GET(request: Request) {
   return NextResponse.json({
     jobs: jobs.map((job) => {
       const address = Array.isArray(job.address) ? job.address[0] : job.address;
-      const pay = cleanerPayForOne(job);
+      const pay = cleanerPayForOne(job, { amountIsShare: true });
       return {
         address: {
           city: address?.city ?? null,

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { CleanerPayPanel } from "@/components/admin/cleaner-pay-panel";
 import { AddressAutocompleteInput } from "@/components/customer/address-manager";
 import { RoomCountStepper } from "@/components/customer/room-count-stepper";
 import { AppModal } from "@/components/shared/app-modal";
@@ -8,6 +9,7 @@ import { useFeedback } from "@/components/shared/feedback-provider";
 import { CommandMenuTrigger } from "@/components/shared/command-menu";
 import { PagedTable } from "@/components/shared/paged-list";
 import { Button } from "@/components/ui/button";
+import { cleanerHourlyPay } from "@/lib/payments/cleaner-pay";
 
 export function UiReviewFixture() {
   const [rooms, setRooms] = useState<number | null>(null);
@@ -100,6 +102,28 @@ export function UiReviewFixture() {
           <Button onClick={() => setSheet(false)}>Done</Button>
         </AppModal>
       ) : null}
+    </main>
+  );
+}
+
+export function CleanerPayReviewFixture() {
+  return (
+    <main className="mx-auto max-w-xl p-4">
+      <CleanerPayPanel
+        bookingId="deep-clean-fixture"
+        canChange
+        cleanerPence={3700}
+        fixedPayments={[]}
+        isRecurring
+        locked={null}
+        paidHours={2}
+        pay={cleanerHourlyPay({
+          addOnIds: ["cleaning_products", "cleaning_equipment"],
+          hourlyRatePence: 1500,
+          serviceType: "deep_clean",
+        })}
+        teamSize={1}
+      />
     </main>
   );
 }

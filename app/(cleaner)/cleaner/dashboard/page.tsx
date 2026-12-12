@@ -5,7 +5,6 @@ import { redirect } from "next/navigation";
 
 import { ApplicationStatus } from "@/components/cleaner/application-status";
 import { ConnectPayoutCard } from "@/components/cleaner/connect-payout-card";
-import { CleanerMedallionPanel } from "@/components/cleaner/medallion-panel";
 import { CleanerOfferActions } from "@/components/cleaner/offer-highlight";
 import { CalendarTile } from "@/components/customer/dashboard/calendar-tile";
 import {
@@ -219,18 +218,6 @@ export default async function CleanerDashboardPage() {
             value={streak === 0 ? "None yet" : `${streak} in a row`}
           />
         </div>
-
-        <CleanerMedallionPanel
-          acceptanceRate={cleaner.acceptance_rate}
-          avatarUrl={profile.avatar_url}
-          name={profile.full_name}
-          onTimeRate={cleaner.on_time_rate}
-          performanceScore={cleaner.performance_score}
-          rating={cleaner.rating}
-          seed={profile.id}
-          tier={cleaner.tier}
-          totalJobs={cleaner.total_jobs}
-        />
       </section>
     </div>
   );
