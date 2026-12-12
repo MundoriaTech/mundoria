@@ -20,6 +20,7 @@ import {
   ukDate,
 } from "@/lib/zoho/mapping";
 import { maySyncZohoEmail } from "@/lib/zoho/preview";
+import { internalAccount } from "@/lib/zoho/crm-snapshot";
 
 type QueueRow = { lead_id: string; callback_id: string; attempts: number };
 
@@ -158,7 +159,7 @@ async function pushSalesEnquiry(
     }
 
     // A callback is not permission for marketing email; a recorded opt-in is.
-    const marketingOptIn = Boolean(consent.data?.granted && consent.data.basis === "opt_in");
+    const marketingOptIn = Boolean(consent.data?.granted && consent.data.basis === "opt_in") && !internalAccount(enquiry.email);
     const leadSource = crmLeadSource({ source: enquiry.source, utmMedium: enquiry.utm_medium });
     const description = [
       `Website callback requested: ${enquiry.created_at}`,
@@ -183,6 +184,8 @@ async function pushSalesEnquiry(
       const placeholderInCrm = isPlaceholderName(existing.First_Name, existing.Last_Name);
       await updateZohoCrmRecord("Leads", existing.id, {
         ...enquiryFields,
+        // A repeat callback is not permission to reverse a Campaigns unsubscribe.
+        Email_Opt_Out: existing.Email_Opt_Out === true || !marketingOptIn,
         [config.keyField]: leadId,
         Phone: enquiry.phone,
         // Values the old sync wrote are replaced; a Chat source is kept.

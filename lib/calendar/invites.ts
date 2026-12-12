@@ -15,9 +15,7 @@ const BOOKING_TEMPLATES: Record<string, { audience: CalendarAudience; method: "R
   "cleaner.job_accepted": { audience: "cleaner", method: "REQUEST" },
   "cleaner.job_cancelled": { audience: "cleaner", method: "CANCEL" },
   "customer.booking_cancelled": { audience: "customer", method: "CANCEL" },
-  "customer.booking_confirmed": { audience: "customer", method: "REQUEST" },
-  "customer.booking_requested": { audience: "customer", method: "REQUEST" },
-  "customer.cleaner_matched": { audience: "customer", method: "REQUEST" },
+  // A request/matching update is not yet a confirmed appointment.
   "customer.no_cleaner_found": { audience: "customer", method: "CANCEL" },
   "customer.session_confirmed": { audience: "customer", method: "REQUEST" },
 };

@@ -248,6 +248,7 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
           p === "/admin/system-health" || p.startsWith("/admin/system-health/"),
         roles: ["finance", "management"],
       },
+      { href: "/admin/zoho-sync", icon: Activity, label: "CRM sync", roles: ["management"] },
       { href: "/admin/promos", icon: Percent, label: "Promos" },
       { href: "/admin/zones", icon: MapPinned, label: "Zones" },
     ],

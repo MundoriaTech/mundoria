@@ -273,29 +273,6 @@ function resolveTemplate(
         title: "Admin invitation",
         tone: "security",
       };
-    case "customer.booking_confirmed":
-      return {
-        body:
-          `Your booking is confirmed and your card is saved. ${holdTimingSentence(Number(data.holdOpenHours) || undefined)} You can follow payment progress on your booking page.`,
-        buttonHref: string(data.bookingUrl),
-        buttonLabel: "View booking",
-        cards: bookingCards(data),
-        intro: firstName ? `Hi ${firstName}, your cleaner request is in.` : "Your cleaner request is in.",
-        preview: "Your Mundoria booking is confirmed.",
-        relatedLinks: [
-          {
-            href: publicEmailAssetUrl(FAQ_LINKS.whenCharged),
-            label: "When will I be charged?",
-          },
-          {
-            href: publicEmailAssetUrl(FAQ_LINKS.cancellationFee),
-            label: "Cancellation fees",
-          },
-        ],
-        subject: "Your Mundoria booking is confirmed",
-        title: "Booking confirmed",
-        tone: "customer",
-      };
     case "customer.account_created":
       return {
         body: data.serviceName
@@ -326,6 +303,9 @@ function resolveTemplate(
         title: "Booking ready to confirm",
         tone: "customer",
       };
+    // Legacy callers use booking_confirmed when the request is received.
+    // Only session_confirmed (cleaner acceptance) confirms the actual visit.
+    case "customer.booking_confirmed":
     case "customer.booking_requested":
       return {
         body: [

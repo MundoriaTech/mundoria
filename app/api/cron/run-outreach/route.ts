@@ -5,6 +5,7 @@ import { reconcileVoiceCalls } from "@/lib/outreach/calls";
 import { outreachEnabled } from "@/lib/outreach/config";
 import { markBookedLeads, runDueEnrollments, syncDraftLeads } from "@/lib/outreach/engine";
 import { syncZohoSalesEnquiries } from "@/lib/zoho/sales-intake";
+import { enqueueDailyCrmPage } from "@/lib/zoho/crm-reconciliation";
 import { drainZohoSyncJobs } from "@/lib/zoho/sync-jobs";
 
 export const dynamic = "force-dynamic";
@@ -22,18 +23,24 @@ export const maxDuration = 300;
 export async function GET(request: Request) {
   return runCronJob(request, "run-outreach", async () => {
     await syncZohoSalesEnquiries().catch((error) => Sentry.captureException(error));
-    await drainZohoSyncJobs().catch((error) => Sentry.captureException(error));
+    // Preserve a visible failed heartbeat when reconciliation cannot run.
+    // The existing outreach steps still run; report the sync failure afterwards.
+    let syncError = false;
+    const reconciliation = await enqueueDailyCrmPage().catch((error) => { Sentry.captureException(error); syncError = true; return null; });
+    const sync = await drainZohoSyncJobs().catch((error) => { Sentry.captureException(error); syncError = true; return null; });
     // AI call results whose webhook never arrived (runs even with automation
     // off, since staff can place calls by hand).
     await reconcileVoiceCalls().catch((error) => Sentry.captureException(error));
     try {
       const booked = await markBookedLeads();
       if (!outreachEnabled()) {
-        return { booked, enabled: false };
+        if (syncError) throw new Error("Zoho reconciliation failed; inspect the CRM sync monitor");
+        return { booked, enabled: false, reconciliation, sync };
       }
       const drafts = await syncDraftLeads();
       const steps = await runDueEnrollments({ limit: 40 });
-      return { booked, drafts, enabled: true, steps };
+      if (syncError) throw new Error("Zoho reconciliation failed; inspect the CRM sync monitor");
+      return { booked, drafts, enabled: true, steps, reconciliation, sync };
     } catch (error) {
       Sentry.captureException(error);
       throw error;

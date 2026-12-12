@@ -1,4 +1,5 @@
 import { fetchAllRows } from "@/lib/supabase/fetch-all";
+import Link from "next/link";
 import { SupportInboxList } from "@/components/admin/support-inbox";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { SupportConversationWithUser } from "@/types/support";
@@ -28,6 +29,7 @@ export default async function AdminInboxPage() {
 
   return (
     <div className="min-w-0">
+      <div className="mb-5 rounded-xl border bg-white p-4"><Link href="/admin/inbox/zoho" className="font-medium underline">Open website chats and Zoho support tickets</Link><p className="mt-1 text-sm text-slate-600">Customer conversations from the SalesIQ widget and Desk are available in the Zoho inbox.</p></div>
       {error ? (
         <p className="text-sm text-[#9a3412]">
           Inbox could not be loaded yet. Apply the latest database migration
