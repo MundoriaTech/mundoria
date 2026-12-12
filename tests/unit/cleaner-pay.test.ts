@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { agreedExtraTimeChargePence, agreedExtraTimePayPence } from "../../lib/bookings/extra-time-totals";
+import {
+  agreedExtraTimeChargePence,
+  agreedExtraTimePayPence,
+  extraTimeChargeBreakdown,
+} from "../../lib/bookings/extra-time-totals";
 import {
   CLEANER_HOURLY_RATE_PENCE,
   cleanerPayPence,
@@ -117,6 +121,13 @@ test("approved extra time updates both totals at their respective rates", () => 
   });
   assert.equal(26200 + agreedExtraTimeChargePence(rows), 27838);
   assert.equal(14800 + agreedExtraTimePayPence(rows, rate.total), 15725);
+  assert.deepEqual(extraTimeChargeBreakdown(rows), {
+    approvedPence: 1638,
+    chargedPence: 0,
+    failedPence: 0,
+    outstandingPence: 1638,
+    totalPence: 1638,
+  });
 });
 
 test("shown cleaner pay combines the recorded extra payout and pay for newly approved minutes", () => {
@@ -127,4 +138,19 @@ test("shown cleaner pay combines the recorded extra payout and pay for newly app
   ];
   assert.equal(agreedExtraTimeChargePence(rows), 4914);
   assert.equal(agreedExtraTimePayPence(rows, 1850, 900), 2750);
+});
+
+test("only uncollected approved extra time remains due even if payout recording failed after a charge", () => {
+  assert.deepEqual(extraTimeChargeBreakdown([
+    { amount_pence: 1638, status: "approved" },
+    { amount_pence: 3275, status: "charged" },
+    { amount_pence: 819, status: "failed", charged_at: "2026-12-12T09:00:00Z" },
+    { amount_pence: 6550, status: "failed", charged_at: null },
+  ]), {
+    approvedPence: 1638,
+    chargedPence: 4094,
+    failedPence: 6550,
+    outstandingPence: 8188,
+    totalPence: 12282,
+  });
 });

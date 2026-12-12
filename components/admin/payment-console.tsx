@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { PaymentConsoleActions } from "@/components/admin/payment-console-actions";
 import { humanize, ukDateTime } from "@/lib/admin/format";
+import { extraTimeChargeBreakdown } from "@/lib/bookings/extra-time-totals";
 import { formatMoney } from "@/lib/customer/services";
 import { getBookingPaymentConsole } from "@/lib/payments/console";
 
@@ -13,34 +14,62 @@ import { getBookingPaymentConsole } from "@/lib/payments/console";
 export async function PaymentConsole({
   bookingId,
   canRefundMoney,
+  extraTime,
+  extraCleanerPence,
 }: {
   bookingId: string;
   canRefundMoney: boolean;
+  extraTime: Parameters<typeof extraTimeChargeBreakdown>[0] | null;
+  extraCleanerPence: number | null;
 }) {
   const data = await getBookingPaymentConsole(bookingId);
   if (!data) return null;
 
+  const amounts = data.amounts;
+  const extraCharges = extraTimeChargeBreakdown(extraTime ?? []);
+  const hasExtraCharge = extraCharges.totalPence > 0;
+  const originalOutstanding = data.auth.writeOffAt || ["released", "refunded"].includes(data.paymentStatus)
+    ? 0
+    : amounts.stillToCollectPence;
+  const includesExtraTimeSplit = hasExtraCharge && extraCleanerPence !== null;
+  const cleanerPence = amounts.cleanerPence + (includesExtraTimeSplit ? extraCleanerPence : 0);
+  const platformPence = amounts.platformPence + (includesExtraTimeSplit ? extraCharges.totalPence - extraCleanerPence : 0);
+  const extraChargeStatuses = [
+    { amount: extraCharges.approvedPence, label: "awaiting collection" },
+    { amount: extraCharges.chargedPence, label: "collected" },
+    { amount: extraCharges.failedPence, label: "collection failed" },
+  ].filter(({ amount }) => amount > 0);
+
   const figures: Array<{ label: string; value: string }> = [
-    { label: "Current charge", value: formatMoney(data.amounts.currentPence) },
+    {
+      label: extraTime === null ? "Original visit charge" : "Booking total",
+      value: formatMoney(amounts.currentPence + extraCharges.totalPence),
+    },
     {
       label: "Authorised (held)",
       value:
-        data.amounts.authorisedPence !== null
-          ? formatMoney(data.amounts.authorisedPence)
+        amounts.authorisedPence !== null
+          ? formatMoney(amounts.authorisedPence)
           : "—",
     },
-    { label: "Captured", value: formatMoney(data.amounts.capturedPence) },
-    { label: "Refunded", value: formatMoney(data.amounts.refundedPence) },
     {
-      label: "Stripe fee",
+      label: extraTime === null ? "Original visit captured" : "Captured",
+      value: formatMoney(amounts.capturedPence + extraCharges.chargedPence),
+    },
+    {
+      label: hasExtraCharge || extraTime === null ? "Original visit refunded" : "Refunded",
+      value: formatMoney(amounts.refundedPence),
+    },
+    {
+      label: hasExtraCharge || extraTime === null ? "Original visit Stripe fee" : "Stripe fee",
       value:
-        data.amounts.stripeFeePence !== null
-          ? formatMoney(data.amounts.stripeFeePence)
+        amounts.stripeFeePence !== null
+          ? formatMoney(amounts.stripeFeePence)
           : "—",
     },
     {
-      label: "Still to collect",
-      value: formatMoney(data.amounts.stillToCollectPence),
+      label: extraTime === null ? "Original visit still to collect" : "Still to collect",
+      value: formatMoney(originalOutstanding + extraCharges.outstandingPence),
     },
   ];
 
@@ -101,9 +130,19 @@ export async function PaymentConsole({
           </div>
         ))}
       </div>
+      {extraTime === null ? (
+        <p className="mt-3 text-xs text-amber-700">
+          Extra-time charges could not be loaded. Reload this booking for the full payment total.
+        </p>
+      ) : hasExtraCharge ? (
+        <p className="mt-3 text-xs text-muted-foreground">
+          Original visit {formatMoney(amounts.currentPence)} · Extra time {formatMoney(extraCharges.totalPence)}
+          {" "}(separate charge: {extraChargeStatuses.map(({ amount, label }) => `${formatMoney(amount)} ${label}`).join(" · ")}).
+        </p>
+      ) : null}
       <p className="mt-3 text-xs text-muted-foreground">
-        Split: cleaner {formatMoney(data.amounts.cleanerPence)} · platform{" "}
-        {formatMoney(data.amounts.platformPence)}
+        {extraTime === null || (hasExtraCharge && !includesExtraTimeSplit) ? "Original visit split" : "Split"}:
+        {" "}cleaner {formatMoney(cleanerPence)} · platform {formatMoney(platformPence)}
         {data.payout ? (
           <>
             {" "}· payout {formatMoney(data.payout.amountPence)} (

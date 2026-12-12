@@ -343,7 +343,7 @@ export default async function AdminBookingPage({ params }: { params: { id: strin
     extraNotes ? ["Customer notes", extraNotes] : null,
   ].filter((row): row is [string, string] => Boolean(row));
   const { data: extraTime, error: extraTimeError } = await admin
-    .from("booking_time_extensions").select("id,minutes,amount_pence,reason,status,created_at,decided_at").eq("booking_id", params.id).order("created_at", { ascending: false });
+    .from("booking_time_extensions").select("id,minutes,amount_pence,reason,status,created_at,decided_at,charged_at").eq("booking_id", params.id).order("created_at", { ascending: false });
   const pricing = await loadServicePricing();
   const bookedHours = bookedDurationHours(durationHours, extraTime ?? []);
   const sessionHours = Math.max(0, bookedHours - offerHours);
@@ -357,6 +357,9 @@ export default async function AdminBookingPage({ params }: { params: { id: strin
     extraTime ?? [],
     cleanerPay.total,
     recordedExtraPay.length ? recordedExtraPay.reduce((sum, item) => sum + Number(item.amount), 0) : undefined,
+  );
+  const extraCleanerPayUnavailable = Boolean(
+    cleanerPayoutItems.error || fixedCleanerPayments.error || addOnsError || extraTimeError,
   );
   const priceBooking = (
     legacyFreeExtraTime: boolean,
@@ -868,12 +871,11 @@ export default async function AdminBookingPage({ params }: { params: { id: strin
         bookingId={params.id}
         canChange={canChangeCleanerPay}
         cleanerPence={Number(booking.amount_cleaner ?? 0)}
-        extraTimePence={cleanerPayoutItems.error || fixedCleanerPayments.error || addOnsError
-          ? 0 : extraCleanerPence}
+        extraTimePence={extraCleanerPayUnavailable ? 0 : extraCleanerPence}
         fixedPayments={fixedPayments}
         isRecurring={Boolean(booking.is_recurring)}
         locked={
-          cleanerPayoutItems.error || fixedCleanerPayments.error || addOnsError || extraTimeError
+          extraCleanerPayUnavailable
             ? "Cleaner pay details could not be loaded. Reload the booking to edit pay."
             : fixedPayments.length > 0
               ? "A fixed cleaner payment applies to this visit."
@@ -891,7 +893,12 @@ export default async function AdminBookingPage({ params }: { params: { id: strin
         pay={cleanerPay}
         teamSize={Math.max(1, Number(booking.allocated_cleaners ?? 1) || 1)}
       />
-      <PaymentConsole bookingId={params.id} canRefundMoney={canRefundMoney} />
+      <PaymentConsole
+        bookingId={params.id}
+        canRefundMoney={canRefundMoney}
+        extraTime={extraTimeError ? null : extraTime ?? []}
+        extraCleanerPence={extraCleanerPayUnavailable || fixedPayments.length ? null : extraCleanerPence}
+      />
       <section className="rounded-xl border bg-card p-4 sm:p-5">
         <h2 className="font-semibold">Invoices and statements</h2>
         {financialDocs?.length ? (
