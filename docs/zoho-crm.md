@@ -1,5 +1,7 @@
 # Zoho CRM sync
 
+> December 2026 update: see [daily reconciliation and admin support](zoho-reconciliation-and-support.md) for the current branch implementation, verified API names, live CRM/Campaigns corrections and deployment status. Earlier email-keyed paths below remain the fallback while the new feature flag is disabled.
+
 Mundoria upserts people into Zoho CRM when OAuth environment variables are set.
 A Zoho error does not fail signup, sign-in, onboarding or booking.
 

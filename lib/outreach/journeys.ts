@@ -6,6 +6,7 @@
  */
 
 import { appUrl } from "@/lib/outreach/config";
+import { lifecycleCopy } from "@/lib/email/lifecycle-library";
 
 export type JourneyId = "callback_request" | "abandoned_quote" | "signup_no_booking";
 
@@ -67,11 +68,11 @@ export const JOURNEYS: Record<JourneyId, { description: string; label: string; s
           actionUrl: bookUrl(),
           body: [
             percentLead(ctx)
-              ? "Thanks for your interest in our offer: 20% off the total of your first clean. We've saved it for you. Book with this email or phone number and the 20% comes off automatically at checkout, no code needed."
+              ? "Thanks for asking about our first-clean offer. Use the same email or phone number when booking, and check the offer and final price at checkout before confirming."
               : offerLead(ctx)
               ? "Thanks for your interest in our offer: book 2 hours of regular house cleaning (weekly, fortnightly or monthly) and get 1 hour free on your first visit. We've saved it for you, and our team adds the free hour to your booking."
               : "Thanks for asking us to get in touch. We'd love to help with your cleaning.",
-            "Booking takes a couple of minutes. You choose the date and time, we match a vetted, insured cleaner, and your card is only saved at booking. Payment is taken the day after your clean.",
+            "Choose your service, date and time, and we'll look for a suitable cleaner. Your booking page shows when any card authorisation or payment is due.",
             "Prefer to talk? Just reply to this email with a good time to call, or a question, and we'll get back to you.",
           ].join("\n\n"),
           subject: percentLead(ctx)
@@ -107,8 +108,8 @@ export const JOURNEYS: Record<JourneyId, { description: string; label: string; s
               : offerLead(ctx)
               ? "A quick reminder that your free hour is still saved. Book a 2-hour regular house clean (weekly, fortnightly or monthly) and our team adds a third hour free to your first visit."
               : "A quick reminder that we're ready when you are.",
-            "Cancelling is free up to 24 hours before your clean, so there's no risk in getting a date in the diary.",
-            "Any questions? Reply to this email and we'll answer straight away.",
+            "You can review the cancellation terms before confirming your booking.",
+            "Any questions? Reply to this email and our team will help.",
           ].join("\n\n"),
           subject: percentLead(ctx)
             ? "Your 20% off is still waiting"
@@ -146,8 +147,8 @@ export const JOURNEYS: Record<JourneyId, { description: string; label: string; s
           actionLabel: "Finish my booking",
           actionUrl: ctx.resumeUrl || bookUrl(),
           body: [
-            "Booking with Mundoria is low risk: your card is saved with no charge, a hold is placed only from 5 days before, once a cleaner accepts, and payment is taken the day after your clean.",
-            "Every cleaner has passed identity, DBS and right-to-work checks where applicable, holds at least £1 million public liability insurance, and has been interviewed by our team.",
+            "Your card is saved securely at booking. Check your booking page for the timing and progress of any card authorisation or payment.",
+            "Our team reviews the checks and onboarding requirements that apply to each cleaner before approval.",
             "Your booking is still saved. Finish it in a minute, or reply with any question.",
           ].join("\n\n"),
           subject: "Any questions before you book?",
@@ -169,7 +170,7 @@ export const JOURNEYS: Record<JourneyId, { description: string; label: string; s
           actionUrl: ctx.resumeUrl || bookUrl(),
           body: [
             "This is our last reminder about your saved booking. We won't keep emailing about it.",
-            "Free cancellation up to 24 hours before means you can book now and change your mind later.",
+            "You can check the booking details and cancellation terms before confirming.",
           ].join("\n\n"),
           subject: "Last reminder: your saved booking",
         }),
@@ -185,30 +186,13 @@ export const JOURNEYS: Record<JourneyId, { description: string; label: string; s
     steps: [
       {
         action: "email",
-        copy: () => ({
-          actionLabel: "Book my first clean",
-          actionUrl: bookUrl(),
-          body: [
-            "Thanks for joining Mundoria. Your account is ready whenever you'd like your first clean.",
-            "Choose a service, a date and a time, and we'll match you with a vetted, insured local cleaner. Your card is saved with no charge, and payment is taken the day after the clean.",
-            "Questions first? Reply to this email.",
-          ].join("\n\n"),
-          subject: "Ready for your first clean?",
-        }),
+        copy: () => lifecycleCopy("customer.17",{},bookUrl()),
         delayMinutes: 0,
         name: "First-clean email",
       },
       {
         action: "email",
-        copy: () => ({
-          actionLabel: "See how it works",
-          actionUrl: `${appUrl()}/how-it-works`,
-          body: [
-            "Here's what happens when you book: we match a cleaner, you see live status on the day, and you confirm the checklist when the clean is done.",
-            "Cancelling is free up to 24 hours before. Reply any time if you'd like help choosing a service.",
-          ].join("\n\n"),
-          subject: "How a Mundoria clean works",
-        }),
+        copy: () => lifecycleCopy("customer.18",{},`${appUrl()}/dashboard`),
         delayMinutes: 3 * 24 * 60,
         name: "How-it-works email",
       },
