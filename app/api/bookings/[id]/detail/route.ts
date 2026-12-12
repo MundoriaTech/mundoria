@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { agreedExtraTimeChargePence } from "@/lib/bookings/extra-time-totals";
 import { isRescheduleTestCustomer, RESCHEDULE_CUTOFF_HOURS } from "@/lib/bookings/lead-time";
 import { canCustomerChangeSchedule, canCustomerReschedule } from "@/lib/bookings/schedule";
 import { pendingProposal } from "@/lib/bookings/time-proposals";
@@ -39,7 +40,7 @@ export async function GET(request: Request, { params }: { params: { id: string }
 
   const [
     cleanerRows,
-    { data: extension },
+    { data: extensions },
     { data: rating },
     { data: addOns },
     { data: root },
@@ -65,12 +66,10 @@ export async function GET(request: Request, { params }: { params: { id: string }
       : Promise.resolve(null),
     admin
       .from("booking_time_extensions")
-      .select("id,minutes,amount_pence,reason,created_at")
+      .select("id,minutes,amount_pence,reason,status")
       .eq("booking_id", booking.id)
-      .eq("status", "pending")
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle(),
+      .in("status", ["pending", "approved", "charged", "failed"])
+      .order("created_at", { ascending: false }),
     admin.from("ratings").select("id,mood,overall_score").eq("booking_id", booking.id).maybeSingle(),
     admin.from("booking_add_ons").select("add_on_id,label,amount").eq("booking_id", booking.id),
     booking.is_recurring
@@ -123,6 +122,9 @@ export async function GET(request: Request, { params }: { params: { id: string }
   const address = (Array.isArray(booking.address) ? booking.address[0] : booking.address) as
     | Record<string, string | null>
     | null;
+  const extension = extensions?.find((row) => row.status === "pending");
+  const bookedAmountPence = Number(booking.amount_total ?? 0);
+  const extraTimePence = agreedExtraTimeChargePence(extensions ?? []);
 
   return NextResponse.json({
     addOns: (addOns ?? []).map((row) => ({
@@ -144,7 +146,9 @@ export async function GET(request: Request, { params }: { params: { id: string }
             propertyType: address.property_type,
           }
         : null,
-      amountTotalPence: Number(booking.amount_total ?? 0),
+      amountTotalPence: bookedAmountPence + extraTimePence,
+      bookedAmountPence,
+      extraTimePence,
       cancellationReason: booking.cancellation_reason ?? null,
       cancelledAt: booking.cancelled_at ?? null,
       cleanerLocationUpdatedAt: booking.cleaner_location_updated_at ?? null,

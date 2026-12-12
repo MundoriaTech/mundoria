@@ -57,6 +57,7 @@ export function CleanerPayPanel({
   bookingId,
   canChange,
   cleanerPence,
+  extraTimePence = 0,
   fixedPayments,
   isRecurring,
   locked,
@@ -67,6 +68,7 @@ export function CleanerPayPanel({
   bookingId: string;
   canChange: boolean;
   cleanerPence: number;
+  extraTimePence?: number;
   fixedPayments: number[];
   isRecurring: boolean;
   locked: string | null;
@@ -157,8 +159,13 @@ export function CleanerPayPanel({
         ) : null}
       </div>
       <p className="mt-2 text-2xl font-semibold tabular-nums tracking-tight">
-        {fixedPayments.length ? fixedPayments.map(money).join(" · ") : money(cleanerPence)}
+        {fixedPayments.length ? fixedPayments.map(money).join(" · ") : money(cleanerPence + extraTimePence)}
       </p>
+      {!fixedPayments.length && extraTimePence > 0 ? (
+        <p className="mt-0.5 text-sm text-muted-foreground">
+          {money(cleanerPence)} booked pay + {money(extraTimePence)} approved extra time
+        </p>
+      ) : null}
       {!fixedPayments.length && currentBreakdownMatches ? (
         <>
           <p className="mt-0.5 text-sm text-muted-foreground">

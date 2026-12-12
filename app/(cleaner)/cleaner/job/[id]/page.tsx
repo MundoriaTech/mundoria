@@ -4,6 +4,7 @@ import type { ExtraTimeRow } from "@/lib/bookings/extra-time";
 import { notFound } from "next/navigation";
 
 import { JobDetail } from "@/components/cleaner/job-detail";
+import { loadCleanerExtraTimePay } from "@/lib/cleaner/extra-time-pay";
 import { withCleanerShare } from "@/lib/cleaner/pay-display";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createServerClient } from "@/lib/supabase/server";
@@ -51,8 +52,13 @@ export default async function CleanerJobPage({
   // Everyone on a team job, lead included, is paid an equal share.
   job.amount_cleaner = withCleanerShare(job).amount_cleaner ?? null;
 
-  const { data: extraTime } = await createAdminClient()
+  const { data: extraTime } = await admin
     .from("booking_time_extensions").select("id,minutes,amount_pence,reason,status,created_at,decided_at").eq("booking_id", job.id).order("created_at", { ascending: false });
+  const pay = (await loadCleanerExtraTimePay(user!.id, [{
+    ...job,
+    booking_add_ons: job.add_ons,
+    booking_time_extensions: extraTime ?? [],
+  }])).get(job.id);
   const extensionPending = (extraTime ?? []).some((row) => row.status === "pending");
   return (
     <div className="flex flex-col gap-4 sm:gap-5">
@@ -65,12 +71,12 @@ export default async function CleanerJobPage({
           startedAt={job.actual_start_time}
         />
       ) : null}
-      <JobDetail initialJob={job} />
+      <JobDetail initialJob={job} extraTimePay={pay} />
       {data.cleaner_id === user!.id ? (
         <CleanerExtraTime
           bookingId={job.id}
           inProgress={job.status === "in_progress"}
-          cleanerRatePence={cleanerHourlyPay({
+          cleanerRatePence={pay?.fixed ? undefined : cleanerHourlyPay({
             addOnIds: job.add_ons.map((item) => item.add_on_id),
             hourlyRatePence: data.cleaner_hourly_rate_pence,
             serviceType: job.service_type,

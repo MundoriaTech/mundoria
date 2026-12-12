@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { agreedExtraTimeChargePence, agreedExtraTimePayPence } from "../../lib/bookings/extra-time-totals";
 import {
   CLEANER_HOURLY_RATE_PENCE,
   cleanerPayPence,
@@ -100,4 +101,30 @@ test("a deep clean pay display uses the booked hours and the full hourly rate", 
   });
   assert.equal(cleanerPayForOne({ ...booking, amount_cleaner: 3900 }, { amountIsShare: true }).ratePence, 1950);
   assert.equal(cleanerPayForOne({ ...booking, amount_cleaner: 6600 }).ratePence, null);
+});
+
+test("approved extra time updates both totals at their respective rates", () => {
+  const rows = [
+    { amount_pence: 1638, minutes: 30, status: "approved" },
+    { amount_pence: 3275, minutes: 60, status: "pending" },
+    { amount_pence: 3275, minutes: 60, status: "declined" },
+    { amount_pence: 1638, minutes: 30, status: "cancelled" },
+  ];
+  const rate = cleanerHourlyPay({
+    addOnIds: ["cleaning_products", "cleaning_equipment"],
+    hourlyRatePence: 1500,
+    serviceType: "deep_clean",
+  });
+  assert.equal(26200 + agreedExtraTimeChargePence(rows), 27838);
+  assert.equal(14800 + agreedExtraTimePayPence(rows, rate.total), 15725);
+});
+
+test("shown cleaner pay combines the recorded extra payout and pay for newly approved minutes", () => {
+  const rows = [
+    { amount_pence: 1638, minutes: 30, status: "charged" },
+    { amount_pence: 1638, minutes: 30, status: "approved" },
+    { amount_pence: 1638, minutes: 30, status: "failed" },
+  ];
+  assert.equal(agreedExtraTimeChargePence(rows), 4914);
+  assert.equal(agreedExtraTimePayPence(rows, 1850, 900), 2750);
 });

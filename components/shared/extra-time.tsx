@@ -8,6 +8,7 @@ import { SimpleSelect } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { ExtraTimeRow } from "@/lib/bookings/extra-time";
+import { agreedExtraTimeChargePence } from "@/lib/bookings/extra-time-totals";
 import { extraTimeCleanerPence } from "@/lib/payments/cleaner-pay";
 
 const OPTIONS = [30, 60, 90] as const;
@@ -23,7 +24,7 @@ function money(pence: number) {
 }
 
 const STATUS: Record<ExtraTimeRow["status"], string> = {
-  approved: "Approved, charged after the clean",
+  approved: "Approved, payment pending",
   cancelled: "Cancelled",
   charged: "Approved and charged",
   declined: "Declined",
@@ -33,9 +34,11 @@ const STATUS: Record<ExtraTimeRow["status"], string> = {
 
 function History({
   cleanerRatePence,
+  forCleaner = false,
   rows,
 }: {
   cleanerRatePence?: number;
+  forCleaner?: boolean;
   rows: ExtraTimeRow[];
 }) {
   if (!rows.length) return null;
@@ -45,9 +48,9 @@ function History({
         <li className="flex flex-wrap justify-between gap-2" key={row.id}>
           <span>
             +{label(row.minutes)}
-            {cleanerRatePence === undefined
+            {!forCleaner
               ? ` · ${money(row.amount_pence)}`
-              : ["approved", "pending"].includes(row.status)
+              : cleanerRatePence !== undefined && ["approved", "pending", "failed"].includes(row.status)
                 ? ` · Estimated pay ${money(extraTimeCleanerPence(row.minutes, cleanerRatePence))}`
                 : null}
           </span>
@@ -77,7 +80,7 @@ export function CleanerExtraTime({
 }: {
   bookingId: string;
   inProgress: boolean;
-  cleanerRatePence: number;
+  cleanerRatePence?: number;
   rows: ExtraTimeRow[];
 }) {
   const router = useRouter();
@@ -128,17 +131,22 @@ export function CleanerExtraTime({
         </p>
       ) : null}
       {error ? <div className="mt-3"><ActionError message={error} title="Couldn’t send the request" /></div> : null}
-      <History cleanerRatePence={cleanerRatePence} rows={rows} />
+      <History cleanerRatePence={cleanerRatePence} forCleaner rows={rows} />
     </section>
   );
 }
 
 /** Customer: approve or decline the cleaner's request. */
-export function CustomerExtraTime({ bookingId, rows }: { bookingId: string; rows: ExtraTimeRow[] }) {
+export function CustomerExtraTime({ bookingId, bookingPence, rows }: {
+  bookingId: string;
+  bookingPence: number;
+  rows: ExtraTimeRow[];
+}) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const pending = rows.find((row) => row.status === "pending");
+  const agreedPence = agreedExtraTimeChargePence(rows);
   if (!rows.length) return null;
 
   async function decide(decision: "approved" | "declined") {
@@ -161,8 +169,8 @@ export function CustomerExtraTime({ bookingId, rows }: { bookingId: string; rows
           <h2 className="text-lg font-semibold text-[#1c133b]">Your cleaner asked for more time</h2>
           <p className="mt-1 text-sm leading-6 text-[#5c6570]">
             +{label(pending.minutes)} for {money(pending.amount_pence)}
-            {pending.reason ? `. “${pending.reason}”` : ""}. It&apos;s charged with your visit,
-            the day after the clean. If you decline, they&apos;ll finish within the booked time.
+            {pending.reason ? `. “${pending.reason}”` : ""}. Extra time is charged separately,
+            usually when we collect payment for the visit. If you decline, they&apos;ll finish within the booked time.
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             <Button disabled={busy} onClick={() => void decide("approved")} type="button">
@@ -176,6 +184,13 @@ export function CustomerExtraTime({ bookingId, rows }: { bookingId: string; rows
       ) : (
         <h2 className="text-base font-semibold text-[#1c133b]">Extra time</h2>
       )}
+      {agreedPence > 0 ? (
+        <dl className="mt-3 space-y-1.5 text-sm tabular-nums">
+          <div className="flex justify-between gap-2"><dt>Original visit</dt><dd>{money(bookingPence)}</dd></div>
+          <div className="flex justify-between gap-2"><dt>Approved extra time</dt><dd>{money(agreedPence)}</dd></div>
+          <div className="flex justify-between gap-2 border-t pt-1.5 font-semibold"><dt>Updated booking total</dt><dd>{money(bookingPence + agreedPence)}</dd></div>
+        </dl>
+      ) : null}
       {error ? <div className="mt-3"><ActionError message={error} title="Couldn’t save that" /></div> : null}
       <History rows={rows.filter((row) => row.id !== pending?.id)} />
     </section>
@@ -183,12 +198,17 @@ export function CustomerExtraTime({ bookingId, rows }: { bookingId: string; rows
 }
 
 /** Admin: see requests and record time the customer agreed to. */
-export function AdminExtraTime({ bookingId, rows }: { bookingId: string; rows: ExtraTimeRow[] }) {
+export function AdminExtraTime({ bookingId, bookingPence, rows }: {
+  bookingId: string;
+  bookingPence: number;
+  rows: ExtraTimeRow[];
+}) {
   const router = useRouter();
   const [minutes, setMinutes] = useState("30");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const agreedPence = agreedExtraTimeChargePence(rows);
 
   async function add() {
     setBusy(true);
@@ -208,6 +228,13 @@ export function AdminExtraTime({ bookingId, rows }: { bookingId: string; rows: E
   return (
     <section className="rounded-xl border bg-card p-4 sm:p-5">
       <h2 className="font-semibold">Extra time</h2>
+      {agreedPence > 0 ? (
+        <dl className="mt-3 space-y-1.5 text-sm tabular-nums">
+          <div className="flex justify-between gap-2">
+            <dt>Customer total including extra time</dt><dd>{money(bookingPence + agreedPence)}</dd>
+          </div>
+        </dl>
+      ) : null}
       {rows.length ? <History rows={rows} /> : (
         <p className="mt-1 text-sm text-muted-foreground">No extra time on this visit.</p>
       )}
@@ -229,8 +256,8 @@ export function AdminExtraTime({ bookingId, rows }: { bookingId: string; rows: E
         </Button>
       </div>
       <p className="mt-2 text-xs text-muted-foreground">
-        Priced at this booking&apos;s hourly rate (plus supplies if booked) and charged after the
-        visit. The cleaner is paid it, minus commission.
+        Extra time is charged separately at the service rate, including booked supplies.
+        Cleaner pay uses the cleaner&apos;s hourly rate and booked supply allowances.
       </p>
       {error ? <div className="mt-3"><ActionError message={error} title="Couldn’t add the time" /></div> : null}
     </section>

@@ -162,6 +162,7 @@ export interface CleanerAvailability {
 }
 
 export interface CleanerJob extends Booking {
+  cleaner_hourly_rate_pence?: number | null;
   booking_add_ons?: { add_on_id: string }[];
   booking_time_extensions?: { minutes: number; status: string }[];
   address?: Address | null;

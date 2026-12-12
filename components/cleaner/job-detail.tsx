@@ -100,7 +100,10 @@ function CheckInAction({
   );
 }
 
-export function JobDetail({ initialJob }: { initialJob: CleanerJob }) {
+export function JobDetail({ initialJob, extraTimePay }: {
+  initialJob: CleanerJob;
+  extraTimePay?: { basePence: number; extraPence: number };
+}) {
   const [job, setJob] = useState(initialJob);
   const [error, setError] = useState<string | null>(null);
   const [locationProblem, setLocationProblem] = useState<string | null>(null);
@@ -386,10 +389,14 @@ export function JobDetail({ initialJob }: { initialJob: CleanerJob }) {
           <div className="rounded-[18px] bg-[#F3F4F6] p-5">
             <p className={tileLabel}>Your pay</p>
             <p className="m-0 mt-3 text-[28px] font-semibold leading-none tracking-[-0.03em] text-[#523F97]">
-              {job.amount_cleaner ? formatMoney(job.amount_cleaner) : "TBC"}
+              {extraTimePay
+                ? formatMoney(extraTimePay.basePence + extraTimePay.extraPence)
+                : job.amount_cleaner ? formatMoney(job.amount_cleaner) : "TBC"}
             </p>
             <p className="m-0 mt-2 text-[13px] leading-5 text-[#5F5F66]">
-              Paid after the visit into your next payout.
+              {extraTimePay && extraTimePay.extraPence > 0
+                ? `${formatMoney(extraTimePay.basePence)} booked pay + ${formatMoney(extraTimePay.extraPence)} extra time`
+                : "Paid after the visit into your next payout."}
             </p>
           </div>
 

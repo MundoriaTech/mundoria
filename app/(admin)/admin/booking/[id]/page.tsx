@@ -1,5 +1,6 @@
 import { AdminExtraTime } from "@/components/shared/extra-time";
 import type { ExtraTimeRow } from "@/lib/bookings/extra-time";
+import { agreedExtraTimePayPence } from "@/lib/bookings/extra-time-totals";
 import { PagedSimpleTable } from "@/components/admin/paged-simple-table";
 import { DOC_TYPE_LABELS } from "@/lib/finance-docs/issue";
 import { filterCleanersForBooking, sameAudience } from "@/lib/matching/seed-accounts";
@@ -104,7 +105,7 @@ export default async function AdminBookingPage({ params }: { params: { id: strin
     ? hasPermission(adminRolesOf(adminAuth.profile), "payouts:execute")
     : false;
   const [cleanerPayoutItems, fixedCleanerPayments] = await Promise.all([
-    admin.from("payout_items").select("id", { count: "exact", head: true }).eq("booking_id", params.id).neq("kind", "tip"),
+    admin.from("payout_items").select("kind,amount", { count: "exact" }).eq("booking_id", params.id).neq("kind", "tip"),
     admin.from("booking_cleaner_pay_overrides").select("pay_pence").eq("booking_id", params.id),
   ]);
   const fixedPayments = (fixedCleanerPayments.data ?? []).map((row) => Number(row.pay_pence));
@@ -344,7 +345,19 @@ export default async function AdminBookingPage({ params }: { params: { id: strin
   const { data: extraTime, error: extraTimeError } = await admin
     .from("booking_time_extensions").select("id,minutes,amount_pence,reason,status,created_at,decided_at").eq("booking_id", params.id).order("created_at", { ascending: false });
   const pricing = await loadServicePricing();
-  const sessionHours = Math.max(0, (durationHours ?? 0) - offerHours);
+  const bookedHours = bookedDurationHours(durationHours, extraTime ?? []);
+  const sessionHours = Math.max(0, bookedHours - offerHours);
+  const cleanerPay = cleanerHourlyPay({
+    addOnIds: addOnRows.map((row) => row.add_on_id),
+    hourlyRatePence: booking.cleaner_hourly_rate_pence,
+    serviceType: booking.service_type,
+  });
+  const recordedExtraPay = (cleanerPayoutItems.data ?? []).filter((item) => item.kind === "extra_time");
+  const extraCleanerPence = agreedExtraTimePayPence(
+    extraTime ?? [],
+    cleanerPay.total,
+    recordedExtraPay.length ? recordedExtraPay.reduce((sum, item) => sum + Number(item.amount), 0) : undefined,
+  );
   const priceBooking = (
     legacyFreeExtraTime: boolean,
     legacySchedule = false,
@@ -786,7 +799,11 @@ export default async function AdminBookingPage({ params }: { params: { id: strin
             title="Booking record"
           />
         </div>
-        <AdminExtraTime bookingId={params.id} rows={(extraTime ?? []) as ExtraTimeRow[]} />
+        <AdminExtraTime
+          bookingId={params.id}
+          bookingPence={Number(booking.amount_total ?? 0)}
+          rows={(extraTime ?? []) as ExtraTimeRow[]}
+        />
         {editPanel ? <BookingEditPanel {...editPanel} /> : null}
         <BookingEditHistory
           bookingId={params.id}
@@ -851,6 +868,8 @@ export default async function AdminBookingPage({ params }: { params: { id: strin
         bookingId={params.id}
         canChange={canChangeCleanerPay}
         cleanerPence={Number(booking.amount_cleaner ?? 0)}
+        extraTimePence={cleanerPayoutItems.error || fixedCleanerPayments.error || addOnsError
+          ? 0 : extraCleanerPence}
         fixedPayments={fixedPayments}
         isRecurring={Boolean(booking.is_recurring)}
         locked={
@@ -867,13 +886,9 @@ export default async function AdminBookingPage({ params }: { params: { id: strin
         paidHours={paidCleanerHours({
           allocatedCleaners: booking.allocated_cleaners,
           cleanerHours: booking.cleaner_hours,
-          estimatedDurationHours: bookedDurationHours(booking.estimated_duration_hours, extraTime ?? []),
+          estimatedDurationHours: bookedHours,
         })}
-        pay={cleanerHourlyPay({
-          addOnIds: addOnRows.map((row) => row.add_on_id),
-          hourlyRatePence: booking.cleaner_hourly_rate_pence,
-          serviceType: booking.service_type,
-        })}
+        pay={cleanerPay}
         teamSize={Math.max(1, Number(booking.allocated_cleaners ?? 1) || 1)}
       />
       <PaymentConsole bookingId={params.id} canRefundMoney={canRefundMoney} />

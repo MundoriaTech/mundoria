@@ -109,7 +109,11 @@ export default async function CustomerBookingPage({
     ) : null}
     {(extraTime ?? []).length ? (
       <div className="mb-4">
-        <CustomerExtraTime bookingId={booking.id} rows={(extraTime ?? []) as ExtraTimeRow[]} />
+        <CustomerExtraTime
+          bookingId={booking.id}
+          bookingPence={Number(booking.amount_total ?? 0)}
+          rows={(extraTime ?? []) as ExtraTimeRow[]}
+        />
       </div>
     ) : null}
     <BookingDetail
