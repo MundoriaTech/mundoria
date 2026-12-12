@@ -249,7 +249,7 @@ export function SettingsForm({ initial }: { initial: Settings | null }) {
               value={penceToPoundsInput(pricing.supply.equipmentDefault)}
             />
           </Field>
-          <Field label="Equipment (deep clean)">
+          <Field label="Equipment (deep cleaning, end of tenancy, move-in and move-out)">
             <Input
               min={0}
               onChange={(event) =>

@@ -64,7 +64,7 @@ export function cleaningEquipmentAddOnDescription(
   pricing: ServicePricingConfig = DEFAULT_SERVICE_PRICING,
 ) {
   const supply = supplyRateCopy(pricing);
-  return `Cleaner brings the Mundoria equipment kit (${supply.equipmentDefault}, or ${supply.equipmentDeep} for deep cleaning).`;
+  return `Cleaner brings the Mundoria equipment kit (${supply.equipmentDefault}, or ${supply.equipmentDeep} for deep, end-of-tenancy, move-in and move-out cleans).`;
 }
 
 function rate(service: ServiceType, pricing: ServicePricingConfig) {
@@ -129,7 +129,7 @@ export function buildPricingFaqAnswerOverrides(
     "Is equipment charged separately?":
       `Yes, where you choose Mundoria to provide it.\n\n` +
       `For Regular Home Cleaning, equipment supply currently adds ${equipmentHome} per hour.\n\n` +
-      `Deep cleaning uses a higher equipment supply rate (${supply.equipmentDeep}).\n\n` +
+      `Equipment for deep, end-of-tenancy, move-in and move-out cleans is ${supply.equipmentDeep}.\n\n` +
       `If suitable equipment is already available at the property, you can choose to provide it yourself.`,
 
     "How much is Regular Home Cleaning?":
@@ -182,7 +182,7 @@ export function buildPricingFaqAnswerOverrides(
 
     "How much does equipment supply cost?":
       `For Regular Home Cleaning, Mundoria currently charges an additional ${equipmentHome} per hour where equipment is supplied.\n\n` +
-      `Deep cleaning equipment supply is currently ${supply.equipmentDeep}.\n\n` +
+      `Equipment for deep, end-of-tenancy, move-in and move-out cleans is currently ${supply.equipmentDeep}.\n\n` +
       `If you choose to have Mundoria supply both products and equipment, both charges should be shown clearly before you confirm the booking.`,
   };
 }

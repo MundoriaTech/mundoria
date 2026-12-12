@@ -20,6 +20,7 @@ export type ServicePricingConfig = {
     weekendPeak: number;
   };
   supply: {
+    /** Shared equipment rate for deep cleaning and moving services. */
     equipmentDeepClean: number;
     equipmentDefault: number;
     productsCommercial: number;
@@ -259,9 +260,15 @@ export function equipmentSupplyFromPricing(
   pricing: ServicePricingConfig,
   serviceType: ServiceType,
 ) {
-  return serviceType === "deep_clean"
-    ? pricing.supply.equipmentDeepClean
-    : pricing.supply.equipmentDefault;
+  switch (serviceType) {
+    case "deep_clean":
+    case "end_of_tenancy":
+    case "move_in":
+    case "move_out":
+      return pricing.supply.equipmentDeepClean;
+    default:
+      return pricing.supply.equipmentDefault;
+  }
 }
 
 export function flatAddOnAmountFromPricing(

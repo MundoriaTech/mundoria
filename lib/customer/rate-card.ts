@@ -39,7 +39,7 @@ export function productSupplyRatePence(
   return productSupplyFromPricing(pricing, category);
 }
 
-/** Equipment supply: £3/h normally, £5/h for Deep Cleaning. */
+/** Equipment supply uses the rate for the booked service. */
 export function equipmentSupplyRatePence(
   serviceType: ServiceType,
   pricing: ServicePricingConfig = DEFAULT_SERVICE_PRICING,

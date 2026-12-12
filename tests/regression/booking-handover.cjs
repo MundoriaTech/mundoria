@@ -497,6 +497,42 @@ await check('PAY-01', 'Deep clean with products and equipment', 'Cleaner earns Â
       saved?.amount_platform === saved.amount_total - 3900,
   };
 });
+await check('PAY-02', 'Equipment on home cleaning and moving bookings', 'Moving and deep cleans add Â£5 per hour for equipment, with the regular rate and product charge preserved', async () => {
+  const cases = [
+    { serviceType: 'regular', serviceCategory: 'residential', equipment: 600 },
+    { serviceType: 'deep_clean', serviceCategory: 'residential', equipment: 1000 },
+    { serviceType: 'end_of_tenancy', serviceCategory: 'moving_home', equipment: 1000 },
+    { serviceType: 'move_in', serviceCategory: 'moving_home', equipment: 1000 },
+  ];
+  const rates = [];
+  for (const entry of cases) {
+    const context = setup();
+    const options = {
+      ...payload,
+      serviceType: entry.serviceType,
+      serviceCategory: entry.serviceCategory,
+    };
+    const labour = await quote(context, { ...options, selectedAddOns: [] });
+    const products = await quote(context, { ...options, selectedAddOns: ['cleaning_products'] });
+    const supplies = { ...options, selectedAddOns: ['cleaning_products', 'cleaning_equipment'] };
+    const price = await quote(context, supplies);
+    const booking = await book(context, supplies);
+    const productAmount = products.body.amount - labour.body.amount;
+    const equipmentAmount = price.body.amount - products.body.amount;
+    rates.push({
+      serviceType: entry.serviceType,
+      productAmount,
+      equipmentAmount,
+      pass: labour.status === 200 && products.status === 200 && price.status === 200 &&
+        booking.status === 200 && productAmount === 400 && equipmentAmount === entry.equipment &&
+        context.state.bookings[0]?.amount_total === price.body.amount,
+    });
+  }
+  // Move-out now shares the move-in checkout option. Older records use move_out.
+  const { DEFAULT_SERVICE_PRICING, equipmentSupplyFromPricing } = setup().load('lib/customer/pricing-config.ts');
+  const legacyMoveOutRate = equipmentSupplyFromPricing(DEFAULT_SERVICE_PRICING, 'move_out');
+  return { rates, legacyMoveOutRate, pass: rates.every((rate) => rate.pass) && legacyMoveOutRate === 500 };
+});
 await check('ISO-02','Retry identical confirmed setup intent','No duplicate booking',async()=>{const c=setup();await book(c);const r=await book(c);return {...r,bookings:c.state.bookings.length,pass:r.status===200&&r.body.reused===true&&c.state.bookings.length===1};});
 await check('ISO-03','Unauthenticated booking submission','401 and no booking',async()=>{const c=setup({unauthenticated:true});const r=await book(c);return {...r,pass:r.status===401&&c.state.bookings.length===0};});
 await check('ISO-04','Cleaner account tries customer booking','403 and no booking',async()=>{const c=setup();c.state.profile.role='cleaner';const r=await book(c);return {...r,pass:r.status===403&&c.state.bookings.length===0};});

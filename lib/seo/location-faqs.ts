@@ -106,7 +106,7 @@ export function coreLocationFaqs(
       question: `How much does cleaning cost in ${place}?`,
       answer: P(
         `Each service has an hourly rate. House cleaning starts from ${houseCleaningFromLabel(pricing)}, deep and moving cleans from ${fromRateLabel("deep_clean", pricing)}, and office cleaning from ${fromRateLabel("office", pricing)}. The rates are the same in every area we cover.`,
-        `Your total is the rate multiplied by the hours your property needs, plus anything you add: cleaning products (${supply.productsResidential}) or equipment (${supply.equipmentDefault}, ${supply.equipmentDeep} for deep cleaning), and higher rates for early, evening and weekend times. There is no travel charge, just a setup fee of £3.75 per hour on your first regular clean at an address, and you see the full price before you confirm.`,
+        `Your total is the rate multiplied by the hours your property needs, plus anything you add: cleaning products (${supply.productsResidential}) or equipment (${supply.equipmentDefault}, ${supply.equipmentDeep} for deep, end-of-tenancy, move-in and move-out cleans), and higher rates for early, evening and weekend times. There is no travel charge, just a setup fee of £3.75 per hour on your first regular clean at an address, and you see the full price before you confirm.`,
       ),
       links: [{ href: "/cleaning", label: "See every rate" }],
     },
