@@ -115,9 +115,8 @@ export async function POST(
 
   const { data: current } = await auth.admin
     .from("cleaner_profiles")
-    .select(
-      "onboarding_complete,interview_status,skills_exam_passed,status,headshot_url,headshot_status,utr_number,utr_document_url,utr_document_status,dbs_verified,dbs_document_url,dbs_document_status,id_document_url,id_document_status,insurance_certificate_url,insurance_status,right_to_work_route,right_to_work_status,right_to_work_restriction,right_to_work_expires_on,verification_flags,insurance_expiry_date",
-    )
+    // Read the tax identifier when its migration is present. This row stays on the server.
+    .select("*")
     .eq("id", params.id)
     .single();
 

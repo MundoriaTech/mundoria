@@ -50,7 +50,8 @@ function makeDb(state) {
     from(table) {
     const query = {table, op:'select', filters:[], value:null};
     const chain = {};
-    for (const method of ['select','order','limit','range']) chain[method] = () => chain;
+    for (const method of ['order','limit','range']) chain[method] = () => chain;
+    chain.select = (columns) => { query.columns = columns; return chain; };
     for (const method of ['eq','neq','is','in','not','lt','gte']) chain[method] = (...args) => {query.filters.push([method,...args]);return chain;};
     for (const method of ['insert','update','upsert','delete']) chain[method] = value => {query.op=method;query.value=value;return chain;};
     function result(single = false) {
@@ -91,6 +92,9 @@ function makeDb(state) {
       }
       let data = table === 'profiles' ? state.profile : table === 'cleaner_profiles' ? state.cleaner : table === 'addresses' ? state.address : table === 'booking_drafts' ? state.draft : table === 'bookings' ? state.bookings.find(row=>query.filters.every(([op,k,v])=>op !== 'eq' || row[k] === v)) ?? null : null;
       if (data && !query.filters.every(([op,k,v])=>op !== 'eq' || data[k] === v)) data=null;
+      if (data && table === 'cleaner_profiles' && state.projectCleanerColumns && query.columns && query.columns !== '*') {
+        data = Object.fromEntries(query.columns.split(',').map(column => [column.trim(), data[column.trim()]]));
+      }
       return {data,error:null};
     }
     chain.single = chain.maybeSingle = async()=>result(true);
@@ -187,7 +191,7 @@ function setup(changes={}) {
     vm.runInNewContext('(function(require,module,exports){'+code+'\n})',{Response,Request,URL,URLSearchParams,Date:Clock,Intl,Set,Map,Buffer,structuredClone,console,process:{env:state.env??{}},fetch:noNetwork},{filename:file})(requireSource,mod,mod.exports);
     return mod.exports;
   }
-  return {state,load,stubs};
+  return {state,load,stubs,db};
 }
 function extractInitializer(relative,name,bindings={}) {
   const source=fs.readFileSync(path.join(root,relative),'utf8');
@@ -509,6 +513,38 @@ await check('ONBOARD-12', 'Two submissions use the same National Insurance numbe
   const result = await response.json();
   return { status: response.status, pass: response.status === 409 &&
     result.field === 'national_insurance_number' && !cleanerProfileWrite(context) && !result.error.includes('JG103759A') };
+});
+
+await check('ONBOARD-13', 'An admin reviews a cleaner who submitted National Insurance', 'Approval reads National Insurance and still requires verified insurance', async () => {
+  const context = cleanerOnboardingContext();
+  context.state.projectCleanerColumns = true;
+  Object.assign(context.state.cleaner, {
+    onboarding_complete: true, interview_status: 'completed', skills_exam_passed: true,
+    headshot_url: 'headshot.jpg', headshot_status: 'verified',
+    id_document_url: 'id.pdf', id_document_status: 'verified',
+    dbs_document_url: 'dbs.pdf', dbs_document_status: 'verified', dbs_verified: true,
+    right_to_work_route: 'british_irish', right_to_work_status: 'verified',
+    national_insurance_number: 'JG103759A',
+  });
+  context.stubs['next/cache'] = { revalidatePath() {} };
+  context.stubs['@/lib/admin/auth'] = {
+    requireAdmin: async () => ({ admin: context.db, user: { id: other } }),
+    logAdminAction: async () => {},
+  };
+  const { POST } = context.load('app/api/admin/cleaners/[id]/route.ts');
+  const approve = () => POST(new Request('https://qa.invalid/api/admin/cleaners/' + U, {
+    method: 'POST',
+    body: JSON.stringify({ action: 'approve' }),
+  }), { params: { id: U } });
+  const missing = await approve();
+  const missingMessage = await missing.json();
+  Object.assign(context.state.cleaner, { insurance_certificate_url: 'insurance.pdf', insurance_status: 'verified' });
+  const approved = await approve();
+  return {
+    missingStatus: missing.status, approvedStatus: approved.status,
+    pass: missing.status === 400 && missingMessage.error.includes('Insurance (not uploaded)') &&
+      !missingMessage.error.includes('UTR') && approved.ok && cleanerProfileWrite(context)?.status === 'certified',
+  };
 });
 
 await check('ISO-01','Valid customer booking','Accepted once',async()=>{const c=setup();const r=await book(c);return {...r,bookings:c.state.bookings.length,pass:r.status===200&&c.state.bookings.length===1};});
