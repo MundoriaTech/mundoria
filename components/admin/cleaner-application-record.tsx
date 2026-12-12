@@ -99,6 +99,7 @@ export function CleanerApplicationRecord({
   skillsExamScore,
   skillsExamWrongIds = null,
   transportMode,
+  nationalInsuranceProvided,
   utrNumber,
   utrPath,
   workingRadiusKm,
@@ -157,6 +158,7 @@ export function CleanerApplicationRecord({
   skillsExamWrongIds?: string[] | null;
   skillsExamScore: number | null;
   transportMode: string | null;
+  nationalInsuranceProvided: boolean;
   utrNumber: string | null;
   utrPath: string | null;
   workingRadiusKm: number;
@@ -242,6 +244,9 @@ export function CleanerApplicationRecord({
     },
     ],
     checks: [
+    ...(nationalInsuranceProvided
+      ? [{ title: "National Insurance", facts: [fact("National Insurance number", "Provided")] }]
+      : []),
     {
       title: "UTR",
       facts: [

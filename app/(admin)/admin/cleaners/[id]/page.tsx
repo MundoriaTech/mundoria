@@ -369,7 +369,11 @@ export default async function AdminCleanerPage({
         cleanerId={params.id}
         currentStatus={cleaner.status}
         documentChecks={[
-          {
+          cleaner.national_insurance_number ? {
+            done: true,
+            label: "National Insurance",
+            detail: "Provided",
+          } : {
             done:
               cleaner.utr_document_status === "verified" ||
               (!cleaner.utr_document_url && Boolean(cleaner.utr_number)),
@@ -761,6 +765,7 @@ export default async function AdminCleanerPage({
             : null
         }
         transportMode={cleaner.transport_mode}
+        nationalInsuranceProvided={Boolean(cleaner.national_insurance_number)}
         utrNumber={cleaner.utr_number}
         utrPath={cleaner.utr_path}
         workingRadiusKm={cleaner.working_radius_km ?? 0}

@@ -1,7 +1,6 @@
 import { notFound } from "next/navigation";
 
 import { OnboardingWizard } from "@/components/cleaner/onboarding-wizard";
-import { listTakenInterviewSlots } from "@/lib/cleaner/interview-availability";
 import type { Profile } from "@/types/auth";
 import type { CleanerProfile } from "@/types/cleaner";
 
@@ -126,22 +125,19 @@ const cleaner: CleanerProfile = {
 };
 
 export default async function CleanerOnboardingPreviewPage() {
-  if (process.env.NODE_ENV === "production") notFound();
-  const takenSlots = await loadTakenInterviewSlots();
+  // Local `next dev`, plus Vercel Preview deployments for design review.
+  // Block only true Production so this never ships on mundoria.co.uk.
+  const allowPreview =
+    process.env.NODE_ENV !== "production" ||
+    process.env.VERCEL_ENV === "preview" ||
+    process.env.ONBOARDING_DESIGN_PREVIEW === "1";
+  if (!allowPreview) notFound();
   return (
     <OnboardingWizard
       cleaner={cleaner}
+      collectNationalInsurance
       preview
       profile={profile}
-      takenSlots={takenSlots}
     />
   );
-}
-
-async function loadTakenInterviewSlots() {
-  try {
-    return await listTakenInterviewSlots();
-  } catch {
-    return [];
-  }
 }

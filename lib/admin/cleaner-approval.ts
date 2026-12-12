@@ -13,6 +13,7 @@ export type CleanerApprovalRow = {
   insurance_expiry_date?: string | null;
   insurance_status?: string | null;
   interview_status?: string | null;
+  national_insurance_number?: string | null;
   onboarding_complete?: boolean | null;
   right_to_work_expires_on?: string | null;
   right_to_work_restriction?: string | null;
@@ -34,7 +35,7 @@ function hasFile(value: string | null | undefined) {
  * admin page, so the button and the server always agree.
  *
  * Cleaners can submit while checks are outstanding. Approval checks their
- * interview, training, ID, headshot, UTR, DBS, insurance and right to work.
+ * interview, training, ID, headshot, tax identifier, DBS, insurance and right to work.
  */
 export function cleanerApprovalBlockers(
   row: CleanerApprovalRow | null | undefined,
@@ -53,10 +54,14 @@ export function cleanerApprovalBlockers(
   if (!hasFile(row.id_document_url)) blockers.push("Government ID (not uploaded)");
   else if (row.id_document_status !== "verified") blockers.push("Government ID");
 
-  if (row.utr_document_url && row.utr_document_status !== "verified") {
+  if (!row.national_insurance_number && !row.utr_number && !hasFile(row.utr_document_url)) {
+    blockers.push(process.env.CLEANER_NATIONAL_INSURANCE_ENABLED === "true"
+      ? "National Insurance number (not provided)"
+      : "UTR (not provided)");
+  }
+
+  if (hasFile(row.utr_document_url) && row.utr_document_status !== "verified") {
     blockers.push("UTR proof");
-  } else if (!row.utr_document_url && !row.utr_number) {
-    blockers.push("UTR (not provided)");
   }
 
   if (!hasFile(row.dbs_document_url)) blockers.push("DBS (not uploaded)");

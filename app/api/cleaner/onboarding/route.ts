@@ -22,9 +22,11 @@ import {
   generateApplicationReference,
   isAcceptableInsuranceCover,
   isPastDateIso,
+  isValidNiNumber,
   isValidUtr,
   namesLikelyMatch,
   normalizeInsuranceCoverAmount,
+  normaliseNiNumber,
   parseTransportModes,
 } from "@/lib/cleaner/onboarding-compliance";
 import {
@@ -78,6 +80,10 @@ function ukOutwardCode(value: string) {
 
 const MAX_RADIUS_MILES = 15;
 const MAX_WORKING_DISTRICTS = 6;
+
+function collectsNationalInsurance() {
+  return process.env.CLEANER_NATIONAL_INSURANCE_ENABLED === "true";
+}
 
 const schema = z
   .object({
@@ -156,6 +162,12 @@ const schema = z
     insurance_path: z.enum(["have", "none", "unsure"]),
     insurance_policy_number: z.string().trim().optional().default(""),
     insurance_provider: z.string().trim().optional().default(""),
+    national_insurance_number: z
+      .string()
+      .trim()
+      .max(13, "Enter a valid National Insurance number")
+      .optional()
+      .default(""),
     interview_scheduled_at: z
       .string()
       .refine(
@@ -226,7 +238,16 @@ const schema = z
     years_experience: z.number().int().min(0).max(60),
   })
   .superRefine((value, ctx) => {
-    if (value.utr_path === "have") {
+    const collectNationalInsurance = collectsNationalInsurance();
+    if (collectNationalInsurance && !isValidNiNumber(value.national_insurance_number)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Enter a valid National Insurance number (for example JG 10 37 59 A)",
+        path: ["national_insurance_number"],
+      });
+    }
+
+    if (!collectNationalInsurance && value.utr_path === "have") {
       if (!isValidUtr(value.utr_number ?? "")) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
@@ -594,10 +615,15 @@ export async function POST(request: Request) {
     version: doc.version,
   }));
 
+  const nationalInsuranceNumber = normaliseNiNumber(
+    value.national_insurance_number,
+  );
+  const collectNationalInsurance = collectsNationalInsurance();
   const utrSubmitted =
     value.utr_path === "have" &&
-    Boolean(value.utr_number) &&
-    Boolean(value.utr_document_url);
+    isValidUtr(value.utr_number) &&
+    Boolean(value.utr_document_url) &&
+    value.utr_clarity_confirmed;
   const dbsSubmitted =
     value.dbs_path === "have" && hasAnyDocument(value.dbs_document_url);
   const insuranceSubmitted =
@@ -608,7 +634,7 @@ export async function POST(request: Request) {
       {}),
     ...(value.verification_flags ?? {}),
   };
-  if (value.utr_path === "have" && value.utr_number) {
+  if (utrSubmitted) {
     const { data: duplicateUtr } = await admin
       .from("cleaner_profiles")
       .select("id")
@@ -747,6 +773,7 @@ export async function POST(request: Request) {
       location_tracking_consent_version:
         value.location_tracking_consent_version,
       marketing_consent_at: value.marketing_consent ? now : null,
+      ...(collectNationalInsurance ? { national_insurance_number: nationalInsuranceNumber } : {}),
       payout_preference: value.payout_preference,
       ppe_other: null,
       ppe_owned: [],
@@ -783,12 +810,13 @@ export async function POST(request: Request) {
       training_completed: [],
       training_path: null,
       transport_mode: value.transport_mode || null,
-      utr_document_status: reviewStatusForSubmitted(utrSubmitted),
-      utr_document_url:
-        value.utr_path === "have" ? value.utr_document_url || null : null,
-      utr_number: value.utr_path === "have" ? value.utr_number || null : null,
-      utr_path: value.utr_path,
-      utr_verified: false,
+      ...(!collectNationalInsurance || utrSubmitted ? {
+        utr_document_status: reviewStatusForSubmitted(utrSubmitted),
+        utr_document_url: utrSubmitted ? value.utr_document_url : null,
+        utr_number: utrSubmitted ? value.utr_number : null,
+        utr_path: value.utr_path,
+        utr_verified: false,
+      } : {}),
       verification_flags: verificationFlags,
       // Column is integer km; fractional values make Postgres reject the whole update.
       working_radius_km: Math.max(
@@ -825,8 +853,17 @@ export async function POST(request: Request) {
         return appointmentError(appointmentUnavailableMessage, 409);
       }
       if (error.message.includes("cleaner_profiles_application_reference_key")) continue;
+      if (error.message.includes("cleaner_profiles_national_insurance_number_uidx")) {
+        return NextResponse.json(
+          { error: "Check the National Insurance number or contact support.", field: "national_insurance_number" },
+          { status: 409 },
+        );
+      }
     }
-    if (error) Sentry.captureException(error);
+    if (error) Sentry.captureMessage("Cleaner application database write failed", {
+      level: "error",
+      tags: { database_error_code: error.code },
+    });
     application = data;
     break;
   }

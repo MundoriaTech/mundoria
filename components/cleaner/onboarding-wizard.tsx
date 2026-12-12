@@ -62,6 +62,7 @@ import {
   EquipmentComplianceStep,
   InsuranceComplianceStep,
   LocationExtras,
+  NationalInsuranceStep,
   UtrComplianceStep,
 } from "@/components/cleaner/onboarding-compliance-steps";
 import {
@@ -77,7 +78,9 @@ import {
   assessDocumentFile,
   isAcceptableInsuranceCover,
   isPastDateIso,
+  isValidNiNumber,
   isValidUtr,
+  normaliseNiNumber,
   mergeVerificationFlags,
   parseTransportModes,
   type DbsPath,
@@ -452,6 +455,20 @@ const STEP_HEADER_ICONS: Record<StepId, string> = {
   agreements: "/images/marketing/icons/onboarding-mark.svg",
 };
 
+const NATIONAL_INSURANCE_LABEL = "National Insurance number";
+
+function onboardingStepLabel(step: (typeof STEPS)[number], collectNationalInsurance: boolean) {
+  return step.id === "utr" && collectNationalInsurance
+    ? NATIONAL_INSURANCE_LABEL
+    : step.label;
+}
+
+function onboardingStepWhy(stepId: StepId, collectNationalInsurance: boolean) {
+  return stepId === "utr" && collectNationalInsurance
+    ? "We’ll use your National Insurance number for tax records."
+    : STEP_WHY[stepId];
+}
+
 const DAY_CHIP_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 const SIMPLE_AVAILABILITY_START = "09:00";
 const SIMPLE_AVAILABILITY_END = "17:00";
@@ -477,6 +494,7 @@ function panelMotionFor(
 
 /** Map removed step ids from older local drafts onto the consolidated flow. */
 function resolveOnboardingStepId(stepId: string): StepId {
+  if (stepId === "ni") return "utr";
   if (
     stepId === "services" ||
     stepId === "hours" ||
@@ -529,7 +547,7 @@ type FieldIssue = { field: string; message: string };
 
 function stepForApplicationField(field: string): StepId | undefined {
   if (field.startsWith("dbs_")) return "dbs";
-  if (field.startsWith("utr_")) return "utr";
+  if (field.startsWith("utr_") || field === "national_insurance_number") return "utr";
   if (field.startsWith("insurance_")) return "insurance";
   if (field.startsWith("emergency_") || field === "safety_acknowledged") return "emergency";
   if (field.startsWith("right_to_work_") || field === "date_of_birth" || field === "id_document_url") return "identity";
@@ -565,6 +583,8 @@ type AvailabilityDay = {
 };
 
 type OnboardingData = {
+  collect_national_insurance: boolean;
+  national_insurance_number: string;
   accuracy_confirmed: boolean;
   eligibility_age: boolean;
   eligibility_bank: boolean;
@@ -663,12 +683,14 @@ type OnboardingData = {
 
 export function OnboardingWizard({
   cleaner,
+  collectNationalInsurance = false,
   initialSkillsExamPass = false,
   preview = false,
   profile,
   takenSlots = [],
 }: {
   cleaner: CleanerProfile;
+  collectNationalInsurance?: boolean;
   initialSkillsExamPass?: boolean;
   preview?: boolean;
   profile: Profile;
@@ -705,6 +727,8 @@ export function OnboardingWizard({
   );
   const advanceTimer = useRef<number | null>(null);
   const [data, setData] = useState<OnboardingData>({
+    collect_national_insurance: collectNationalInsurance,
+    national_insurance_number: "",
     accuracy_confirmed: Boolean(cleaner.info_accuracy_confirmed_at),
     eligibility_age: false,
     eligibility_bank: false,
@@ -828,6 +852,7 @@ export function OnboardingWizard({
   const draftKey = `mundoria-cleaner-onboarding:${profile.id}`;
 
   useEffect(() => {
+    if (preview) return;
     try {
       const saved = window.localStorage.getItem(draftKey);
       const draft = saved ? (JSON.parse(saved) as Partial<OnboardingData>) : null;
@@ -837,6 +862,8 @@ export function OnboardingWizard({
             const restored = sanitizeOnboardingData({
               ...current,
               ...draft,
+              collect_national_insurance: current.collect_national_insurance,
+              national_insurance_number: current.national_insurance_number,
               skills_exam_passed_check: initialSkillsExamPass || current.skills_exam_passed_check,
             });
             return restored.interview_scheduled_at &&
@@ -852,7 +879,7 @@ export function OnboardingWizard({
       setDraftSaveFailed(true);
     }
     setDraftRestored(true);
-  }, [draftKey, initialSkillsExamPass]);
+  }, [draftKey, initialSkillsExamPass, preview]);
 
   // Retry the lookup in the browser if no pass was loaded with the page.
   useEffect(() => {
@@ -876,14 +903,17 @@ export function OnboardingWizard({
   }, [initialSkillsExamPass, preview]);
 
   useEffect(() => {
-    if (!draftRestored || submitted) return;
+    if (preview || !draftRestored || submitted) return;
     try {
-      window.localStorage.setItem(draftKey, JSON.stringify(data));
+      window.localStorage.setItem(
+        draftKey,
+        JSON.stringify({ ...data, national_insurance_number: undefined }),
+      );
       setDraftSaveFailed(false);
     } catch {
       setDraftSaveFailed(true);
     }
-  }, [data, draftKey, draftRestored, submitted]);
+  }, [data, draftKey, draftRestored, preview, submitted]);
 
   useEffect(() => {
     const accountName = profile.full_name.trim();
@@ -1311,7 +1341,7 @@ export function OnboardingWizard({
         setExpanded(step.id);
         setFieldIssue(validationError);
         setNotice({
-          message: `Still to do in “${step.label}”. ${validationError.message}`,
+          message: `Still to do in “${onboardingStepLabel(step, collectNationalInsurance)}”. ${validationError.message}`,
           title: "Couldn’t submit your application",
         });
         return;
@@ -1366,9 +1396,13 @@ export function OnboardingWizard({
       } catch {
         // The server already has the application.
       }
-      if (result.interview_scheduled_at !== undefined) {
-        setData((current) => ({ ...current, interview_scheduled_at: result.interview_scheduled_at ?? null }));
-      }
+      setData((current) => ({
+        ...current,
+        national_insurance_number: "",
+        interview_scheduled_at: result.interview_scheduled_at === undefined
+          ? current.interview_scheduled_at
+          : result.interview_scheduled_at,
+      }));
       setApplicationReference(result.application_reference ?? null);
       setSubmitted(true);
     } catch (submitError) {
@@ -1515,7 +1549,9 @@ export function OnboardingWizard({
         ? "Preview only, nothing is saved."
         : draftSaveFailed
           ? "This browser couldn’t save your draft. Keep this page open until you submit."
-        : "Your draft is saved in this browser. Come back on this device to finish and submit for review.",
+        : collectNationalInsurance
+          ? "Your draft is saved in this browser. You’ll enter your National Insurance number again when you come back."
+          : "Your draft is saved in this browser. Come back on this device to finish and submit for review.",
     );
   }
 
@@ -1531,7 +1567,8 @@ export function OnboardingWizard({
   const appointmentActive = activeStep.id === "appointment";
   const isLastStep = activeStep.id === "agreements";
   const allComplete = STEPS.every((step) => isStepComplete(step.id, data));
-  const isDocumentStep = ["photo", "identity", "utr", "dbs", "insurance"].includes(activeStep.id);
+  const isDocumentStep = ["photo", "identity", "dbs", "insurance"].includes(activeStep.id)
+    || (activeStep.id === "utr" && !collectNationalInsurance);
   const continueLabel = submitting
     ? "Submitting…"
     : isLastStep
@@ -1574,7 +1611,7 @@ export function OnboardingWizard({
 
   if (submitted) {
     const outstanding = [
-      data.utr_path !== "have" ? "UTR number and proof" : null,
+      !collectNationalInsurance && data.utr_path !== "have" ? "UTR number and proof" : null,
       data.dbs_path !== "have" ? "Basic DBS certificate" : null,
       data.insurance_path !== "have" ? "Public Liability insurance" : null,
     ].filter((item): item is string => Boolean(item));
@@ -1867,7 +1904,7 @@ export function OnboardingWizard({
                     Step {stepIndex} of {GROUPS.length}
                   </span>
                   <span className="mt-0.5 block truncate text-sm font-semibold text-[#1c133b]">
-                    {activeStep.label}
+                    {onboardingStepLabel(activeStep, collectNationalInsurance)}
                   </span>
                 </span>
                 <ChevronDown
@@ -1941,7 +1978,7 @@ export function OnboardingWizard({
                 />
                 <div className="min-w-0 flex-1">
                   <h2 className="text-[1.65rem] font-semibold leading-tight tracking-[-0.03em] text-[#312c79] sm:text-[2.55rem] sm:leading-none">
-                    {activeStep.label}
+                    {onboardingStepLabel(activeStep, collectNationalInsurance)}
                   </h2>
                 </div>
                 {/* Admin messages about the application (more info needed,
@@ -1953,7 +1990,7 @@ export function OnboardingWizard({
                 ) : null}
               </div>
               <p className="mt-2.5 max-w-xl text-sm leading-6 text-[#5a5470] sm:mt-3.5 sm:text-base sm:leading-7">
-                {STEP_WHY[activeStep.id]}
+                {onboardingStepWhy(activeStep.id, collectNationalInsurance)}
               </p>
               {appointmentActive ? (
                 <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium text-[#5a5470]">
@@ -2278,10 +2315,10 @@ function StepBody({
                 >
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-semibold text-[#1c133b]">
-                      {step.label}
+                      {onboardingStepLabel(step, data.collect_national_insurance)}
                     </span>
                     <span className="mt-0.5 block text-xs text-[#6f6a82]">
-                      {STEP_WHY[id]}
+                      {onboardingStepWhy(id, data.collect_national_insurance)}
                     </span>
                   </span>
                   <span
@@ -2298,7 +2335,7 @@ function StepBody({
           })}
         </ul>
         <p className="text-xs leading-5 text-[#6f6a82]">
-          You can defer UTR, DBS or insurance and finish them from your
+          {data.collect_national_insurance ? "You can defer DBS or insurance" : "You can defer UTR, DBS or insurance"} and finish them from your
           dashboard later. Location permission is only for check-in and
           check-out on jobs.
         </p>
@@ -2413,6 +2450,17 @@ function StepBody({
         onAgreements={(next) => onUpdate("training_agreements", next)}
         onAnswers={(next) => onUpdate("skills_exam_answers", next)}
         onExamPassed={() => onUpdate("skills_exam_passed_check", true)}
+      />
+    );
+  }
+
+  if (stepId === "utr" && data.collect_national_insurance) {
+    return (
+      <NationalInsuranceStep
+        error={issueFor("national_insurance_number")}
+        nationalInsuranceNumber={data.national_insurance_number}
+        onChange={(next) => onUpdate("national_insurance_number", next)}
+        successMessage={stepSuccess}
       />
     );
   }
@@ -2602,6 +2650,7 @@ function StepBody({
       <AgreementsReviewStep
         acceptedKeys={data.agreement_keys}
         accuracyConfirmed={data.accuracy_confirmed}
+        collectNationalInsurance={data.collect_national_insurance}
         error={issueFor("agreements")}
         marketingConsent={data.marketing_consent}
         onAccuracyConfirmed={(next) => onUpdate("accuracy_confirmed", next)}
@@ -2616,7 +2665,9 @@ function StepBody({
         summaryRows={STEPS.filter(
           (step) => step.id !== "agreements" && step.id !== "ready",
         ).map((step) => ({
-            label: SUMMARY_LABELS[step.id as StepId] ?? step.label,
+            label: step.id === "utr" && data.collect_national_insurance
+              ? NATIONAL_INSURANCE_LABEL
+              : SUMMARY_LABELS[step.id] ?? step.label,
             status: isStepComplete(step.id, data)
               ? "Complete"
               : "Needs attention",
@@ -4037,6 +4088,8 @@ function sanitizeOnboardingData(value: OnboardingData): OnboardingData {
     equipment_other: String(value.equipment_other ?? "").trim(),
     insurance_activity_confirmed: Boolean(value.insurance_activity_confirmed),
     insurance_insured_name: String(value.insurance_insured_name ?? "").trim(),
+    collect_national_insurance: Boolean(value.collect_national_insurance),
+    national_insurance_number: normaliseNiNumber(String(value.national_insurance_number ?? "")),
     marketing_consent: Boolean(value.marketing_consent),
     ppe_other: "",
     preferred_hours_band: String(value.preferred_hours_band ?? "").trim(),
@@ -4161,7 +4214,7 @@ function sanitizeOnboardingData(value: OnboardingData): OnboardingData {
     utr_number: String(value.utr_number ?? "")
       .replace(/\D/g, "")
       .slice(0, 10),
-    utr_path: utrPath,
+    utr_path: utrPath ?? (value.collect_national_insurance ? "none" : null),
     verification_flags:
       value.verification_flags &&
       typeof value.verification_flags === "object" &&
@@ -4307,6 +4360,12 @@ function validateStep(stepId: StepId, value: OnboardingData): FieldIssue | null 
     if (CHARTER_AGREEMENTS.some((_, index) => !data.training_agreements[index])) {
       return issue("quiz", "Tick every agreement on the Mundoria Pro charter.");
     }
+  }
+
+  if (stepId === "utr" && data.collect_national_insurance) {
+    return isValidNiNumber(data.national_insurance_number)
+      ? null
+      : issue("national_insurance_number", "Enter a valid National Insurance number.");
   }
 
   if (stepId === "utr") {
@@ -4497,6 +4556,9 @@ function stepSuccessMessage(stepId: StepId, value: OnboardingData) {
     stepId !== "emergency"
   ) {
     return "Saved — back to your checklist.";
+  }
+  if (stepId === "utr" && value.collect_national_insurance) {
+    return "National Insurance number entered.";
   }
   if (stepId === "utr" && value.utr_path === "have") {
     return "UTR proof saved in your draft.";
