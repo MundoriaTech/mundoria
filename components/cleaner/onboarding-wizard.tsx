@@ -2209,7 +2209,7 @@ function OnboardingStepList({
                               : "font-medium text-[#6f6a82]",
                         )}
                       >
-                        {onboardingStepLabel(step, collectNationalInsurance)}
+                        {step.label}
                       </span>
                     </button>
                   </li>
