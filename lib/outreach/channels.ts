@@ -84,9 +84,12 @@ export async function sendLeadEmail(
   });
 
   let claimed = false;
+  const deliveryKey = process.env.OUTREACH_EMAIL_DELIVERY_GUARD_ENABLED === "true"
+    ? meta.eventKey
+    : undefined;
   try {
-    if (meta.eventKey) {
-      const claim=await claimLifecycleEmail(meta.eventKey);
+    if (deliveryKey) {
+      const claim=await claimLifecycleEmail(deliveryKey);
       if (!claim.claimed) return {ok:claim.sent,messageId:claim.providerId??undefined,reason:claim.sent?undefined:"duplicate_or_uncertain_delivery"};
       claimed = true;
     }
@@ -104,13 +107,13 @@ export async function sendLeadEmail(
       to,
     },meta.eventKey?{idempotencyKey:meta.eventKey}:undefined);
     if (error || !data?.id) {
-      if (meta.eventKey) await settleLifecycleEmail(meta.eventKey,"failed");
+      if (deliveryKey) await settleLifecycleEmail(deliveryKey,"failed");
       return logOutbound(lead, "email", message, meta, { ok: false, reason: error?.message ?? "send_failed" }, "failed");
     }
-    if (meta.eventKey) await settleLifecycleEmail(meta.eventKey,"sent",data.id);
+    if (deliveryKey) await settleLifecycleEmail(deliveryKey,"sent",data.id);
     return logOutbound(lead, "email", message, meta, { messageId: data.id, ok: true }, "sent");
   } catch (error) {
-    if (meta.eventKey && claimed) await settleLifecycleEmail(meta.eventKey,"uncertain").catch(()=>undefined);
+    if (deliveryKey && claimed) await settleLifecycleEmail(deliveryKey,"uncertain").catch(()=>undefined);
     Sentry.captureException(error);
     return logOutbound(lead, "email", message, meta, { ok: false, reason: String(error) }, "failed");
   }
