@@ -472,6 +472,63 @@ await check('ONBOARD-10', 'Cleaner opens payout setup before approval and retrie
   };
 });
 
+await check('CHECKOUT-01', 'Eight-hour visit starts late and has an old premature alert', 'Remind 30 minutes after its expected finish and send one admin alert two hours after it', async () => {
+  const context = setup();
+  const visit = {
+    id: B, cleaner_id: U, status: 'in_progress',
+    scheduled_date: '2026-12-12', scheduled_start_time: '14:00:00',
+    actual_start_time: '2026-12-12T14:31:00Z', estimated_duration_hours: 8,
+    actual_end_time: null, cleaner_marked_complete_at: null,
+  };
+  const events = [{ decision: 'checkout_overdue_alert', created_at: '2026-12-12T18:00:00Z' }];
+  const alerts = [];
+  context.stubs['date-fns'] = native('date-fns');
+  context.stubs['@/lib/matching/emergency-list'] = {};
+  context.stubs['@/lib/cron/record-run'] = { runCronJob: async (_request, _id, work) => work() };
+  context.stubs['@/lib/notifications/cleaner-day-of'] = { notifyCleanerDayOf: async () => alerts.push('cleaner') };
+  context.stubs['@/lib/notifications/admin'] = { alertAdmins: async (type) => alerts.push(type) };
+  context.stubs['@/lib/supabase/admin'] = {
+    createAdminClient: () => ({
+      from(table) {
+        let checkoutQuery = false;
+        const chain = {};
+        for (const method of ['select', 'eq', 'in', 'gte', 'lte', 'is', 'limit']) chain[method] = () => chain;
+        chain.or = () => { checkoutQuery = true; return chain; };
+        chain.insert = (row) => {
+          events.push({ decision: row.decision, created_at: context.state.now });
+          return Promise.resolve({ error: null });
+        };
+        chain.then = (resolve) => resolve({
+          data: table === 'matching_decisions' ? events.slice() : checkoutQuery ? [visit] : [],
+          error: null,
+        });
+        return chain;
+      },
+    }),
+  };
+  const route = context.load('app/api/cron/confirmation-gates/route.ts');
+  const run = async (time) => {
+    context.state.now = time;
+    return route.GET(new Request('https://qa.invalid/api/cron/confirmation-gates'));
+  };
+  const early = await run('2026-12-12T18:00:00Z');
+  const reminder = await run('2026-12-12T23:01:00Z');
+  const beforeOverdue = await run('2026-12-13T00:30:59Z');
+  const overdue = await run('2026-12-13T00:31:00Z');
+  const retry = await run('2026-12-13T00:41:00Z');
+  visit.actual_end_time = '2026-12-13T00:42:00Z';
+  events.length = 0;
+  const completed = await run('2026-12-13T00:51:00Z');
+  return {
+    alerts,
+    pass: early.checkoutReminders === 0 && early.checkoutAlerts === 0 &&
+      reminder.checkoutReminders === 1 && reminder.checkoutAlerts === 0 &&
+      beforeOverdue.checkoutAlerts === 0 && overdue.checkoutAlerts === 1 &&
+      retry.checkoutAlerts === 0 && completed.checkoutAlerts === 0 &&
+      alerts.join(',') === 'cleaner,checkout_overdue',
+  };
+});
+
 await check('ISO-01','Valid customer booking','Accepted once',async()=>{const c=setup();const r=await book(c);return {...r,bookings:c.state.bookings.length,pass:r.status===200&&c.state.bookings.length===1};});
 await check('PAY-01', 'Deep clean with products and equipment', 'Cleaner earns £39 for two hours', async () => {
   const context = setup();

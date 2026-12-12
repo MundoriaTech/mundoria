@@ -1,11 +1,11 @@
 import { logAdminAction } from "@/lib/admin/auth";
 import { loadCronHealth } from "@/lib/admin/system-health";
+import { checkoutDeadlines } from "@/lib/bookings/checkout-timing";
 import { dbsRenewalDate } from "@/lib/cleaner/document-due";
 import { callsConfigured } from "@/lib/outreach/config";
 import { voiceHealth } from "@/lib/outreach/voice";
 import {
   HOLD_ALERT_AFTER_DAYS,
-  isCheckoutOverdue,
   isHoldNearingExpiry,
 } from "@/lib/payments/hold-guard";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -309,7 +309,7 @@ async function checkoutOverdueSignals(): Promise<ActionItemSignal[]> {
   const { data } = await admin
     .from("bookings")
     .select(
-      "id, customer_id, cleaner_id, scheduled_date, scheduled_start_time, cleaner_marked_complete_at, payment_status, status",
+      "id, customer_id, cleaner_id, scheduled_date, scheduled_start_time, actual_start_time, actual_end_time, estimated_duration_hours, cleaner_marked_complete_at",
     )
     .eq("payment_status", "held")
     .in("status", [
@@ -318,34 +318,29 @@ async function checkoutOverdueSignals(): Promise<ActionItemSignal[]> {
       "in_progress",
       "awaiting_customer_confirmation",
     ])
+    .is("actual_end_time", null)
     .is("cleaner_marked_complete_at", null)
     .gte("scheduled_date", from)
     .lte("scheduled_date", today)
     .limit(500);
   const now = Date.now();
-  return (data ?? [])
-    .filter((booking) =>
-      isCheckoutOverdue({
-        cleanerMarkedCompleteAt: booking.cleaner_marked_complete_at,
-        now,
-        scheduledDate: booking.scheduled_date,
-        scheduledStartTime: String(booking.scheduled_start_time),
-      }),
-    )
-    .map((booking) => ({
-      bookingId: booking.id,
-      cleanerId: booking.cleaner_id,
-      customerId: booking.customer_id,
-      dedupeKey: `checkout_overdue:${booking.id}`,
-      detail: `The visit on ${visitLabel(booking.scheduled_date, booking.scheduled_start_time)} still has no cleaner checkout. Payment is still scheduled for the day after the booked visit; checkout is needed so the job is marked finished.`,
-      dueAt: visitStart(
-        booking.scheduled_date,
-        booking.scheduled_start_time,
-      )?.toISOString() ?? null,
-      priority: "high",
-      title: "Cleaner checkout overdue",
-      type: "checkout_overdue",
-    }));
+  return (data ?? []).flatMap<ActionItemSignal>((booking) => {
+    const deadlines = checkoutDeadlines(booking);
+    if (!deadlines || now < deadlines.overdueAt) return [];
+    return [
+      {
+        bookingId: booking.id,
+        cleanerId: booking.cleaner_id,
+        customerId: booking.customer_id,
+        dedupeKey: `checkout_overdue:${booking.id}`,
+        detail: `The visit on ${visitLabel(booking.scheduled_date, booking.scheduled_start_time)} still has no cleaner checkout two hours after its expected finish.`,
+        dueAt: new Date(deadlines.overdueAt).toISOString(),
+        priority: "high",
+        title: "Cleaner checkout overdue",
+        type: "checkout_overdue",
+      },
+    ];
+  });
 }
 
 async function payoutFailedSignals(): Promise<ActionItemSignal[]> {

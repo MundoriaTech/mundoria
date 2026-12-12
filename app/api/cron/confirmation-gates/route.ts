@@ -1,6 +1,7 @@
 import { bookingStartUtc } from "@/lib/payments/uk-schedule";
 import { addDays, format } from "date-fns";
 
+import { checkoutDeadlines } from "@/lib/bookings/checkout-timing";
 import { runCronJob } from "@/lib/cron/record-run";
 import {
   closeEmergencyList,
@@ -142,45 +143,44 @@ export async function GET(request: Request) {
   });
 }
 
-const REMIND_AFTER_MS = 30 * 60 * 1000;
-const ALERT_AFTER_MS = 2 * 60 * 60 * 1000;
-
-/**
- * A clean still "in progress" well after its booked end usually means the
- * cleaner forgot to check out, and then the customer is never charged (the
- * card hold lapses). Remind the cleaner 30 minutes after the booked end, then
- * alert admins at 2 hours so someone marks it completed. Each fires once,
- * recorded in matching_decisions.
- */
+/** Send checkout reminders and escalations from one cron. */
 async function chaseMissingCheckouts(
   admin: ReturnType<typeof createAdminClient>,
   now: Date,
 ) {
   const result = { alerted: 0, reminded: 0 };
-  const { data: running } = await admin
+  const since = addDays(now, -1).toISOString().slice(0, 10);
+  const today = now.toISOString().slice(0, 10);
+  const { data: bookings, error } = await admin
     .from("bookings")
-    .select("id,cleaner_id,scheduled_date,scheduled_start_time,estimated_duration_hours,actual_start_time")
-    .eq("status", "in_progress")
-    .limit(200);
-  for (const booking of running ?? []) {
-    const started = booking.actual_start_time
-      ? new Date(booking.actual_start_time)
-      : bookingStartUtc(booking.scheduled_date, String(booking.scheduled_start_time).slice(0, 5));
-    if (!started || Number.isNaN(started.getTime())) continue;
-    const end = started.getTime() + Number(booking.estimated_duration_hours ?? 2) * 60 * 60 * 1000;
-    const over = now.getTime() - end;
-    if (over < REMIND_AFTER_MS) continue;
+    .select("id,cleaner_id,status,scheduled_date,scheduled_start_time,estimated_duration_hours,actual_start_time,actual_end_time,cleaner_marked_complete_at")
+    .or(`status.eq.in_progress,and(status.in.(confirmed,cleaner_en_route,awaiting_customer_confirmation),payment_status.eq.held,scheduled_date.gte.${since},scheduled_date.lte.${today})`)
+    .is("actual_end_time", null)
+    .is("cleaner_marked_complete_at", null)
+    .limit(240);
+  if (error) throw new Error("Could not check bookings for missing checkout");
 
-    const { data: sent } = await admin
+  for (const booking of bookings ?? []) {
+    const deadlines = checkoutDeadlines(booking);
+    if (!deadlines) continue;
+    const overdue = now.getTime() >= deadlines.overdueAt;
+    const shouldRemind = now.getTime() >= deadlines.remindAt &&
+      (booking.status === "in_progress" || overdue);
+    if (!shouldRemind) continue;
+
+    const { data: sent, error: historyError } = await admin
       .from("matching_decisions")
-      .select("decision")
+      .select("decision,created_at")
       .eq("booking_id", booking.id)
       .in("decision", ["checkout_reminder", "checkout_overdue_alert"]);
-    const done = new Set((sent ?? []).map((row) => row.decision as string));
+    if (historyError) throw new Error("Could not load checkout notification history");
 
-    if (!done.has("checkout_reminder") && booking.cleaner_id) {
+    // Old alerts sent before the actual deadline must not suppress a later, valid alert.
+    const sentSince = (decision: string, deadline: number) =>
+      (sent ?? []).some((row) => row.decision === decision && Date.parse(row.created_at) >= deadline);
+    if (!sentSince("checkout_reminder", deadlines.remindAt) && booking.cleaner_id) {
       await notifyCleanerDayOf({
-        body: "Your booked time has ended. Tap \"I've finished\" on the job so the visit is completed and you're paid.",
+        body: "Your booked cleaning time has ended. If you’ve finished the visit, check out in the app.",
         bookingId: booking.id,
         cleanerId: booking.cleaner_id,
         title: "Don't forget to check out",
@@ -189,23 +189,23 @@ async function chaseMissingCheckouts(
         booking_id: booking.id,
         cleaner_id: booking.cleaner_id,
         decision: "checkout_reminder",
-        reasons: { minutes_over: Math.round(over / 60000) },
+        reasons: { checkout_due_at: new Date(deadlines.remindAt).toISOString() },
       });
       result.reminded += 1;
     }
 
-    if (over >= ALERT_AFTER_MS && !done.has("checkout_overdue_alert")) {
+    if (overdue && !sentSince("checkout_overdue_alert", deadlines.overdueAt)) {
       await alertAdmins(
         "checkout_overdue",
-        "A clean hasn't been checked out",
-        `The visit on ${booking.scheduled_date} at ${String(booking.scheduled_start_time).slice(0, 5)} is still marked in progress more than 2 hours after its booked end. Check with the cleaner, then mark it completed from the booking page so the customer's payment is taken before the card hold expires.`,
+        "Cleaner checkout overdue",
+        `The visit on ${booking.scheduled_date} at ${String(booking.scheduled_start_time).slice(0, 5)} still has no checkout two hours after its expected finish.`,
         { booking_id: booking.id },
-      ).catch(() => undefined);
+      );
       await admin.from("matching_decisions").insert({
         booking_id: booking.id,
         cleaner_id: booking.cleaner_id,
         decision: "checkout_overdue_alert",
-        reasons: { minutes_over: Math.round(over / 60000) },
+        reasons: { checkout_due_at: new Date(deadlines.overdueAt).toISOString() },
       });
       result.alerted += 1;
     }

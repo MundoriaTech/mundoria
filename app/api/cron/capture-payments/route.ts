@@ -1,9 +1,6 @@
 import { purgeOldEmailLog, sendConfirmReminders } from "@/lib/bookings/confirm-reminder";
 import { runCronJob } from "@/lib/cron/record-run";
-import {
-  processCheckoutOverdueChases,
-  reconcileExpiredHolds,
-} from "@/lib/payments/hold-guard";
+import { reconcileExpiredHolds } from "@/lib/payments/hold-guard";
 import {
   autoCompleteFinishedVisits,
   processDueCaptures,
@@ -14,8 +11,8 @@ import {
  * Reminds customers to confirm finished visits before their card is charged,
  * ensures held visits have a capture time (day after the booked clean),
  * captures held payments whose next-day UK capture time has arrived,
- * completes visits the customer never confirmed after 48 hours, chases
- * missing checkouts / expired holds, and drops email_log rows older than
+ * completes visits the customer never confirmed after 48 hours, reconciles
+ * expired holds, and drops email_log rows older than
  * 12 months.
  */
 export async function GET(request: Request) {
@@ -32,17 +29,12 @@ export async function GET(request: Request) {
       scanned: 0,
       synced: 0,
     }));
-    const checkoutChases = await processCheckoutOverdueChases().catch(() => ({
-      alerted: 0,
-      scanned: 0,
-    }));
     await purgeOldEmailLog().catch(() => undefined);
     return {
       ...result,
       autoCompleted,
       captureSchedules,
       ...reminders,
-      checkoutChases,
       expiredHolds,
     };
   });

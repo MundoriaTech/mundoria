@@ -209,6 +209,18 @@ const PLAYBOOK: Record<string, Playbook> = {
       ),
     next: "The first cleaner is in place. Invite or assign the remaining cleaners so the visit is fully staffed.",
   },
+  checkout_overdue: {
+    button: "Open this booking",
+    heading: "Cleaner checkout overdue",
+    href: (data) =>
+      adminPath(
+        str(data, "booking_id", "bookingId")
+          ? `/admin/booking/${str(data, "booking_id", "bookingId")}`
+          : "/admin/bookings",
+        data,
+      ),
+    next: "Check with the cleaner to confirm when the visit ended.",
+  },
   payment_failed: {
     button: "Open this booking",
     heading: "A customer payment did not go through",
