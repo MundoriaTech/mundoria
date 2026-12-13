@@ -8,6 +8,7 @@ import {
   GoogleReviewsButton,
   useGoogleReviews,
 } from "@/components/marketing/google-reviews-drawer";
+import { TrustpilotReviewsLink, TrustpilotReviewsWidget } from "@/components/marketing/trustpilot-reviews";
 import type { LandingReview } from "@/lib/marketing/landing-reviews";
 import { cn } from "@/lib/utils";
 
@@ -343,6 +344,7 @@ export function ReviewsSection({
           ) : null}
           <div className={cn("flex flex-wrap justify-center gap-3", description ? "mt-6" : "mt-5")}>
             <GoogleReviewsButton />
+            <TrustpilotReviewsLink />
             {ownAverage != null ? (
               <span
                 aria-label={`${ownAverage.toFixed(1)} out of 5 from ${rated.length} verified Mundoria bookings`}
@@ -397,9 +399,10 @@ export function ReviewsSection({
         ) : (
           <p className="mt-6 max-w-xl text-sm leading-6 text-[#5a5470]">
             We only publish reviews written by customers after a completed
-            booking, or reviews left on our Google listing.
+            booking, or reviews published on our external review profiles.
           </p>
         )}
+        <TrustpilotReviewsWidget />
       </div>
     </section>
   );
