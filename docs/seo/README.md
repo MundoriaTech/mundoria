@@ -15,10 +15,12 @@ These rules keep the fixes from the November 2026 audit in place. Read this befo
 
 - Only reviews written after a completed, applied booking may appear: the `marketing_reviews` view, via `publishedReviews()`.
 - Never add placeholder, curated or "example" testimonials, ratings or cleaners. Faking reviews or presenting them misleadingly breaks the DMCC Act 2024 and Google's policies.
-- The only star rating on the site is the live Google rating (`GoogleReviewsButton`).
+- Keep Google, verified Mundoria bookings and Trustpilot ratings separate; never calculate a blended rating.
+- Trustpilot uses the official TrustBox template provisioned for Mundoria in Trustpilot Business. Set `NEXT_PUBLIC_TRUSTPILOT_BUSINESS_UNIT_ID`, `NEXT_PUBLIC_TRUSTPILOT_TEMPLATE_ID` and `NEXT_PUBLIC_TRUSTPILOT_WIDGET_HEIGHT` from the generated widget configuration, then rebuild/redeploy. Select a review-display template permitted by the account plan, with no positive-only filtering. Without configuration or optional marketing consent, only the profile link is shown. Never scrape or manually copy Trustpilot ratings/reviews. Confirm profile ownership, cookie disclosures and widget behaviour before release.
+- The live Google rating (`GoogleReviewsButton`):
   - It only accepts a Google listing whose name contains "Mundoria".
   - Set `GOOGLE_PLACES_API_KEY` (Places API (New) enabled) and `GOOGLE_PLACE_ID` to the verified listing, then redeploy.
-  - Until there are reviews from completed bookings, `ReviewsSection` shows the listing's own Google reviews (up to 5, from the Places API), each credited "Google review" with the reviewer's name. Google reviews are never put in our structured data.
+  - Alongside reviews from completed bookings, `ReviewsSection` shows the listing's own Google reviews (up to 5, from the Places API), each credited "Google review" with the reviewer's name. Google reviews are never put in our structured data.
   - Without the key, the badge becomes a "Read our reviews on Google" link to the listing.
 - Seed and demo accounts (`*@seed.mundoria.local`) are excluded from the public views by migration `20261109120000_hide_seed_accounts_from_marketing.sql`.
 
