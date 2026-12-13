@@ -136,7 +136,7 @@ function ReviewAuthor({ className, review }: { className: string; review: Landin
 }
 
 function ReviewOriginalLink({ review }: { review: LandingReview }) {
-  return review.reviewUrl ? <a className="mt-2 inline-block text-xs underline text-[#5a5470]" href={review.reviewUrl} rel="noopener noreferrer" target="_blank">Read original on {review.source === "google" ? "Google Maps" : "Trustpilot"}</a> : null;
+  return review.reviewUrl ? <a className="mt-2 inline-block text-xs underline text-[#5a5470]" href={review.reviewUrl} rel="noopener noreferrer" target="_blank">View on {review.source === "google" ? "Google Maps" : "Trustpilot"}</a> : null;
 }
 
 function FeaturedReview({ review }: { review: LandingReview }) {
@@ -149,7 +149,7 @@ function FeaturedReview({ review }: { review: LandingReview }) {
       </div>
       {review.title ? <p className="mt-3 font-semibold text-[#1c133b]">{review.title}</p> : null}
       <p className="mt-3 text-[1.15rem] font-medium leading-[1.45] tracking-[-0.015em] text-[#1c133b] sm:text-[1.35rem] sm:leading-[1.4]">
-        “{review.quote}”
+        {review.quote ? `“${review.quote}”` : "Rating only — no written comment."}
       </p>
       <ReviewAuthor className="mt-8 text-base font-semibold text-[#1c133b]" review={review} />
       {review.detail ? (
@@ -281,7 +281,6 @@ export function ReviewsSection({
   const { data: google } = useGoogleReviews();
   const trustpilot = useTrustpilotReviews();
   const fromGoogle: LandingReview[] = (google?.reviews ?? [])
-    .filter((review) => review.text)
     .map((review) => ({
       authorUrl: review.authorUrl,
       detail: review.relativeTime,
@@ -368,7 +367,7 @@ export function ReviewsSection({
           ) : null}
           <div className={cn("flex flex-wrap justify-center gap-3", description ? "mt-6" : "mt-5")}>
             <GoogleReviewsButton />
-            <TrustpilotReviewsLink data={trustpilot} />
+            {trustpilot ? <TrustpilotReviewsLink data={trustpilot} /> : null}
             {ownAverage != null ? (
               <span
                 aria-label={`${ownAverage.toFixed(1)} out of 5 from ${rated.length} verified Mundoria bookings`}
@@ -426,7 +425,7 @@ export function ReviewsSection({
             booking, or reviews published on our external review profiles.
           </p>
         )}
-        {google || trustpilot ? <p className="mt-6 text-center text-xs leading-5 text-[#5a5470]">Reviews alternate between available sources. {google ? "Google Maps supplies up to five reviews ordered by relevance; only reviews with text are shown. " : ""}{trustpilot ? "Trustpilot supplies a selection of up to 12 recent public reviews, without a star-rating filter. " : ""}External reviews are not necessarily verified Mundoria bookings.</p> : null}
+        {google || trustpilot ? <p className="mt-6 text-center text-xs leading-5 text-[#5a5470]">Reviews alternate between available sources. {google ? (google.source === "business-profile" ? "All Google reviews, ordered by last update. " : "Google Maps supplies up to five reviews ordered by relevance. ") : ""}{trustpilot ? "Trustpilot supplies a selection of up to 12 recent public reviews, without a star-rating filter. " : ""}External reviews are not necessarily verified Mundoria bookings.</p> : null}
       </div>
     </section>
   );
