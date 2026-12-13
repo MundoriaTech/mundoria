@@ -3,6 +3,7 @@ import {
   CRON_JOBS,
   type CronJobId,
 } from "@/lib/admin/cron-registry";
+import { transactionalSmsConfigured } from "@/lib/notifications/sms-config";
 import { callsConfigured, outreachEnabled } from "@/lib/outreach/config";
 import { voiceHealth } from "@/lib/outreach/voice";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -246,20 +247,12 @@ export async function loadSystemHealth(): Promise<SystemHealthSnapshot> {
       ok: envPresent("RESEND_API_KEY"),
     },
     {
-      detail: envPresent(
-        "TWILIO_ACCOUNT_SID",
-        "TWILIO_AUTH_TOKEN",
-        "TWILIO_PHONE_NUMBER",
-      )
+      detail: transactionalSmsConfigured()
         ? "Account configured"
         : "Twilio env incomplete",
       id: "twilio",
       label: "Twilio SMS",
-      ok: envPresent(
-        "TWILIO_ACCOUNT_SID",
-        "TWILIO_AUTH_TOKEN",
-        "TWILIO_PHONE_NUMBER",
-      ),
+      ok: transactionalSmsConfigured(),
     },
     {
       detail: envPresent("ONESIGNAL_APP_ID", "ONESIGNAL_REST_API_KEY")
