@@ -111,6 +111,31 @@ class _ProfileScreenState extends State<ProfileScreen> {
   late bool _email = _profile?.emailNotifications ?? true;
   late bool _push = _profile?.pushNotifications ?? true;
   late bool _sms = _profile?.smsNotifications ?? false;
+  late String? _optedInAt = _profile?.bookingSmsOptedInAt;
+  late String? _smsNumber = ukBookingMobile(_profile?.phone);
+
+  @override
+  void initState() {
+    super.initState();
+    _phone.addListener(() {
+      if (_sms && ukBookingMobile(_phone.text) != _smsNumber) {
+        setState(() => _sms = false);
+      }
+    });
+  }
+
+  void _changeTexts(bool enabled) {
+    final mobile = ukBookingMobile(_phone.text);
+    if (enabled && mobile == null) {
+      showMessage(context, 'Enter a UK mobile number to receive booking texts.');
+      return;
+    }
+    setState(() {
+      _smsNumber = mobile;
+      _sms = enabled;
+      _optedInAt = enabled ? DateTime.now().toUtc().toIso8601String() : null;
+    });
+  }
   bool _busy = false;
 
   @override
@@ -126,7 +151,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
     try {
       await widget.repo.session.client.from('profiles').update({
         'phone': _phone.text.trim(),
-        'notification_preferences': {'email': _email, 'push': _push, 'sms': _sms},
+        'notification_preferences': {
+          'email': _email, 'push': _push, 'sms': _sms,
+          'booking_sms': _sms ? {'phone': _smsNumber, 'optedInAt': _optedInAt} : null,
+        },
       }).eq('id', id);
       await widget.repo.session.reloadProfile();
       if (mounted) showMessage(context, 'Saved.');
@@ -192,7 +220,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
         const MSectionTitle('Notifications', top: 8),
         SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Push notifications', style: MT.body), value: _push, onChanged: (v) => setState(() => _push = v)),
         SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Email updates', style: MT.body), value: _email, onChanged: (v) => setState(() => _email = v)),
-        SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Text messages', style: MT.body), value: _sms, onChanged: (v) => setState(() => _sms = v)),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Text messages', style: MT.body),
+          subtitle: const Text('Get booking updates from Mundoria by text, including when your cleaner sets off. You can’t reply. To stop texts, switch this off and save.'),
+          value: _sms,
+          onChanged: _changeTexts,
+        ),
         if (code != null && code.isNotEmpty) ...[
           const MSectionTitle('Refer a friend', top: 8),
           MCard(

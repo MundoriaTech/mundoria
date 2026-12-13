@@ -17,6 +17,7 @@ import { useFeedback } from "@/components/shared/feedback-provider";
 import { trackCrmEvent } from "@/lib/analytics/crm-events";
 import { clearPersonalBrowserData } from "@/lib/auth/clear-personal-data";
 import { isValidUkPhone, storedPhone } from "@/lib/auth/uk-phone";
+import { optedInMobile, ukSmsNumber } from "@/lib/notifications/booking-sms-preferences";
 import { createBrowserClient } from "@/lib/supabase/client";
 import type { Profile } from "@/types/auth";
 
@@ -85,6 +86,25 @@ export function ProfileForm({ initialProfile }: { initialProfile: Profile }) {
   const [portalBusy, setPortalBusy] = useState(false);
   const [saving, setSaving] = useState(false);
 
+  const smsOn = Boolean(optedInMobile(profile.phone, profile.notification_preferences));
+
+  function setBookingTexts(enabled: boolean) {
+    const phone = ukSmsNumber(profile.phone);
+    if (enabled && !phone) {
+      setStatus("Enter a UK mobile number above to receive booking texts.");
+      return;
+    }
+    setStatus(null);
+    setProfile((current) => ({
+      ...current,
+      notification_preferences: {
+        ...current.notification_preferences,
+        sms: enabled,
+        booking_sms: enabled && phone ? { phone, optedInAt: new Date().toISOString() } : null,
+      },
+    }));
+  }
+
   async function saveProfile(event: React.FormEvent) {
     event.preventDefault();
     const typedPhone = profile.phone?.trim() ?? "";
@@ -97,7 +117,11 @@ export function ProfileForm({ initialProfile }: { initialProfile: Profile }) {
     const { error } = await createBrowserClient()
       .from("profiles")
       .update({
-        notification_preferences: profile.notification_preferences,
+        notification_preferences: {
+          ...profile.notification_preferences,
+          sms: smsOn,
+          booking_sms: smsOn ? profile.notification_preferences.booking_sms : null,
+        },
         phone: typedPhone ? storedPhone(typedPhone) : null,
       })
       .eq("id", profile.id);
@@ -217,7 +241,11 @@ export function ProfileForm({ initialProfile }: { initialProfile: Profile }) {
                   autoComplete="tel"
                   className={inputClass}
                   inputMode="tel"
-                  onChange={(e) => setProfile((c) => ({ ...c, phone: e.target.value }))}
+                  onChange={(e) => {
+                    const phone = e.target.value;
+                    if (smsOn && ukSmsNumber(phone) !== ukSmsNumber(profile.phone)) setBookingTexts(false);
+                    setProfile((current) => ({ ...current, phone }));
+                  }}
                   placeholder="07700 900123"
                   type="tel"
                   value={profile.phone ?? ""}
@@ -246,17 +274,17 @@ export function ProfileForm({ initialProfile }: { initialProfile: Profile }) {
             <div className="flex flex-col gap-3">
               {(["email", "sms", "push"] as const).map((pref) => (
                 <Toggle
-                  checked={profile.notification_preferences[pref]}
+                  checked={pref === "sms" ? smsOn : profile.notification_preferences[pref]}
                   hint={
                     {
                       email: "Booking updates, invoices and receipts",
                       push: "Live updates on this device",
-                      sms: "Texts when your cleaner is on the way",
+                      sms: "Get booking updates from Mundoria by text, including when your cleaner sets off. You can’t reply. To stop texts, switch this off and save.",
                     }[pref]
                   }
                   key={pref}
                   label={{ email: "Email", push: "Push notifications", sms: "Text messages" }[pref]}
-                  onChange={(v) =>
+                  onChange={(v) => pref === "sms" ? setBookingTexts(v) :
                     setProfile((c) => ({
                       ...c,
                       notification_preferences: { ...c.notification_preferences, [pref]: v },
@@ -266,7 +294,7 @@ export function ProfileForm({ initialProfile }: { initialProfile: Profile }) {
               ))}
               <p className="m-0 flex items-center gap-2 text-[13px] text-[#6B6B70]">
                 <Bell aria-hidden className="h-4 w-4 shrink-0" />
-                Changes here are saved with Save changes above.
+                Select Save changes above to update your preferences.
               </p>
             </div>
           </section>

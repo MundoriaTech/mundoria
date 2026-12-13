@@ -6,6 +6,7 @@ import { validateBookingGeofence } from "@/lib/bookings/geofence";
 import { getDistanceInMetres } from "@/lib/maps/distance";
 import { sendBrandedEmail } from "@/lib/email/send-email";
 import { alertAdmins } from "@/lib/notifications/admin";
+import { sendBookingSms } from "@/lib/notifications/booking-sms";
 import { sendPushNotification } from "@/lib/notifications/send";
 import { enRouteWindowMessage } from "@/lib/bookings/schedule";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -62,11 +63,17 @@ export async function POST(
         { status: 409 },
       );
     }
-    await admin
+    const { data: started } = await admin
       .from("bookings")
       .update({ status: "cleaner_en_route" })
       .eq("id", params.id)
-      .eq("cleaner_id", user.id);
+      .eq("cleaner_id", user.id)
+      .eq("status", "confirmed")
+      .select("id")
+      .maybeSingle();
+    if (!started) {
+      return NextResponse.json({ error: "Check the latest booking status." }, { status: 409 });
+    }
     await notifyCustomerEnRoute(params.id).catch(() => undefined);
     return NextResponse.json({ success: true });
   }
@@ -223,6 +230,7 @@ async function notifyCustomerEnRoute(bookingId: string) {
     } | null,
   );
   const cleanerName = cleaner?.full_name?.split(" ")[0] || "Your cleaner";
+  await sendBookingSms(bookingId, data.customer_id, "en_route").catch(() => undefined);
   await sendPushNotification(
     data.customer_id,
     "Your cleaner is on the way",

@@ -1,5 +1,4 @@
 import twilio from "twilio";
-import { transactionalSmsSender } from "@/lib/notifications/sms-config";
 
 import { composeAdminAlertEmail } from "@/lib/email/admin-alert";
 import { logDelivery } from "@/lib/email/log";
@@ -174,11 +173,10 @@ export async function sendSMS(
     booking_id: options.bookingId ?? null,
     user_id: options.userId ?? null,
   };
-  const sender = transactionalSmsSender();
   if (
     !process.env.TWILIO_ACCOUNT_SID ||
     !process.env.TWILIO_AUTH_TOKEN ||
-    !sender
+    !process.env.TWILIO_PHONE_NUMBER
   ) {
     await logDelivery({
       channel: "sms",
@@ -198,7 +196,7 @@ export async function sendSMS(
       process.env.TWILIO_AUTH_TOKEN,
     ).messages.create({
       body: message,
-      ...sender,
+      from: process.env.TWILIO_PHONE_NUMBER,
       to: phoneNumber,
     });
     await logDelivery({
