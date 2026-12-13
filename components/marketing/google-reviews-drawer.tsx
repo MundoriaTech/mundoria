@@ -180,6 +180,7 @@ function ReviewsPanel({
           </button>
         </div>
         <div className="flex-1 space-y-3 overflow-y-auto px-4 py-4">
+          <a className="block rounded-xl border border-black/5 bg-white p-3 text-sm font-medium text-[#1a73e8] hover:underline" href={data?.listingUrl ?? GOOGLE_REVIEWS_LISTING_URL} rel="noopener noreferrer" target="_blank">Read all reviews on Google Maps</a>
           {!loaded ? (
             <p className="px-1 text-sm text-[#5f6368]">Loading reviews…</p>
           ) : null}
