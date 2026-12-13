@@ -16,6 +16,7 @@ export type GooglePlaceReview = {
 };
 
 export type GooglePlaceReviews = {
+  source?: "places" | "business-profile";
   listingUrl: string;
   name: string;
   rating: number;
@@ -91,6 +92,7 @@ function mapPlace(place: PlacePayload, trusted = false): GooglePlaceReviews | nu
     name: place.displayName?.text?.trim() || "Mundoria Uk",
     rating: place.rating,
     reviewCount: place.userRatingCount,
+    source: "places",
     reviews,
   };
 }
