@@ -2,7 +2,7 @@ import { PERCENT_OFFER_KIND } from "@/lib/bookings/percent-offer";
 import { getRequestUser } from "@/lib/supabase/request-client";
 import * as Sentry from "@sentry/nextjs";
 import { NextResponse } from "next/server";
-import twilio from "twilio";
+import { sendSMS } from "@/lib/notifications/send";
 
 import { trackUserActivity } from "@/lib/analytics/user-activity";
 import { frequencyAllowsOneOff } from "@/lib/customer/booking-flow";
@@ -520,21 +520,8 @@ export async function POST(request: Request) {
       });
     }
 
-    if (
-      preferences.sms !== false &&
-      profile.phone &&
-      process.env.TWILIO_ACCOUNT_SID &&
-      process.env.TWILIO_AUTH_TOKEN &&
-      process.env.TWILIO_PHONE_NUMBER
-    ) {
-      await twilio(
-        process.env.TWILIO_ACCOUNT_SID,
-        process.env.TWILIO_AUTH_TOKEN,
-      ).messages.create({
-        body: message,
-        from: process.env.TWILIO_PHONE_NUMBER,
-        to: profile.phone,
-      });
+    if (preferences.sms !== false && profile.phone) {
+      await sendSMS(profile.phone, message, { bookingId: booking.id, userId: customerId });
     }
   } catch (notificationError) {
     Sentry.captureException(notificationError);
