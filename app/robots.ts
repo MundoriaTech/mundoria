@@ -91,6 +91,7 @@ const PUBLIC_MARKETING_ALLOW = [
 const SEARCH_CRAWLERS = ["Googlebot", "Bingbot"] as const;
 
 const AI_CRAWLERS = [
+  "CCBot",
   "GPTBot",
   "OAI-SearchBot",
   "ChatGPT-User",
