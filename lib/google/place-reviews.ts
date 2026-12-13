@@ -11,6 +11,7 @@ export type GooglePlaceReview = {
   photoUrl: string | null;
   rating: number;
   relativeTime: string;
+  reviewUrl?: string | null;
   text: string;
 };
 
@@ -36,6 +37,7 @@ type PlacePayload = {
     name?: string;
     rating?: number;
     relativePublishTimeDescription?: string;
+    googleMapsUri?: string;
     text?: { text?: string };
   }>;
   userRatingCount?: number;
@@ -79,6 +81,7 @@ function mapPlace(place: PlacePayload, trusted = false): GooglePlaceReviews | nu
       photoUrl: review.authorAttribution?.photoUri ?? null,
       rating: review.rating ?? 0,
       relativeTime: review.relativePublishTimeDescription ?? "",
+      reviewUrl: review.googleMapsUri ?? place.googleMapsUri ?? LISTING_URL,
       text: review.text?.text?.trim() ?? "",
     }))
     .filter((review) => review.rating > 0);
