@@ -20,7 +20,8 @@ These rules keep the fixes from the November 2026 audit in place. Read this befo
 - The live Google rating (`GoogleReviewsButton`):
   - It only accepts a Google listing whose name contains "Mundoria".
   - Set `GOOGLE_PLACES_API_KEY` (Places API (New) enabled) and `GOOGLE_PLACE_ID` to the verified listing, then redeploy.
-  - Alongside reviews from completed bookings, `ReviewsSection` shows the listing's own Google reviews (up to 5, from the Places API), each credited "Google review" with the reviewer's name. Google reviews are never put in our structured data.
+  - Google Business Profile API supports all pages of the verified business's review history. Before enabling, obtain approved Google API access and confirmation that public website display is permitted, verify the account/location matches the Mundoria listing, and configure `GOOGLE_GBP_PUBLIC_DISPLAY_APPROVED=true`, `GOOGLE_GBP_ACCOUNT_ID`, `GOOGLE_GBP_LOCATION_ID`, `GOOGLE_GBP_CLIENT_ID`, `GOOGLE_GBP_CLIENT_SECRET`, and `GOOGLE_GBP_REFRESH_TOKEN` server-side. The full feed is fetched on demand without persistent caching, and is only labelled complete if the returned count matches. If unavailable, use the existing Places API (up to five) and label it as a selection. Do not add Google reviews to structured data.
+  - Trustpilot remains disabled on the free plan; no widget, profile link or rating is shown in this section until entitled API data is available. No subscription purchase.
   - Without the key, the badge becomes a "Read our reviews on Google" link to the listing.
 - Seed and demo accounts (`*@seed.mundoria.local`) are excluded from the public views by migration `20261109120000_hide_seed_accounts_from_marketing.sql`.
 
