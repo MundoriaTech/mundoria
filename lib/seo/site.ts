@@ -79,7 +79,7 @@ export function brandedTitle(title: string) {
  * areas, guides, legal). Bump this when their content or templates change,
  * so sitemap `lastmod` stays truthful.
  */
-export const MARKETING_CONTENT_UPDATED_AT = "2026-11-09";
+export const MARKETING_CONTENT_UPDATED_AT = "2026-12-13";
 
 /** Titles longer than this are cut off in Google results. */
 export const MAX_TITLE_LENGTH = 60;
