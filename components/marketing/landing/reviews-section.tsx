@@ -8,7 +8,7 @@ import {
   GoogleReviewsButton,
   useGoogleReviews,
 } from "@/components/marketing/google-reviews-drawer";
-import { TrustpilotReviewsLink, TrustpilotReviewsWidget } from "@/components/marketing/trustpilot-reviews";
+import { TrustpilotReviewsLink, TrustpilotMark, useTrustpilotReviews } from "@/components/marketing/trustpilot-reviews";
 import type { LandingReview } from "@/lib/marketing/landing-reviews";
 import { cn } from "@/lib/utils";
 
@@ -95,6 +95,9 @@ function ReviewStars({ score }: { score: number | null | undefined }) {
 
 /** Where a review came from: a verified Mundoria booking or Google. */
 function SourceBadge({ review }: { review: LandingReview }) {
+  if (review.source === "trustpilot") {
+    return <span className="inline-flex items-center gap-1.5 rounded-full border border-[#e8eaed] bg-white px-2.5 py-1 text-xs"><TrustpilotMark /></span>;
+  }
   if (review.source === "google") {
     return (
       <span className="inline-flex items-center gap-1.5 rounded-full border border-[#e8eaed] bg-white px-2.5 py-1 text-xs font-medium text-[#3c4043]">
@@ -132,6 +135,10 @@ function ReviewAuthor({ className, review }: { className: string; review: Landin
   );
 }
 
+function ReviewOriginalLink({ review }: { review: LandingReview }) {
+  return review.reviewUrl ? <a className="mt-2 inline-block text-xs underline text-[#5a5470]" href={review.reviewUrl} rel="noopener noreferrer" target="_blank">Read original on {review.source === "google" ? "Google Maps" : "Trustpilot"}</a> : null;
+}
+
 function FeaturedReview({ review }: { review: LandingReview }) {
   return (
     <div className="max-w-xl">
@@ -140,6 +147,7 @@ function FeaturedReview({ review }: { review: LandingReview }) {
         <ReviewStars score={review.rating} />
         <SourceBadge review={review} />
       </div>
+      {review.title ? <p className="mt-3 font-semibold text-[#1c133b]">{review.title}</p> : null}
       <p className="mt-3 text-[1.15rem] font-medium leading-[1.45] tracking-[-0.015em] text-[#1c133b] sm:text-[1.35rem] sm:leading-[1.4]">
         “{review.quote}”
       </p>
@@ -147,6 +155,7 @@ function FeaturedReview({ review }: { review: LandingReview }) {
       {review.detail ? (
         <p className="mt-1 text-sm text-[#6b6578]">{review.detail}</p>
       ) : null}
+      <ReviewOriginalLink review={review} />
     </div>
   );
 }
@@ -164,6 +173,7 @@ function StackedReview({
         <ReviewStars score={review.rating} />
         <SourceBadge review={review} />
       </div>
+      {review.title ? <p className="mt-2 font-semibold text-[#1c133b]">{review.title}</p> : null}
       <p className="mt-2 text-[0.98rem] leading-7 text-[#1c133b] sm:text-[1.05rem] sm:leading-7">
         “{review.quote}”
       </p>
@@ -171,6 +181,7 @@ function StackedReview({
       {review.detail ? (
         <p className="mt-0.5 text-sm text-[#6b6578]">{review.detail}</p>
       ) : null}
+      <ReviewOriginalLink review={review} />
     </article>
   );
 }
@@ -179,7 +190,7 @@ function uniqueReviews(reviews: LandingReview[]) {
   const unique: LandingReview[] = [];
   const seen = new Set<string>();
   for (const review of reviews) {
-    const key = review.quote.trim().toLowerCase();
+    const key = `${review.source ?? "mundoria"}:${review.id}`;
     if (seen.has(key)) continue;
     seen.add(key);
     unique.push(review);
@@ -265,9 +276,10 @@ export function ReviewsSection({
   heading?: string;
   reviews?: LandingReview[];
 }) {
-  // Both sources, alternating (verified bookings first), each labelled.
+  // Alternate sources without filtering by star rating.
   // Google reviews are shown word for word and credited to their author.
   const { data: google } = useGoogleReviews();
+  const trustpilot = useTrustpilotReviews();
   const fromGoogle: LandingReview[] = (google?.reviews ?? [])
     .filter((review) => review.text)
     .map((review) => ({
@@ -276,15 +288,27 @@ export function ReviewsSection({
       id: `google-${review.id}`,
       name: review.author,
       photoUrl: review.photoUrl,
+      reviewUrl: review.reviewUrl,
       quote: review.text,
       rating: review.rating,
       source: "google" as const,
     }));
+  const fromTrustpilot: LandingReview[] = (trustpilot?.reviews ?? []).map((review) => ({
+    id: `trustpilot-${review.id}`,
+    name: review.name,
+    title: review.title,
+    quote: review.text,
+    rating: review.rating,
+    detail: new Date(review.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }),
+    reviewUrl: review.url,
+    source: "trustpilot",
+  }));
   const fromBookings = ownReviews.map((review) => ({ ...review, source: "mundoria" as const }));
   const reviews: LandingReview[] = [];
-  for (let i = 0; i < Math.max(fromBookings.length, fromGoogle.length); i += 1) {
+  for (let i = 0; i < Math.max(fromBookings.length, fromGoogle.length, fromTrustpilot.length); i += 1) {
     if (fromBookings[i]) reviews.push(fromBookings[i]);
     if (fromGoogle[i]) reviews.push(fromGoogle[i]);
+    if (fromTrustpilot[i]) reviews.push(fromTrustpilot[i]);
   }
   // Our own score, kept separate from Google's (never merged into one figure).
   const rated = fromBookings.filter((review) => (review.rating ?? 0) > 0);
@@ -344,7 +368,7 @@ export function ReviewsSection({
           ) : null}
           <div className={cn("flex flex-wrap justify-center gap-3", description ? "mt-6" : "mt-5")}>
             <GoogleReviewsButton />
-            <TrustpilotReviewsLink />
+            <TrustpilotReviewsLink data={trustpilot} />
             {ownAverage != null ? (
               <span
                 aria-label={`${ownAverage.toFixed(1)} out of 5 from ${rated.length} verified Mundoria bookings`}
@@ -402,7 +426,7 @@ export function ReviewsSection({
             booking, or reviews published on our external review profiles.
           </p>
         )}
-        <TrustpilotReviewsWidget />
+        {google || trustpilot ? <p className="mt-6 text-center text-xs leading-5 text-[#5a5470]">Reviews alternate between available sources. {google ? "Google Maps supplies up to five reviews ordered by relevance; only reviews with text are shown. " : ""}{trustpilot ? "Trustpilot supplies a selection of up to 12 recent public reviews, without a star-rating filter. " : ""}External reviews are not necessarily verified Mundoria bookings.</p> : null}
       </div>
     </section>
   );
