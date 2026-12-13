@@ -1,7 +1,7 @@
 "use client";
 
 import { BadgeCheck, Star } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import {
   GoogleMark,
@@ -315,7 +315,9 @@ export function ReviewsSection({
     ? rated.reduce((sum, review) => sum + Number(review.rating), 0) / rated.length
     : null;
 
-  const unique = uniqueReviews(reviews);
+  const filterId = useId();
+  const [ratingFilter, setRatingFilter] = useState("all");
+  const unique = uniqueReviews(reviews).filter((review) => ratingFilter === "all" || (ratingFilter === "4-5" ? review.rating === 4 || review.rating === 5 : review.rating === Number(ratingFilter)));
   const canRotate = unique.length > 1;
 
   const [offset, setOffset] = useState(0);
@@ -388,6 +390,21 @@ export function ReviewsSection({
           </div>
         </div>
 
+        {reviews.length > 0 ? (
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-3 text-sm text-[#5a5470]">
+            <label htmlFor={filterId}>Filter by rating</label>
+            <select id={filterId} className="rounded-full border border-[#e6e1ee] bg-white px-4 py-2 text-[#1c133b]" value={ratingFilter} onChange={(event) => { setRatingFilter(event.target.value); setOffset(0); setOutgoing(null); }}>
+              <option value="all">All ratings</option>
+              <option value="4-5">4 and 5 stars</option>
+              <option value="5">5 stars</option>
+              <option value="4">4 stars</option>
+              <option value="3">3 stars</option>
+              <option value="2">2 stars</option>
+              <option value="1">1 star</option>
+            </select>
+            <span aria-live="polite">{unique.length} {ratingFilter === "all" ? "available" : "matching"} review{unique.length === 1 ? "" : "s"}</span>
+          </div>
+        ) : null}
         {incoming.featured ? (
           <div
             className="relative mt-10 md:mt-12"
@@ -421,8 +438,7 @@ export function ReviewsSection({
           </div>
         ) : (
           <p className="mt-6 max-w-xl text-sm leading-6 text-[#5a5470]">
-            We only publish reviews written by customers after a completed
-            booking, or reviews published on our external review profiles.
+            {ratingFilter !== "all" ? "No available reviews match this rating. Choose All ratings to see the full available selection." : "We only publish reviews written by customers after a completed booking, or reviews published on our external review profiles."}
           </p>
         )}
         {google || trustpilot ? <p className="mt-6 text-center text-xs leading-5 text-[#5a5470]">Reviews alternate between available sources. {google ? (google.source === "business-profile" ? "All Google reviews, ordered by last update. " : "Google Maps supplies up to five reviews ordered by relevance. ") : ""}{trustpilot ? "Trustpilot supplies a selection of up to 12 recent public reviews, without a star-rating filter. " : ""}External reviews are not necessarily verified Mundoria bookings.</p> : null}
