@@ -9,8 +9,26 @@ export const FIRST_VISIT_OFFER_SOURCES = [
 
 export const FIRST_VISIT_OFFER_FREE_HOURS = 1;
 export const FIRST_VISIT_OFFER_MIN_HOURS = 2;
+export const FREE_HOUR_PROMO_CODE = "MUN1H";
+export const FREE_HOUR_CODE_OFFER_KIND = "free_hour_code";
+export const FREE_HOUR_USED_MESSAGE = `${FREE_HOUR_PROMO_CODE} is available on your first booking. Remove the code to continue.`;
 /** Session picker max is 12h; adding a gift hour would overflow that cap. */
 export const FIRST_VISIT_OFFER_MAX_SESSION_HOURS = 11;
+
+export function isFreeHourPromoCode(code: string | null | undefined) {
+  return code?.trim().toUpperCase() === FREE_HOUR_PROMO_CODE;
+}
+
+export function freeHourCodeVisitEligible({ isRecurring, recurrencePattern, serviceType, durationHours }: {
+  isRecurring: boolean;
+  recurrencePattern: string | null | undefined;
+  serviceType: string;
+  durationHours: number | null | undefined;
+}) {
+  return isRecurring && serviceType === "regular" &&
+    (recurrencePattern === "weekly" || recurrencePattern === "fortnightly" || recurrencePattern === "monthly") &&
+    firstVisitOfferSessionEligible(durationHours);
+}
 
 export function firstVisitOfferAppliesToService(serviceType: string) {
   try {

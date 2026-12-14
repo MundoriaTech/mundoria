@@ -1,4 +1,5 @@
 import { PERCENT_OFFER_KIND } from "@/lib/bookings/percent-offer";
+import { FIRST_VISIT_OFFER_FREE_HOURS, FREE_HOUR_CODE_OFFER_KIND, FREE_HOUR_USED_MESSAGE } from "@/lib/bookings/first-visit-offer";
 import { getRequestUser } from "@/lib/supabase/request-client";
 import * as Sentry from "@sentry/nextjs";
 import { NextResponse } from "next/server";
@@ -23,6 +24,7 @@ import { completeBookingDraft, getBookingDraftByToken } from "@/lib/bookings/dra
 import { bookingNoticeError, isPreparedScheduleForCustomer } from "@/lib/bookings/prepared-booking";
 import { attributeBooking } from "@/lib/sales/attribution";
 import {
+  freeHourCodeIssue,
   resolveFirstVisitOffer,
   stampFirstVisitOfferLead,
 } from "@/lib/bookings/redeem-first-visit-offer";
@@ -200,14 +202,16 @@ export async function POST(request: Request) {
     }
   }
 
-  // Idempotent: same SetupIntent must never create a second booking.
-  const { data: existingBooking } = await admin
-    .from("bookings")
-    .select("id")
-    .eq("stripe_setup_intent_id", setupIntent.id)
-    .eq("customer_id", user.id)
-    .maybeSingle();
-  if (existingBooking) {
+  // A repeated confirmation must return the original booking, even after
+  // another request already applied the code or closed the draft.
+  async function reuseConfirmedBooking() {
+    const { data: existingBooking } = await admin
+      .from("bookings")
+      .select("id")
+      .eq("stripe_setup_intent_id", setupIntent.id)
+      .eq("customer_id", customerId)
+      .maybeSingle();
+    if (!existingBooking) return null;
     await closeConfirmedDraft(existingBooking.id);
     return NextResponse.json({
       bookingId: existingBooking.id,
@@ -215,6 +219,8 @@ export async function POST(request: Request) {
       reused: true,
     });
   }
+  const existingBooking = await reuseConfirmedBooking();
+  if (existingBooking) return existingBooking;
 
   // Repeated successful confirmation returns above, even after the draft closes.
   // A new booking must still match the schedule/length for which the card was saved.
@@ -240,6 +246,22 @@ export async function POST(request: Request) {
 
   const metadataOfferHours = Number(metadata.offer_free_hours ?? 0);
   const metadataWorkHours = Number(metadata.work_hours ?? 0);
+  if (metadata.offer_kind === FREE_HOUR_CODE_OFFER_KIND) {
+    const issue = await freeHourCodeIssue(admin, user.id, {
+      durationHours: parsed.data.estimatedDurationHours,
+      isRecurring: parsed.data.isRecurring,
+      recurrencePattern: parsed.data.recurrencePattern,
+      serviceType: parsed.data.serviceType,
+    });
+    if (issue) {
+      const reused = await reuseConfirmedBooking();
+      return reused ?? NextResponse.json({ error: issue }, { status: 400 });
+    }
+    const expectedHours = Number((quotedHours + FIRST_VISIT_OFFER_FREE_HOURS).toFixed(2));
+    if (metadataOfferHours !== FIRST_VISIT_OFFER_FREE_HOURS || metadataWorkHours !== expectedHours) {
+      return NextResponse.json({ error: "Review your free-hour booking and confirm your card again." }, { status: 400 });
+    }
+  }
   let offerLeadId = metadata.offer_callback_lead_id || "";
   let offerFreeHours =
     Number.isFinite(metadataOfferHours) && metadataOfferHours > 0
@@ -349,18 +371,10 @@ export async function POST(request: Request) {
   }
 
   if (error) {
-    const { data: raced } = await admin
-      .from("bookings")
-      .select("id")
-      .eq("stripe_setup_intent_id", setupIntent.id)
-      .eq("customer_id", user.id)
-      .maybeSingle();
-    if (raced) {
-      return NextResponse.json({
-        bookingId: raced.id,
-        matching: { matched: false },
-        reused: true,
-      });
+    const reused = await reuseConfirmedBooking();
+    if (reused) return reused;
+    if (error.code === "23505" && error.message.includes("bookings_free_hour_code_customer_idx")) {
+      return NextResponse.json({ error: FREE_HOUR_USED_MESSAGE }, { status: 409 });
     }
     return NextResponse.json({ error: error.message }, { status: 400 });
   }

@@ -51,7 +51,11 @@ function makeDb(state) {
     from(table) {
     const query = {table, op:'select', filters:[], value:null};
     const chain = {};
-    for (const method of ['select','order','limit','range']) chain[method] = () => chain;
+    for (const method of ['select','order','limit','range','or']) chain[method] = () => chain;
+    chain.select = (_columns, options) => {
+      if (options?.head) query.head = true;
+      return chain;
+    };
     for (const method of ['eq','neq','is','in','not','lt','gte']) chain[method] = (...args) => {query.filters.push([method,...args]);return chain;};
     for (const method of ['insert','update','upsert','delete']) chain[method] = value => {query.op=method;query.value=value;return chain;};
     function result(single = false) {
@@ -87,6 +91,9 @@ function makeDb(state) {
           state.skillsExamAttempts.unshift({ created_at: state.now ?? '2026-12-08T12:00:00Z', ...query.value });
         }
         if (table === 'bookings' && query.op === 'insert') {
+          if (state.freeHourConcurrentRedemption && query.value.offer_kind === 'free_hour_code') {
+            return { data: null, error: { code: '23505', message: 'duplicate key value violates unique constraint "bookings_free_hour_code_customer_idx"' } };
+          }
           state.bookings.push({id:B,...query.value});
           if (state.concurrentInsert) {
             state.concurrentInsert=false;
@@ -107,6 +114,12 @@ function makeDb(state) {
           operator === 'eq' ? row.value[key] === value : operator !== 'in' || value.includes(row.value[key]),
         ));
         return { data: mark?.value ?? null, error: null };
+      }
+      if (table === 'bookings' && query.head) {
+        const count = state.bookings.filter(row => query.filters.every(([op, key, value]) =>
+          op === 'eq' ? row[key] === value : op !== 'neq' || row[key] !== value,
+        )).length;
+        return { data: null, count, error: null };
       }
       let data = table === 'profiles' ? state.profile : table === 'cleaner_profiles' ? state.cleaner : table === 'addresses' ? state.address : table === 'booking_drafts' ? state.draft : table === 'bookings' ? state.bookings.find(row=>query.filters.every(([op,k,v])=>op !== 'eq' || row[k] === v)) ?? null : null;
       if (data && !query.filters.every(([op,k,v])=>op !== 'eq' || data[k] === v)) data=null;
@@ -864,7 +877,7 @@ await check('REBOOK-06', 'The recorded cleaner changes after approval or Zoho ti
 
 // Execute the real checkout submit/finish functions, including their synchronous
 // click guard. These tests do not replace a browser/Stripe test-mode smoke test.
-function checkoutHarness(c, { loseFirstResponse = false } = {}) {
+function checkoutHarness(c, { loseFirstResponse = false, paymentBlockedForPromo = false } = {}) {
   const relative = 'components/customer/booking-wizard.tsx';
   const source = fs.readFileSync(path.join(root, relative), 'utf8');
   const tree = ts.createSourceFile(relative, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
@@ -885,6 +898,7 @@ function checkoutHarness(c, { loseFirstResponse = false } = {}) {
     draftRef: { current: sameDay },
     payingRef: { current: false },
     processing: false,
+    paymentBlockedForPromo,
     stripe: {}, elements: null,
     selectedSavedCard: { id: 'pm_qa' }, selectedPaymentMethodId: 'pm_qa',
     amountPence: 4400,
@@ -1011,6 +1025,65 @@ await check('BOOKING-TEST-02', 'Non-admins and admins with incomplete MFA cannot
   c.state.aal = 'aal1';
   const mfaStatus = (await mark()).status;
   return { customerStatus, mfaStatus, pass: customerStatus === 403 && mfaStatus === 403 && !c.state.writes.length };
+});
+
+const freeHourDraft = { ...payload, promoCode: ' mun1h ', serviceType: 'regular', isRecurring: true, recurrencePattern: 'weekly', estimatedDurationHours: 2 };
+
+await check('MUN1H-01', 'Apply MUN1H and book without a callback request', 'Save three hours of visit time with two hours billed and retain idempotent confirmation', async () => {
+  const c = setup();
+  delete c.stubs['@/lib/bookings/redeem-first-visit-offer'];
+  const validate = await c.load('app/api/promos/validate/route.ts').POST(new Request('https://qa.invalid/api/promos/validate', {
+    method: 'POST',
+    body: JSON.stringify({ ...freeHourDraft, code: freeHourDraft.promoCode, addressId: null }),
+  }));
+  const promo = await validate.json();
+  const payment = await quote(c, freeHourDraft);
+  const confirmation = await book(c, freeHourDraft);
+  const retry = await book(c, freeHourDraft);
+  const saved = c.state.bookings[0];
+  return { validation: validate.status, payment: payment.status, booking: confirmation.status, retry: retry.status,
+    pass: validate.ok && promo.freeHours === 1 && payment.status === 200 && confirmation.status === 200 &&
+      retry.body.reused === true && c.state.bookings.length === 1 &&
+      c.state.metadata.billed_hours === '2' && saved?.estimated_duration_hours === 3 &&
+      saved.offer_free_hours === 1 && saved.offer_kind === 'free_hour_code' &&
+      saved.amount_total === payment.body.amount && saved.setup_fee_pence === 1125 };
+});
+
+await check('MUN1H-02', 'Attempt MUN1H on an ineligible visit or with a prior booking', 'Reject before setup and after a stale quote', async () => {
+  const c = setup();
+  delete c.stubs['@/lib/bookings/redeem-first-visit-offer'];
+  const oneOff = await quote(c, { ...freeHourDraft, isRecurring: false, recurrencePattern: null });
+  const tooShort = await quote(c, { ...freeHourDraft, estimatedDurationHours: 1 });
+  const valid = await quote(c, freeHourDraft);
+  c.state.bookings.push({ id: other, customer_id: U, status: 'completed' });
+  const stale = await book(c, freeHourDraft);
+  const used = await quote(c, freeHourDraft);
+  return { oneOff: oneOff.status, tooShort: tooShort.status, valid: valid.status, stale: stale.status, used: used.status,
+    pass: oneOff.status === 400 && tooShort.status === 400 && valid.status === 200 &&
+      stale.status === 400 && used.status === 400 && c.state.bookings.length === 1 };
+});
+
+await check('MUN1H-03', 'Click to book before applying MUN1H', 'Wait for the customer to apply or remove the code before starting card setup', async () => {
+  const c = setup();
+  const h = checkoutHarness(c, { paymentBlockedForPromo: true });
+  await h.submit();
+  return { setups: h.calls.setup, bookings: c.state.bookings.length, pass: h.calls.setup === 0 && c.state.bookings.length === 0 };
+});
+
+await check('MUN1H-04', 'A concurrent request redeems the code after eligibility was checked', 'The database winner keeps the offer and the second confirmation gets a clear recovery message', async () => {
+  const c = setup({ freeHourConcurrentRedemption: true });
+  delete c.stubs['@/lib/bookings/redeem-first-visit-offer'];
+  const quoted = await quote(c, freeHourDraft);
+  const booking = await book(c, freeHourDraft);
+  return { quote: quoted.status, booking: booking.status, pass: quoted.status === 200 &&
+    booking.status === 409 && /Remove the code/.test(booking.body.error) && c.state.bookings.length === 0 };
+});
+
+await check('MUN1H-05', 'Try the superseded promo code', 'Reject it before setting up payment', async () => {
+  const c = setup();
+  const payment = await quote(c, { ...freeHourDraft, promoCode: 'FREEHOUR' });
+  return { status: payment.status, pass: payment.status === 400 &&
+    payment.body.error === 'That promo code is invalid or has expired.' && c.state.bookings.length === 0 };
 });
 for(const row of rows) console.log(JSON.stringify(row));
 console.log(JSON.stringify({total:rows.length,passed:rows.filter(r=>r.pass).length,failed:rows.filter(r=>!r.pass).length}));
