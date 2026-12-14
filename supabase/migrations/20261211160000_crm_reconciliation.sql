@@ -29,14 +29,14 @@ grant all on public.zoho_crm_records, public.zoho_crm_reconcile_runs to service_
 
 -- Customer-facing short references are not collision-safe. This immutable full
 -- reference is the integration key; the short reference remains the Deal name.
+-- Existing rows are filled through the normal server (service-role) path, so
+-- protect_booking_write still checks every write. A later migration makes the
+-- column required and unique once every booking has its reference.
 alter table public.bookings add column booking_reference text;
-update public.bookings set booking_reference = 'MUN-' || upper(replace(id::text,'-',''));
-alter table public.bookings alter column booking_reference set not null;
-create unique index bookings_reference_unique on public.bookings(booking_reference);
 create function public.set_booking_reference() returns trigger language plpgsql as $$
 begin
   if TG_OP = 'INSERT' then NEW.booking_reference := 'MUN-' || upper(replace(NEW.id::text,'-',''));
-  else NEW.booking_reference := OLD.booking_reference; end if;
+  else NEW.booking_reference := coalesce(OLD.booking_reference, 'MUN-' || upper(replace(OLD.id::text,'-',''))); end if;
   return NEW;
 end $$;
 create trigger booking_reference_immutable before insert or update on public.bookings
