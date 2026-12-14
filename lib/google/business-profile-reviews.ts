@@ -55,7 +55,7 @@ async function fetchAll(): Promise<GooglePlaceReviews> {
     if (next) seen.add(next);
   } while (next);
   if (typeof count !== "number" || count !== reviews.size || (count > 0 && (typeof rating !== "number" || !Number.isFinite(rating) || rating < 1 || rating > 5))) throw new Error("Incomplete Google review history");
-  return { name: "Mundoria", listingUrl: GOOGLE_REVIEWS_LISTING_URL, rating: rating ?? 0, reviewCount: count, reviews: [...reviews.values()], source: "business-profile" };
+  return { name: "Mundoria", listingUrl: GOOGLE_REVIEWS_LISTING_URL, rating: rating ?? 0, reviewCount: count, reviews: Array.from(reviews.values()), source: "business-profile" };
 }
 
 // No persistent storage or prefetching of Business Profile review content.
