@@ -46,14 +46,17 @@ const minutes = (n: number) => n * 60 * 1000;
 /**
  * A follow-up step this far past its time is stopped, not sent. Normal delays
  * (sending hours, weekly limit, paused automation) keep moving next_run_at
- * forward, so only a backlog (e.g. the cron not running for weeks) gets here:
- * a "finish your booking" email three weeks late does more harm than good.
+ * forward, so only a backlog (e.g. the cron not running) gets here: a "finish
+ * your booking" email three weeks late does more harm than good, and a
+ * callback answered days later feels odd, so callbacks stop after 2 days.
  */
 export const STALE_STEP_MS = 7 * 24 * 60 * 60 * 1000;
+export const STALE_CALLBACK_STEP_MS = 2 * 24 * 60 * 60 * 1000;
 
-export function isStaleStep(nextRunAt: string | null | undefined, now = Date.now()) {
+export function isStaleStep(nextRunAt: string | null | undefined, now = Date.now(), journey?: JourneyId) {
   const due = Date.parse(String(nextRunAt ?? ""));
-  return Number.isFinite(due) && now - due > STALE_STEP_MS;
+  const limit = journey === "callback_request" ? STALE_CALLBACK_STEP_MS : STALE_STEP_MS;
+  return Number.isFinite(due) && now - due > limit;
 }
 
 /** Start a journey for a lead unless one is already running (or it already ran, when `once`). */
@@ -162,7 +165,7 @@ async function runStep(enrollment: EnrollmentRow) {
   if (lead.last_inbound_at && lead.last_inbound_at > enrollment.created_at) return finish("stopped", "replied");
   if (lead.automation_paused) return reschedule(new Date(Date.now() + minutes(60)));
 
-  if (isStaleStep(enrollment.next_run_at)) {
+  if (isStaleStep(enrollment.next_run_at, Date.now(), enrollment.journey)) {
     const days = Math.floor((Date.now() - Date.parse(enrollment.next_run_at)) / minutes(24 * 60));
     await logLeadEvent(
       lead.id,
