@@ -1,6 +1,8 @@
 const LISTING_QUERY = "Mundoria Uk 32 High Street Bromsgrove";
 /** Opens the Mundoria Google listing, where the full review list is shown. */
-export const GOOGLE_REVIEWS_LISTING_URL = "https://g.page/r/CVyDBOZJcK_9EBM";
+// Use the listing's Maps CID directly. The previous g.page shortcut now redirects to Google's homepage.
+const OUR_CID = "18279952875214111580";
+export const GOOGLE_REVIEWS_LISTING_URL = `https://www.google.com/maps?cid=${OUR_CID}`;
 
 const LISTING_URL = GOOGLE_REVIEWS_LISTING_URL;
 
@@ -48,13 +50,6 @@ function apiKey() {
   const key = process.env.GOOGLE_PLACES_API_KEY?.trim();
   return key || null;
 }
-
-/**
- * The listing behind GOOGLE_REVIEWS_LISTING_URL (g.page/r/CVyDBOZJcK_9EBM
- * encodes this Maps CID). Google returns it in googleMapsUri as ?cid=…, so a
- * listing is ours when the CID matches, whatever name Google shows for it.
- */
-const OUR_CID = "18279952875214111580";
 
 function cidOf(uri: string | undefined) {
   if (!uri) return null;
