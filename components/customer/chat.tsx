@@ -55,14 +55,28 @@ export function Chat({
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [emojiOpen, setEmojiOpen] = useState(false);
-  const endRef = useRef<HTMLDivElement>(null);
+  const messagesRef = useRef<HTMLDivElement>(null);
+  const atEndRef = useRef(true);
   const fileRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const closeEmoji = useCallback(() => setEmojiOpen(false), []);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: "smooth" });
+    const list = messagesRef.current;
+    if (!list) return;
+    list.scrollTop = list.scrollHeight;
+    atEndRef.current = true;
   }, [messages, pending]);
+
+  useEffect(() => {
+    const list = messagesRef.current;
+    if (!list || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      if (atEndRef.current) list.scrollTop = list.scrollHeight;
+    });
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     const supabase = createBrowserClient();
@@ -292,191 +306,203 @@ export function Chat({
   const canSend = Boolean(content.trim() || pending.length) && !sending && !uploading;
 
   return (
-    <div className="flex h-[max(12rem,calc(var(--visible-height,100dvh)-11rem-env(safe-area-inset-bottom)))] min-h-0 flex-col overflow-hidden rounded-[22px] bg-white sm:h-[max(12rem,calc(var(--visible-height,100dvh)-12rem))]">
-      <div className="shrink-0 p-4 sm:p-5">
-        <div className="flex items-center gap-3.5 rounded-[18px] bg-[#F3F4F6] px-4 py-3.5">
-          <UserAvatar
-            name={peerLabel ?? "Conversation"}
-            seed={peerSeed}
-            size="sm"
-            url={peerAvatarUrl}
-          />
-          <div className="min-w-0 flex-1">
-            <p className="m-0 truncate text-[15px] font-semibold text-[#1E1848]">
-              {peerLabel ?? "Conversation"}
-            </p>
-            {subtitle ? (
-              <p className="m-0 mt-0.5 truncate text-[13px] text-[#6B6B70]">
-                {subtitle}
+    <div className="h-[max(12rem,calc(100dvh-11rem-env(safe-area-inset-bottom)))] sm:h-[max(12rem,calc(100dvh-12rem))]">
+      <section
+        aria-label="Booking conversation"
+        className="booking-chat flex h-full min-h-0 flex-col overflow-hidden rounded-[22px] bg-white"
+      >
+        <div className="shrink-0 p-4 sm:p-5">
+          <div className="flex items-center gap-3.5 rounded-[18px] bg-[#F3F4F6] px-4 py-3.5">
+            <UserAvatar
+              name={peerLabel ?? "Conversation"}
+              seed={peerSeed}
+              size="sm"
+              url={peerAvatarUrl}
+            />
+            <div className="min-w-0 flex-1">
+              <p className="m-0 truncate text-[15px] font-semibold text-[#1E1848]">
+                {peerLabel ?? "Conversation"}
               </p>
-            ) : null}
+              {subtitle ? (
+                <p className="m-0 mt-0.5 truncate text-[13px] text-[#6B6B70]">
+                  {subtitle}
+                </p>
+              ) : null}
+            </div>
           </div>
         </div>
-      </div>
 
-      {safetyHold ? (
-        <div className="mx-4 mb-3 rounded-[14px] bg-[#fff7f2] px-4 py-3 text-[13px] leading-5 text-[#7a3b28] sm:mx-5">
-          Safety review in progress — keep messages respectful. Mundoria can see
-          this thread.
-        </div>
-      ) : null}
+        {safetyHold ? (
+          <div className="mx-4 mb-3 rounded-[14px] bg-[#fff7f2] px-4 py-3 text-[13px] leading-5 text-[#7a3b28] sm:mx-5">
+            Safety review in progress — keep messages respectful. Mundoria can see
+            this thread.
+          </div>
+        ) : null}
 
-      <div className="mx-4 flex-1 space-y-2.5 overflow-y-auto rounded-[18px] bg-[#F3F4F6] px-3 py-4 sm:mx-5 sm:space-y-3 sm:px-5 sm:py-5">
-        {messages.length ? (
-          messages.map((message) => {
-            const mine = message.sender_id === currentUserId;
-            return (
-              <div
-                className={message.id.startsWith("temp-") ? "opacity-60" : undefined}
-                key={message.id}
-              >
-                <ChatMessage
-                  isOwn={mine}
-                  message={message}
-                  senderName={names[message.sender_id]}
+        <div
+          className="mx-4 min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain rounded-[18px] bg-[#F3F4F6] px-3 py-4 sm:mx-5 sm:space-y-3 sm:px-5 sm:py-5"
+          onScroll={(event) => {
+            const list = event.currentTarget;
+            atEndRef.current = list.scrollHeight - list.clientHeight - list.scrollTop < 8;
+          }}
+          ref={messagesRef}
+        >
+          {messages.length ? (
+            messages.map((message) => {
+              const mine = message.sender_id === currentUserId;
+              return (
+                <div
+                  className={message.id.startsWith("temp-") ? "opacity-60" : undefined}
+                  key={message.id}
+                >
+                  <ChatMessage
+                    isOwn={mine}
+                    message={message}
+                    senderName={names[message.sender_id]}
+                  />
+                </div>
+              );
+            })
+          ) : (
+            <div className="flex h-full flex-col items-center justify-center px-6 text-center">
+              <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-[#EAE7F5]">
+                <MessageCircle
+                  className="h-5 w-5 text-[#524096]"
+                  strokeWidth={1.6}
                 />
               </div>
-            );
-          })
-        ) : (
-          <div className="flex h-full flex-col items-center justify-center px-6 text-center">
-            <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-[#EAE7F5]">
-              <MessageCircle
-                className="h-5 w-5 text-[#524096]"
-                strokeWidth={1.6}
-              />
+              <p className="m-0 text-[15px] font-semibold text-[#1E1848]">
+                Start the conversation
+              </p>
+              <p className="m-0 mt-1.5 max-w-xs text-[13px] leading-5 text-[#6B6B70]">
+                Say hello, share access notes, parking tips, or photos.
+              </p>
             </div>
-            <p className="m-0 text-[15px] font-semibold text-[#1E1848]">
-              Start the conversation
-            </p>
-            <p className="m-0 mt-1.5 max-w-xs text-[13px] leading-5 text-[#6B6B70]">
-              Say hello, share access notes, parking tips, or photos.
-            </p>
-          </div>
-        )}
-        <div ref={endRef} />
-      </div>
-
-      <form
-        className="relative shrink-0 p-4 sm:p-5"
-        onSubmit={sendMessage}
-      >
-        {emojiOpen ? (
-          <ChatEmojiPicker
-            onClose={closeEmoji}
-            onPick={(emoji) => {
-              insertEmoji(emoji);
-            }}
-          />
-        ) : null}
-
-        {pending.length ? (
-          <div className="mb-3 flex gap-2 overflow-x-auto pb-1">
-            {pending.map((item) => (
-              <div
-                className="relative h-16 w-16 shrink-0 overflow-hidden rounded-[14px] bg-[#F3F4F6]"
-                key={item.id}
-              >
-                {item.type === "video" ? (
-                  <video
-                    className="h-full w-full object-cover"
-                    muted
-                    preload="metadata"
-                    src={item.url}
-                  />
-                ) : (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    alt=""
-                    className="h-full w-full object-cover"
-                    src={item.url}
-                  />
-                )}
-                <button
-                  aria-label="Remove attachment"
-                  className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-black/60 text-white"
-                  onClick={() => void removePending(item.id)}
-                  type="button"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              </div>
-            ))}
-          </div>
-        ) : null}
-
-        {error ? (
-          <div className="mb-3">
-            <ActionError message={error} title="Couldn’t send that" />
-          </div>
-        ) : null}
-
-        <div className="flex items-end gap-1.5 rounded-[18px] bg-[#F3F4F6] p-2 sm:gap-2 sm:p-2.5">
-          <input
-            accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime"
-            className="hidden"
-            multiple
-            onChange={(event) => {
-              if (event.target.files?.length) {
-                void uploadFiles(event.target.files);
-              }
-            }}
-            ref={fileRef}
-            type="file"
-          />
-          <button
-            aria-label="Add photo or video"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#524096] transition hover:bg-white disabled:opacity-50"
-            disabled={uploading || pending.length >= MAX_ATTACHMENTS}
-            onClick={() => fileRef.current?.click()}
-            type="button"
-          >
-            {uploading ? (
-              <Loader2 className="h-5 w-5 animate-spin" />
-            ) : (
-              <ImagePlus className="h-5 w-5" />
-            )}
-          </button>
-          <button
-            aria-label="Add emoji"
-            className={cn(
-              "flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#524096] transition hover:bg-white",
-              emojiOpen && "bg-white text-[#524096]",
-            )}
-            onClick={() => setEmojiOpen((open) => !open)}
-            type="button"
-          >
-            <Smile className="h-5 w-5" />
-          </button>
-          <textarea
-            className="max-h-28 min-h-11 flex-1 resize-none rounded-[14px] border-0 bg-transparent px-2 py-2.5 text-[14px] text-[#1E1848] outline-none placeholder:text-[#8B8798]"
-            onChange={(event) => setContent(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.shiftKey) {
-                event.preventDefault();
-                void sendMessage();
-              }
-            }}
-            placeholder="Write a message…"
-            ref={textareaRef}
-            rows={1}
-            value={content}
-          />
-          <button
-            aria-label="Send"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white transition hover:brightness-110 disabled:opacity-40"
-            disabled={!canSend}
-            style={pillPrimaryStyle}
-            type="submit"
-          >
-            {sending ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Send className="h-4 w-4" />
-            )}
-          </button>
+          )}
         </div>
-      </form>
+
+        <form
+          className="relative shrink-0 p-4 sm:p-5"
+          onSubmit={sendMessage}
+        >
+          {emojiOpen ? (
+            <ChatEmojiPicker
+              onClose={closeEmoji}
+              onPick={(emoji) => {
+                insertEmoji(emoji);
+              }}
+            />
+          ) : null}
+
+          {pending.length ? (
+            <div className="mb-3 flex gap-2 overflow-x-auto pb-1">
+              {pending.map((item) => (
+                <div
+                  className="relative h-16 w-16 shrink-0 overflow-hidden rounded-[14px] bg-[#F3F4F6]"
+                  key={item.id}
+                >
+                  {item.type === "video" ? (
+                    <video
+                      className="h-full w-full object-cover"
+                      muted
+                      preload="metadata"
+                      src={item.url}
+                    />
+                  ) : (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      alt=""
+                      className="h-full w-full object-cover"
+                      src={item.url}
+                    />
+                  )}
+                  <button
+                    aria-label="Remove attachment"
+                    className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-black/60 text-white"
+                    onClick={() => void removePending(item.id)}
+                    type="button"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          ) : null}
+
+          {error ? (
+            <div className="mb-3">
+              <ActionError message={error} title="Couldn’t send that" />
+            </div>
+          ) : null}
+
+          <div className="flex items-end gap-1.5 rounded-[18px] bg-[#F3F4F6] p-2 sm:gap-2 sm:p-2.5">
+            <input
+              accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime"
+              className="hidden"
+              multiple
+              onChange={(event) => {
+                if (event.target.files?.length) {
+                  void uploadFiles(event.target.files);
+                }
+              }}
+              ref={fileRef}
+              type="file"
+            />
+            <button
+              aria-label="Add photo or video"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#524096] transition hover:bg-white disabled:opacity-50"
+              disabled={uploading || pending.length >= MAX_ATTACHMENTS}
+              onClick={() => fileRef.current?.click()}
+              type="button"
+            >
+              {uploading ? (
+                <Loader2 className="h-5 w-5 animate-spin" />
+              ) : (
+                <ImagePlus className="h-5 w-5" />
+              )}
+            </button>
+            <button
+              aria-label="Add emoji"
+              className={cn(
+                "flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#524096] transition hover:bg-white",
+                emojiOpen && "bg-white text-[#524096]",
+              )}
+              onClick={() => setEmojiOpen((open) => !open)}
+              type="button"
+            >
+              <Smile className="h-5 w-5" />
+            </button>
+            <textarea
+              aria-label="Write a message"
+              className="max-h-28 min-h-11 min-w-0 flex-1 scroll-m-0 resize-none rounded-[14px] border-0 bg-transparent px-2 py-2.5 text-base leading-6 text-[#1E1848] outline-none placeholder:text-[#8B8798] sm:text-sm sm:leading-6"
+              onChange={(event) => setContent(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && !event.shiftKey) {
+                  event.preventDefault();
+                  void sendMessage();
+                }
+              }}
+              placeholder="Write a message…"
+              ref={textareaRef}
+              rows={1}
+              value={content}
+            />
+            <button
+              aria-label="Send"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white transition hover:brightness-110 disabled:opacity-40"
+              disabled={!canSend}
+              style={pillPrimaryStyle}
+              type="submit"
+            >
+              {sending ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Send className="h-4 w-4" />
+              )}
+            </button>
+          </div>
+        </form>
+      </section>
     </div>
   );
 }

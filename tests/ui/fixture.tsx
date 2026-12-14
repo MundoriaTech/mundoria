@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { CleanerPayPanel } from "@/components/admin/cleaner-pay-panel";
 import { AddressAutocompleteInput } from "@/components/customer/address-manager";
+import { Chat } from "@/components/customer/chat";
 import { RoomCountStepper } from "@/components/customer/room-count-stepper";
 import { AppModal } from "@/components/shared/app-modal";
 import { useFeedback } from "@/components/shared/feedback-provider";
@@ -123,6 +124,29 @@ export function CleanerPayReviewFixture() {
           serviceType: "deep_clean",
         })}
         teamSize={1}
+      />
+    </main>
+  );
+}
+
+export function BookingChatReviewFixture() {
+  return (
+    <main className="mx-auto max-w-xl px-3 pb-24 pt-24">
+      <Chat
+        bookingId="booking-chat-fixture"
+        currentUserId="cleaner"
+        initialMessages={Array.from({ length: 20 }, (_, index) => ({
+          booking_id: "booking-chat-fixture",
+          content: `Cleaning visit message ${index + 1}`,
+          created_at: "2026-12-12T10:00:00Z",
+          id: `message-${index + 1}`,
+          is_read: true,
+          receiver_id: "cleaner",
+          sender_id: "customer",
+        }))}
+        names={{ customer: "Customer" }}
+        peerLabel="Customer"
+        subtitle="Deep Cleaning · 12 Dec"
       />
     </main>
   );

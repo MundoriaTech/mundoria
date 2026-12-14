@@ -524,6 +524,27 @@
 }
 
 @media (max-width: 1023px) {
+  /* The iOS keyboard resizes and can pan the visual viewport independently of the page. */
+  html[data-soft-keyboard] .booking-chat:focus-within {
+    position: fixed;
+    z-index: 60;
+    top: var(--visible-top, 0px);
+    left: var(--visible-left, 0px);
+    width: var(--visible-width, 100%);
+    height: var(--visible-height, 100dvh);
+    padding-top: env(safe-area-inset-top);
+    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+    border-radius: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  html[data-soft-keyboard] .booking-chat:focus-within > form {
+    position: sticky;
+    bottom: 0;
+    background: white;
+  }
+
   html[data-soft-keyboard] [data-booking-footer],
   html[data-soft-keyboard] [data-bottom-navigation],
   html[data-soft-keyboard] .zsiq_float,

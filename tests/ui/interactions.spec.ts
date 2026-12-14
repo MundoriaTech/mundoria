@@ -188,6 +188,65 @@ test("room controls retain 44px targets at narrow phone widths", async ({
   }
 });
 
+test("booking chat keeps the composer at the keyboard edge when the visual viewport pans", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route("https://supabase.test/**", (route) => route.fulfill({ status: 204 }));
+  await page.routeWebSocket(/supabase\.test/, () => {});
+  await page.route("**/api/messages", (route) => route.fulfill({
+    json: {
+      message: {
+        booking_id: "booking-chat-fixture",
+        content: "The keys are ready.",
+        created_at: "2026-12-12T10:01:00Z",
+        id: "sent-message",
+        is_read: false,
+        receiver_id: "customer",
+        sender_id: "cleaner",
+      },
+    },
+  }));
+  await page.goto("/dev/ui-review?view=booking-chat");
+  await page.getByRole("button", { name: "Reject optional cookies" }).click();
+  const thread = page.getByRole("region", { name: "Booking conversation" });
+  const composer = thread.getByRole("textbox", { name: "Write a message" });
+  await expect(thread.getByText("Cleaning visit message 20")).toBeInViewport();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+
+  await composer.fill("The keys are ready.");
+  // Safari can both shrink and offset the visible area while the keyboard is up.
+  await page.evaluate(() => {
+    const viewport = window.visualViewport!;
+    Object.defineProperties(viewport, {
+      height: { configurable: true, value: 480 },
+      offsetTop: { configurable: true, value: 52 },
+    });
+    viewport.dispatchEvent(new Event("resize"));
+    viewport.dispatchEvent(new Event("scroll"));
+  });
+  await expect.poll(async () => (await thread.boundingBox())!.y).toBeCloseTo(52, 0);
+  const send = thread.getByRole("button", { name: "Send", exact: true });
+  const sendBox = (await send.boundingBox())!;
+  expect(532 - sendBox.y - sendBox.height).toBeGreaterThanOrEqual(0);
+  expect(532 - sendBox.y - sendBox.height).toBeLessThanOrEqual(24);
+  await expect(composer).toBeInViewport();
+  await expect(thread.getByRole("button", { name: "Add photo or video" })).toBeInViewport();
+  await expect(thread.getByRole("button", { name: "Add emoji" })).toBeInViewport();
+  await expect(thread.getByText("Cleaning visit message 20")).toBeInViewport();
+
+  await composer.blur();
+  await expect(thread).toHaveCSS("position", "static");
+  await expect(composer).toHaveValue("The keys are ready.");
+  await composer.focus();
+  await expect(thread).toHaveCSS("position", "fixed");
+  const posted = page.waitForResponse((response) =>
+    response.url().endsWith("/api/messages") && response.request().method() === "POST",
+  );
+  await send.click();
+  expect((await posted).ok()).toBe(true);
+  await expect(thread.getByText("The keys are ready.")).toBeInViewport();
+  await expect(composer).toHaveValue("");
+});
+
 test("cleaner pay previews booked supplies and resets a deep-clean series to the standard base", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 700 });
   await page.route("**/api/admin/bookings/deep-clean-fixture", (route) =>
