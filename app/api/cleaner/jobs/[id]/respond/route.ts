@@ -11,7 +11,8 @@ import { filterCleanersForBooking } from "@/lib/matching/seed-accounts";
 import { getAvailableJobs } from "@/lib/cleaner/server";
 import { bookingServiceName } from "@/lib/customer/services";
 import { sendBrandedEmail } from "@/lib/email/send-email";
-import { sendPushNotification, sendSMS } from "@/lib/notifications/send";
+import { sendBookingSms } from "@/lib/notifications/booking-sms";
+import { sendPushNotification } from "@/lib/notifications/send";
 import { onCleanerAcceptedForPayment } from "@/lib/payments/preauth-flow";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -105,7 +106,7 @@ export async function POST(
       .in("status", ["pending_match", "matched"])
       .or(`cleaner_id.is.null,cleaner_id.eq.${user.id}`)
       .select(
-        "id,customer_id,scheduled_date,scheduled_start_time,service_type,is_recurring,address:addresses(address_line_1,city,postcode),customer:profiles!bookings_customer_id_fkey(email,full_name,phone,notification_preferences)",
+        "id,customer_id,scheduled_date,scheduled_start_time,service_type,is_recurring,address:addresses(address_line_1,city,postcode),customer:profiles!bookings_customer_id_fkey(email,full_name,notification_preferences)",
       )
       .maybeSingle();
 
@@ -279,8 +280,7 @@ async function notifyCustomerCleanerConfirmed(
     | {
         email?: string | null;
         full_name?: string | null;
-        notification_preferences?: { email?: boolean; sms?: boolean } | null;
-        phone?: string | null;
+        notification_preferences?: { email?: boolean } | null;
       }
     | null
     | undefined;
@@ -323,11 +323,6 @@ async function notifyCustomerCleanerConfirmed(
           to: customer.email,
         }).catch(() => undefined)
       : null,
-    customer?.phone && prefs.sms !== false
-      ? sendSMS(
-          customer.phone,
-          `Mundoria: ${line} Details: ${appUrl}/booking/${bookingId}`,
-        ).catch(() => undefined)
-      : null,
+    sendBookingSms(bookingId, booking.customer_id, "accepted").catch(() => undefined),
   ]);
 }

@@ -19,6 +19,10 @@ export default defineConfig({
     ? undefined
     : {
         command: "npm run dev:ui",
+        env: {
+          NEXT_PUBLIC_SUPABASE_URL: "https://supabase.test",
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: "fixture-only",
+        },
         url: "http://127.0.0.1:3000/dev/ui-review",
         timeout: 180_000,
         reuseExistingServer: !process.env.CI,

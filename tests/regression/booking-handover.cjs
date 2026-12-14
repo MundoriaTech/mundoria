@@ -113,6 +113,7 @@ function setup(changes={}) {
     'next/headers':{cookies:()=>({get:()=>undefined})},
     '@sentry/nextjs':{captureException:()=>{}},
     'twilio':noNetwork,
+    '@/lib/notifications/booking-sms':{sendBookingSms:async()=>false},
     'lucide-react':{},
     '@supabase/supabase-js':{createClient:noNetwork},
     '@supabase/auth-helpers-nextjs':{createRouteHandlerClient:()=>({auth:{verifyOtp:async()=>({error:state.authError?new Error(state.authError):null}),exchangeCodeForSession:async()=>({error:state.authError?new Error(state.authError):null}),getUser:async()=>({data:{user:state.unauthenticated?null:{id:U,email:state.profile.email,user_metadata:{}}}}),mfa:{getAuthenticatorAssuranceLevel:async()=>({data:{currentLevel:state.aal??'aal2'}})}}})},

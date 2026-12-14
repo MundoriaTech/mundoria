@@ -2,11 +2,11 @@ import { NO_CLEANER_REASON } from "@/lib/bookings/no-cleaner";
 import { closeEmergencyList } from "@/lib/matching/emergency-list";
 import { bookingServiceName } from "@/lib/customer/services";
 import { sendBrandedEmail } from "@/lib/email/send-email";
+import { sendBookingSms } from "@/lib/notifications/booking-sms";
 import { alertAdmins } from "@/lib/notifications/admin";
 import {
   createInAppNotification,
   sendPushNotification,
-  sendSMS,
 } from "@/lib/notifications/send";
 import { bookingStartUtc, PAYMENT_TIME_ZONE } from "@/lib/payments/uk-schedule";
 import { refundBookingPayment } from "@/lib/payments/service";
@@ -74,8 +74,8 @@ type Row = {
   address: { postcode?: string | null } | { postcode?: string | null }[] | null;
   created_at: string;
   customer:
-    | { email?: string | null; full_name?: string | null; notification_preferences?: { email?: boolean; sms?: boolean } | null; phone?: string | null }
-    | { email?: string | null; full_name?: string | null; notification_preferences?: { email?: boolean; sms?: boolean } | null; phone?: string | null }[]
+    | { email?: string | null; full_name?: string | null; notification_preferences?: { email?: boolean } | null }
+    | { email?: string | null; full_name?: string | null; notification_preferences?: { email?: boolean } | null }[]
     | null;
   customer_id: string;
   id: string;
@@ -102,7 +102,7 @@ export async function enforceMatchCutoffs(now: Date = new Date()) {
   const { data } = await admin
     .from("bookings")
     .select(
-      "id,customer_id,status,payment_status,previous_cleaner_id,stripe_payment_intent_id,service_type,is_recurring,scheduled_date,scheduled_start_time,created_at,schedule_changed_at,address:addresses(postcode),customer:profiles!bookings_customer_id_fkey(email,full_name,phone,notification_preferences)",
+      "id,customer_id,status,payment_status,previous_cleaner_id,stripe_payment_intent_id,service_type,is_recurring,scheduled_date,scheduled_start_time,created_at,schedule_changed_at,address:addresses(postcode),customer:profiles!bookings_customer_id_fkey(email,full_name,notification_preferences)",
     )
     .in("status", UNACCEPTED)
     .lte("scheduled_date", horizon)
@@ -239,12 +239,7 @@ async function cancelForNoCleaner(booking: Row, now: Date) {
           to: customer.email,
         }).catch(() => undefined)
       : null,
-    customer?.phone && prefs.sms !== false
-      ? sendSMS(
-          customer.phone,
-          `Mundoria: ${line} Book another time: ${rebookUrl}`,
-        ).catch(() => undefined)
-      : null,
+    sendBookingSms(booking.id, booking.customer_id, "no_cleaner").catch(() => undefined),
     alertAdmins(
       "matching_cutoff_cancelled",
       "Booking cancelled: no cleaner accepted",

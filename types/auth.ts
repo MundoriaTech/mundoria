@@ -74,6 +74,7 @@ export interface Profile {
     email: boolean;
     push: boolean;
     sms: boolean;
+    booking_sms?: import("@/lib/notifications/booking-sms-preferences").BookingSmsConsent | null;
   };
   referral_code: string;
   referred_by: string | null;
