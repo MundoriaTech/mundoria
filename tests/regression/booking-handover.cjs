@@ -1099,6 +1099,44 @@ await check('MUN1H-06', 'Review a MUN1H price on a preview deployment', 'Preview
     price.promoApplied === true && price.billableHours === 2 &&
     payment.status === 409 && c.state.metadata.offer_kind === undefined && c.state.bookings.length === 0 };
 });
+await check('MUN1H-07', 'Submit an offer claim or an explicit callback request', 'Offer claims save the lead without starting callback outreach', async () => {
+  const c = setup();
+  const claims = [];
+  const events = [];
+  const callbacks = [];
+  const alerts = [];
+  c.stubs['@/lib/outreach/leads'] = {
+    upsertLead: async input => {
+      claims.push(input);
+      return { lead: { id: B } };
+    },
+    logLeadEvent: async (...args) => { events.push(args); },
+  };
+  c.stubs['@/lib/outreach/engine'] = { captureCallbackLead: async input => { callbacks.push(input); } };
+  c.stubs['@/lib/outreach/config'] = { outreachEnabled: () => false };
+  c.stubs['@/lib/admin/notify-callback-desk'] = { notifyCallbackDeskChange: async input => { alerts.push(input); } };
+  const { POST } = c.load('app/api/callback-leads/route.ts');
+  const submit = input => POST(new Request('https://qa.invalid/api/callback-leads', {
+    method: 'POST',
+    body: JSON.stringify({ fullName: 'Test Lead', email: 'promo@example.test', phone: '7700900123', ...input }),
+  }));
+
+  const claim = await submit({ intent: 'free_hour_offer', source: 'meta_offer', attribution: { utm_source: 'test' } });
+  const invalid = await submit({ intent: 'free_hour_offer', fullName: ' ' });
+  const claimDidNotRequestCallback = !c.state.writes.length && !callbacks.length && !alerts.length;
+  const callback = await submit({ availableIn10Min: true, source: 'meta_offer' });
+  const callbackWrites = c.state.writes.filter(row => row.table === 'callback_leads');
+  return {
+    claim: claim.status,
+    invalid: invalid.status,
+    callback: callback.status,
+    pass: claim.ok && invalid.status === 400 && claimDidNotRequestCallback && callback.ok &&
+      claims.length === 1 && claims[0].source === 'book-2-get-1-free' && claims[0].lastName === 'Lead' &&
+      events.length === 1 && events[0][1] === 'offer.free_hour_claimed' && events[0][3].attribution.utm_source === 'test' &&
+      callbacks.length === 1 && alerts.length === 1 && callbackWrites.length === 1 &&
+      callbackWrites[0].value.available_in_10_min === true,
+  };
+});
 for(const row of rows) console.log(JSON.stringify(row));
 console.log(JSON.stringify({total:rows.length,passed:rows.filter(r=>r.pass).length,failed:rows.filter(r=>!r.pass).length}));
 process.exitCode=rows.some(r=>!r.pass)?1:0;

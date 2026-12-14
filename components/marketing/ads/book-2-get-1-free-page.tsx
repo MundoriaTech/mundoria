@@ -53,7 +53,7 @@ const BOOK_2_GET_1_FREE: CallbackOfferCopy = {
   item: "book-2-get-1-free",
   source: "book-2-get-1-free",
   thanks:
-    "When you book regular house cleaning with this email or phone, we’ll apply the free hour automatically to an eligible first visit. You can also copy the code here to use at checkout.",
+    "Use your code at checkout on your first eligible regular cleaning booking.",
   title: "Book 2 hours. Get 1 hour FREE.",
 };
 
@@ -239,7 +239,7 @@ export function CallbackOfferPage({ copy, freeHour = false }: { copy: CallbackOf
     event.preventDefault();
     setError(null);
 
-    if (availableIn10Min === null) {
+    if (!freeHour && availableIn10Min === null) {
       setError("Tell us if you can take a call in the next 10 minutes.");
       return;
     }
@@ -250,7 +250,7 @@ export function CallbackOfferPage({ copy, freeHour = false }: { copy: CallbackOf
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          availableIn10Min,
+          ...(freeHour ? { intent: "free_hour_offer" } : { availableIn10Min }),
           email,
           fullName,
           phone: nationalNumber,
@@ -340,33 +340,42 @@ export function CallbackOfferPage({ copy, freeHour = false }: { copy: CallbackOf
             id="callback"
           >
             {submitted ? (
-              <div className="space-y-6">
-                <h2 className="text-[1.65rem] font-semibold tracking-[-0.03em] text-[#1c133b]">
-                  Thank you for your interest
-                </h2>
-                <p className="text-[15px] leading-7 text-[#5a5470]">
-                  We&apos;ve received your details. A member of our team will be
-                  in touch shortly.
-                </p>
-                <p className="text-[15px] leading-7 text-[#5a5470]">
-                  {copy.thanks}
-                </p>
-                {freeHour ? <FreeHourCode /> : null}
-                <p className="text-[15px] leading-7 text-[#5a5470]">
-                  Want to get started right away?{" "}
-                  <CrmLink
-                    className="font-semibold text-[#6a45b8] underline-offset-2 hover:underline"
-                    crmEvent="booking_cta_click"
-                    crmPayload={{
-                      action: "Book your clean",
-                      item: copy.item,
-                    }}
-                    href={BOOK_HREF}
-                  >
-                    Book your clean
-                  </CrmLink>
-                </p>
-              </div>
+              freeHour ? (
+                <div className="space-y-3 text-center" aria-live="polite">
+                  <h2 className="text-xl font-extrabold tracking-tight text-[#391853] sm:text-3xl">
+                    Your offer code is ready
+                  </h2>
+                  <p className="text-sm text-[#5a5470]">{copy.thanks}</p>
+                  <FreeHourCode />
+                </div>
+              ) : (
+                <div className="space-y-6">
+                  <h2 className="text-[1.65rem] font-semibold tracking-[-0.03em] text-[#1c133b]">
+                    Thank you for your interest
+                  </h2>
+                  <p className="text-[15px] leading-7 text-[#5a5470]">
+                    We&apos;ve received your details. A member of our team will be
+                    in touch shortly.
+                  </p>
+                  <p className="text-[15px] leading-7 text-[#5a5470]">
+                    {copy.thanks}
+                  </p>
+                  <p className="text-[15px] leading-7 text-[#5a5470]">
+                    Want to get started right away?{" "}
+                    <CrmLink
+                      className="font-semibold text-[#6a45b8] underline-offset-2 hover:underline"
+                      crmEvent="booking_cta_click"
+                      crmPayload={{
+                        action: "Book your clean",
+                        item: copy.item,
+                      }}
+                      href={BOOK_HREF}
+                    >
+                      Book your clean
+                    </CrmLink>
+                  </p>
+                </div>
+              )
             ) : (
               <form className={freeHour ? "space-y-2.5" : "space-y-4"} id={FORM_ID} onSubmit={onSubmit}>
                 <div>
@@ -386,10 +395,6 @@ export function CallbackOfferPage({ copy, freeHour = false }: { copy: CallbackOf
 
                 {freeHour ? (
                   <FreeHourCode className="md:hidden" />
-                ) : null}
-
-                {freeHour ? (
-                  <p className="text-center text-sm text-[#5a5470]">Prefer help booking? Leave your details and we’ll call you.</p>
                 ) : null}
 
                 <div className={freeHour ? "space-y-2" : "space-y-4"}>
@@ -427,41 +432,43 @@ export function CallbackOfferPage({ copy, freeHour = false }: { copy: CallbackOf
 
                 {freeHour ? <FreeHourCode className="hidden md:block md:pt-1" /> : null}
 
-                <fieldset className={freeHour ? "space-y-1.5" : "space-y-3"}>
-                  <legend className={cn("text-sm font-medium text-[#1c133b]", freeHour && "mx-auto text-center")}>
-                    Can we call you in the next 10 minutes?
-                  </legend>
-                  <div className={cn("grid grid-cols-2 gap-3", freeHour && "mx-auto max-w-64 gap-2")}>
-                    {(
-                      [
-                        { label: "Yes", value: true },
-                        { label: "No", value: false },
-                      ] as const
-                    ).map((option) => {
-                      const selected = availableIn10Min === option.value;
-                      return (
-                        <button
-                          className={cn(
-                            "h-11 rounded-full border text-sm font-semibold transition",
-                            freeHour && "md:h-9",
-                            selected
-                              ? "border-[#1c133b] bg-[#1c133b] text-white"
-                              : "border-[#e4daf5] bg-[#faf8ff] text-[#312c79] hover:border-[#1c133b]/40",
-                          )}
-                          aria-pressed={selected}
-                          key={option.label}
-                          onClick={() => setAvailableIn10Min(option.value)}
-                          type="button"
-                        >
-                          {option.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </fieldset>
+                {!freeHour ? (
+                  <fieldset className="space-y-3">
+                    <legend className="text-sm font-medium text-[#1c133b]">
+                      Can we call you in the next 10 minutes?
+                    </legend>
+                    <div className="grid grid-cols-2 gap-3">
+                      {(
+                        [
+                          { label: "Yes", value: true },
+                          { label: "No", value: false },
+                        ] as const
+                      ).map((option) => {
+                        const selected = availableIn10Min === option.value;
+                        return (
+                          <button
+                            className={cn(
+                              "h-11 rounded-full border text-sm font-semibold transition",
+                              selected
+                                ? "border-[#1c133b] bg-[#1c133b] text-white"
+                                : "border-[#e4daf5] bg-[#faf8ff] text-[#312c79] hover:border-[#1c133b]/40",
+                            )}
+                            aria-pressed={selected}
+                            key={option.label}
+                            onClick={() => setAvailableIn10Min(option.value)}
+                            type="button"
+                          >
+                            {option.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </fieldset>
+                ) : null}
 
                 <p className="text-[12.5px] leading-5 text-[#6b6580]">
-                  You can unsubscribe at any time. Please review our{" "}
+                  {!freeHour ? "You can unsubscribe at any time. " : null}
+                  Please review our{" "}
                   <Link
                     className="font-semibold text-[#6a45b8] underline-offset-2 hover:underline"
                     href="/privacy"
@@ -478,23 +485,25 @@ export function CallbackOfferPage({ copy, freeHour = false }: { copy: CallbackOf
                   disabled={submitting}
                   type="submit"
                 >
-                  {submitting ? "Sending..." : "Request a callback"}
+                  {submitting ? "Sending..." : (freeHour ? "Get my offer" : "Request a callback")}
                 </button>
 
-                <p className="text-center text-sm leading-6 text-[#5a5470]">
-                  Ready to book?{" "}
-                  <CrmLink
-                    className="font-semibold text-[#6a45b8] underline-offset-2 hover:underline"
-                    crmEvent="booking_cta_click"
-                    crmPayload={{
-                      action: "Book your clean",
-                      item: copy.item,
-                    }}
-                    href={BOOK_HREF}
-                  >
-                    Book your clean
-                  </CrmLink>
-                </p>
+                {!freeHour ? (
+                  <p className="text-center text-sm leading-6 text-[#5a5470]">
+                    Ready to book?{" "}
+                    <CrmLink
+                      className="font-semibold text-[#6a45b8] underline-offset-2 hover:underline"
+                      crmEvent="booking_cta_click"
+                      crmPayload={{
+                        action: "Book your clean",
+                        item: copy.item,
+                      }}
+                      href={BOOK_HREF}
+                    >
+                      Book your clean
+                    </CrmLink>
+                  </p>
+                ) : null}
               </form>
             )}
           </div>
