@@ -25,6 +25,7 @@ import { RoundCheckbox } from "@/components/ui/round-checkbox";
 import { clearPersonalBrowserData } from "@/lib/auth/clear-personal-data";
 import { normalizePhone } from "@/lib/auth/phone-verify";
 import { isValidUkPhone, storedPhone } from "@/lib/auth/uk-phone";
+import { hasAnyDocument } from "@/lib/cleaner/document-urls";
 import {
   CLEANER_DOCUMENT_KINDS,
   CLEANER_DOCUMENT_LABELS,
@@ -534,6 +535,7 @@ export function CleanerProfileForm({
             </p>
             <div className="grid gap-3">
               {CLEANER_DOCUMENT_KINDS.map((kind) => {
+                if (kind === "utr" && !hasAnyDocument(initialCleaner.utr_document_url)) return null;
                 const docStatus = initialCleaner[
                   documentStatusColumn(kind)
                 ] as DocumentReviewStatus;

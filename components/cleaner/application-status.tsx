@@ -1,7 +1,9 @@
 import { CheckCircle2, Clock3, FileWarning, PhoneCall } from "lucide-react";
 import Link from "next/link";
 
+import { ApplicationNationalInsuranceForm } from "@/components/cleaner/application-national-insurance-form";
 import { InfoRequestCard } from "@/components/cleaner/info-request-card";
+import { hasAnyDocument } from "@/lib/cleaner/document-urls";
 import { verificationLifecycleLabel } from "@/lib/cleaner/onboarding-compliance";
 import { formatInterviewSlot } from "@/lib/cleaner/interview-slots";
 import type { CleanerProfile } from "@/types/cleaner";
@@ -33,14 +35,23 @@ function check(label: string, status: string | null | undefined, path?: string |
 export function ApplicationStatus({ cleaner, firstName }: { cleaner: CleanerProfile; firstName: string }) {
   const record = cleaner as CleanerProfile & Record<string, unknown>;
   const str = (key: string) => (typeof record[key] === "string" ? (record[key] as string) : null);
+  const niOnFile = Boolean(cleaner.national_insurance_number?.trim());
   const checks: Check[] = [
     check("Photo ID", str("id_document_status")),
     check("Right to work", str("right_to_work_status")),
     check("Profile photo", str("headshot_status")),
+    {
+      label: "National Insurance number",
+      detail: niOnFile ? "On file" : "Required for approval",
+      done: niOnFile,
+      needsYou: !niOnFile,
+    },
     check("DBS certificate", str("dbs_document_status"), str("dbs_path"), "dbs"),
     check("Insurance", str("insurance_status"), str("insurance_path"), "insurance"),
-    check("UTR (tax reference)", str("utr_document_status"), str("utr_path"), "utr"),
   ];
+  if (hasAnyDocument(cleaner.utr_document_url)) {
+    checks.push(check("UTR (tax reference)", str("utr_document_status"), str("utr_path"), "utr"));
+  }
   const interviewStatus = str("interview_status");
   const interviewAt = str("interview_scheduled_at");
   const onHold = cleaner.status === "in_training";
@@ -100,6 +111,7 @@ export function ApplicationStatus({ cleaner, firstName }: { cleaner: CleanerProf
             </li>
           ))}
         </ul>
+        {!niOnFile ? <ApplicationNationalInsuranceForm /> : null}
         <div className="mt-4 flex flex-wrap gap-3">
           <Link
             className="inline-flex h-11 items-center rounded-full bg-[#1c133b] px-5 text-sm font-semibold text-white hover:bg-[#15102e]"

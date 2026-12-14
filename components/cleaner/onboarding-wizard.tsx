@@ -2265,8 +2265,8 @@ function StepBody({
           })}
         </ul>
         <p className="text-xs leading-5 text-[#6f6a82]">
-          You can defer UTR, DBS or insurance and finish them from your
-          dashboard later. Location permission is only for check-in and
+          You can add your DBS certificate from your dashboard later.
+          Location permission is only for check-in and
           check-out on jobs.
         </p>
       </div>
