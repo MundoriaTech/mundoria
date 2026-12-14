@@ -1,8 +1,11 @@
 import {
   FIRST_VISIT_OFFER_FREE_HOURS,
   FIRST_VISIT_OFFER_SOURCES,
+  FREE_HOUR_PROMO_CODE,
+  FREE_HOUR_USED_MESSAGE,
   firstVisitOfferAppliesToService,
   firstVisitOfferSessionEligible,
+  freeHourCodeVisitEligible,
   ukPhoneMatchKey,
 } from "@/lib/bookings/first-visit-offer";
 import { PERCENT_OFFER_PERCENT, PERCENT_OFFER_SOURCES } from "@/lib/bookings/percent-offer";
@@ -14,6 +17,20 @@ export type FirstVisitOfferMatch = {
   freeHours: number;
   leadId: string;
 };
+
+export async function freeHourCodeIssue(admin: AdminClient, customerId: string, visit: Parameters<typeof freeHourCodeVisitEligible>[0]) {
+  if (!freeHourCodeVisitEligible(visit)) {
+    return `${FREE_HOUR_PROMO_CODE} applies to 2 to 11 hours of regular house cleaning on a weekly, fortnightly or monthly schedule.`;
+  }
+
+  const { count, error } = await admin
+    .from("bookings")
+    .select("id", { count: "exact", head: true })
+    .eq("customer_id", customerId)
+    .neq("status", "cancelled");
+  if (error || count == null) return `We couldn’t check ${FREE_HOUR_PROMO_CODE}. Try again before confirming.`;
+  return count > 0 ? FREE_HOUR_USED_MESSAGE : null;
+}
 
 export async function resolveFirstVisitOffer({
   admin,

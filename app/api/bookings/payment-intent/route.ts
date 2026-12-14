@@ -1,5 +1,11 @@
 import { paymentRequestKey } from "@/lib/payments/request-key";
 import {
+  FIRST_VISIT_OFFER_FREE_HOURS,
+  FREE_HOUR_CODE_OFFER_KIND,
+  FREE_HOUR_PREVIEW_MESSAGE,
+  isFreeHourPromoCode,
+} from "@/lib/bookings/first-visit-offer";
+import {
   ADDRESS_NEEDS_STREET_MESSAGE,
   addressHasStreet,
 } from "@/lib/customer/address-completeness";
@@ -18,6 +24,7 @@ import {
   percentOfferDiscountPence,
 } from "@/lib/bookings/percent-offer";
 import {
+  freeHourCodeIssue,
   resolveFirstVisitOffer,
   resolvePercentOffer,
 } from "@/lib/bookings/redeem-first-visit-offer";
@@ -141,13 +148,22 @@ export async function POST(request: Request) {
   }
 
   const admin = createAdminClient();
+  const freeHourCode = isFreeHourPromoCode(parsed.data.promoCode);
   let promo: {
     discount_type: "fixed" | "percentage";
     discount_value: number;
     id: string;
   } | null = null;
 
-  if (parsed.data.promoCode) {
+  if (freeHourCode) {
+    const issue = await freeHourCodeIssue(admin, user.id, {
+      durationHours: parsed.data.estimatedDurationHours,
+      isRecurring: parsed.data.isRecurring,
+      recurrencePattern: parsed.data.recurrencePattern,
+      serviceType: parsed.data.serviceType,
+    });
+    if (issue) return NextResponse.json({ error: issue }, { status: 400 });
+  } else if (parsed.data.promoCode) {
     try {
       promo = await resolvePromoForCheckout({
         code: parsed.data.promoCode,
@@ -174,14 +190,15 @@ export async function POST(request: Request) {
       isRecurring: parsed.data.isRecurring,
       serviceType: parsed.data.serviceType,
     }) ?? parsed.data.serviceType;
-  // 20% off the first clean (Meta page) replaces the free hour; never both.
-  const percentOffer = await resolvePercentOffer({
+  // An explicitly entered free-hour code selects that offer. Otherwise the
+  // automatic 20% offer takes precedence over an automatic free hour.
+  const percentOffer = freeHourCode ? null : await resolvePercentOffer({
     admin,
     customerId: user.id,
     email: profile.email,
     phone: profile.phone,
   });
-  const offer = percentOffer ? null : await resolveFirstVisitOffer({
+  const callbackOffer = percentOffer ? null : await resolveFirstVisitOffer({
     admin,
     customerId: user.id,
     durationHours: parsed.data.estimatedDurationHours,
@@ -190,6 +207,9 @@ export async function POST(request: Request) {
     phone: profile.phone,
     serviceType: pricedServiceType,
   });
+  const offer = freeHourCode
+    ? { freeHours: FIRST_VISIT_OFFER_FREE_HOURS, leadId: callbackOffer?.leadId ?? null }
+    : callbackOffer;
   const priceWithGift = (offerFreeHours: number) => estimatePriceBreakdown(
     pricedServiceType,
     pricedAddress,
@@ -241,7 +261,7 @@ export async function POST(request: Request) {
       baseAmount,
       billableHours: breakdown.billableHours,
       discount,
-      promoApplied: Boolean(promo) || usePercentOffer,
+      promoApplied: freeHourCode || Boolean(promo) || usePercentOffer,
       // Regular cleaning: each later visit (no setup fee, offer or free hour).
       followingAmount: parsed.data.isRecurring
         ? offer
@@ -252,6 +272,9 @@ export async function POST(request: Request) {
       setupFeePence,
       setupFeePerHourPence: SETUP_FEE_PER_HOUR_PENCE,
     });
+  }
+  if (freeHourCode && process.env.VERCEL_ENV === "preview") {
+    return NextResponse.json({ error: FREE_HOUR_PREVIEW_MESSAGE }, { status: 409 });
   }
   const stripe = getStripe();
   let stripeCustomerId = profile.stripe_customer_id as string | null;
@@ -280,7 +303,7 @@ export async function POST(request: Request) {
     discount_pence: String(Math.max(0, baseAmount - visitAmount)),
     offer_callback_lead_id: usePercentOffer ? percentOffer!.leadId : (offer?.leadId ?? ""),
     offer_free_hours: String(offer?.freeHours ?? 0),
-    offer_kind: usePercentOffer ? PERCENT_OFFER_KIND : offer ? "free_hour" : "",
+    offer_kind: freeHourCode ? FREE_HOUR_CODE_OFFER_KIND : usePercentOffer ? PERCENT_OFFER_KIND : offer ? "free_hour" : "",
     promo_code_id: promo?.id ?? "",
     scheduled_date: parsed.data.scheduledDate,
     scheduled_time: parsed.data.scheduledTime,
