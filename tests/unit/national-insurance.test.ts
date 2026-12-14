@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { cleanerApprovalBlockers, type CleanerApprovalRow } from "../../lib/admin/cleaner-approval";
+import { cleanerPipelineStage } from "../../lib/admin/cleaner-pipeline";
 import {
   formatNiNumber,
   isValidNiNumber,
@@ -18,39 +20,47 @@ test("normalises and validates UK National Insurance numbers", () => {
   assert.equal(isValidNiNumber(""), false);
 });
 
-test("approval requires National Insurance instead of UTR", async () => {
-  const { cleanerApprovalBlockers } = await import(
-    "../../lib/admin/cleaner-approval"
-  );
-  const base = {
+test("approval accepts either a saved NI number or verified UTR proof", () => {
+  const base: CleanerApprovalRow = {
     dbs_document_status: "verified",
-    dbs_document_url: null,
+    dbs_document_url: "dbs.pdf",
+    dbs_verified: true,
     headshot_status: "verified",
     headshot_url: "head.jpg",
     id_document_status: "verified",
     id_document_url: "id.jpg",
     interview_status: "completed",
+    onboarding_complete: true,
     right_to_work_route: "british_irish",
     right_to_work_status: "verified",
     skills_exam_passed: true,
   };
-  assert.ok(
-    cleanerApprovalBlockers(base).includes(
-      "National Insurance number (not provided)",
-    ),
-  );
-  assert.equal(
-    cleanerApprovalBlockers({
-      ...base,
-      national_insurance_number: "JG103759A",
-    }).includes("National Insurance number (not provided)"),
-    false,
-  );
-  assert.equal(
-    cleanerApprovalBlockers({
-      ...base,
-      national_insurance_number: "JG103759A",
-    }).includes("UTR (not provided)"),
-    false,
-  );
+  const utrOnly = {
+    ...base,
+    utr_document_url: '["applicant/utr-proof.pdf"]',
+    utr_document_status: "verified",
+  };
+  assert.deepEqual(cleanerApprovalBlockers(utrOnly), []);
+  assert.equal(cleanerPipelineStage(utrOnly), "ready_to_activate");
+
+  const utrInReview = { ...utrOnly, utr_document_status: "pending" };
+  assert.deepEqual(cleanerApprovalBlockers(utrInReview), ["UTR proof awaiting review"]);
+  assert.equal(cleanerPipelineStage(utrInReview), "documents_under_review");
+
+  const rejectedUtr = { ...utrOnly, utr_document_status: "rejected" };
+  assert.deepEqual(cleanerApprovalBlockers(rejectedUtr), ["UTR proof needs replacing"]);
+  assert.equal(cleanerPipelineStage(rejectedUtr), "documents_pending");
+
+  const niOnly = { ...base, national_insurance_number: "JG103759A" };
+  const niWithRejectedUtr = { ...rejectedUtr, national_insurance_number: niOnly.national_insurance_number };
+  for (const row of [niOnly, niWithRejectedUtr]) {
+    assert.deepEqual(cleanerApprovalBlockers(row), []);
+    assert.equal(cleanerPipelineStage(row), "ready_to_activate");
+  }
+
+  const noProof = { ...utrOnly, utr_number: "1234567890", utr_document_url: "[]" };
+  for (const row of [base, noProof]) {
+    assert.deepEqual(cleanerApprovalBlockers(row), ["National Insurance number or UTR proof needed"]);
+    assert.equal(cleanerPipelineStage(row), "documents_pending");
+  }
 });

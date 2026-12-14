@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { CLEANER_DOCUMENT_LABELS, documentStatusColumn, documentVerifiedColumn } from "@/lib/cleaner/document-reviews";
-import { MAX_DBS_DOCUMENT_PAGES, serializeDocumentList } from "@/lib/cleaner/document-urls";
+import { hasAnyDocument, MAX_DBS_DOCUMENT_PAGES, serializeDocumentList } from "@/lib/cleaner/document-urls";
 import { DBS_RENEWAL_YEARS, dbsRenewalDate, documentRenewableEarly } from "@/lib/cleaner/document-due";
 import { openInfoRequest, withInfoResponse } from "@/lib/cleaner/info-request";
 import {
@@ -78,7 +78,9 @@ export async function POST(request: Request) {
   }
 
   const statusColumn = documentStatusColumn(input.kind);
-  const currentStatus = String(cleaner[statusColumn] ?? "missing");
+  const currentStatus = input.kind === "utr" && !hasAnyDocument(cleaner.utr_document_url)
+    ? "missing"
+    : String(cleaner[statusColumn] ?? "missing");
   // An approved document can be renewed from 60 days before it runs out.
   if (
     !REPLACEABLE.has(currentStatus) &&

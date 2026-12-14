@@ -1,7 +1,8 @@
 import { parseDocumentUrls } from "@/lib/cleaner/document-urls";
+import { cleanerTaxReferenceCheck, type CleanerTaxReferenceFields } from "@/lib/cleaner/tax-reference";
 
 /** The cleaner_profiles fields that decide whether they can go live. */
-export type CleanerApprovalRow = {
+export type CleanerApprovalRow = CleanerTaxReferenceFields & {
   dbs_document_status?: string | null;
   dbs_document_url?: string | null;
   dbs_verified?: boolean | null;
@@ -13,15 +14,12 @@ export type CleanerApprovalRow = {
   insurance_expiry_date?: string | null;
   insurance_status?: string | null;
   interview_status?: string | null;
-  national_insurance_number?: string | null;
   onboarding_complete?: boolean | null;
   right_to_work_expires_on?: string | null;
   right_to_work_restriction?: string | null;
   right_to_work_route?: string | null;
   right_to_work_status?: string | null;
   skills_exam_passed?: boolean | null;
-  utr_document_status?: string | null;
-  utr_document_url?: string | null;
   utr_number?: string | null;
 };
 
@@ -35,8 +33,8 @@ function hasFile(value: string | null | undefined) {
  * admin page, so the button and the server always agree.
  *
  * Cleaners can submit while checks are outstanding. Approval checks their
- * interview, training, ID, headshot, National Insurance number, DBS and right
- * to work. Any legacy UTR proof or insurance on file must still be verified.
+ * interview, training, ID, headshot, tax reference, DBS and right to work.
+ * Any insurance on file must still be verified.
  */
 export function cleanerApprovalBlockers(
   row: CleanerApprovalRow | null | undefined,
@@ -55,13 +53,8 @@ export function cleanerApprovalBlockers(
   if (!hasFile(row.id_document_url)) blockers.push("Government ID (not uploaded)");
   else if (row.id_document_status !== "verified") blockers.push("Government ID");
 
-  if (!String(row.national_insurance_number ?? "").trim()) {
-    blockers.push("National Insurance number (not provided)");
-  }
-
-  if (row.utr_document_url && row.utr_document_status !== "verified") {
-    blockers.push("UTR proof");
-  }
+  const taxReference = cleanerTaxReferenceCheck(row);
+  if (taxReference.status !== "complete") blockers.push(taxReference.detail);
 
   if (!hasFile(row.dbs_document_url)) blockers.push("DBS (not uploaded)");
   else if (row.dbs_document_status !== "verified" || !row.dbs_verified) {

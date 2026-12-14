@@ -25,6 +25,7 @@ import { RoundCheckbox } from "@/components/ui/round-checkbox";
 import { clearPersonalBrowserData } from "@/lib/auth/clear-personal-data";
 import { normalizePhone } from "@/lib/auth/phone-verify";
 import { isValidUkPhone, storedPhone } from "@/lib/auth/uk-phone";
+import { isAwaitingApproval } from "@/lib/cleaner/approval";
 import { hasAnyDocument } from "@/lib/cleaner/document-urls";
 import {
   CLEANER_DOCUMENT_KINDS,
@@ -33,6 +34,7 @@ import {
   documentReviewNoteFor,
   documentStatusColumn,
 } from "@/lib/cleaner/document-reviews";
+import { cleanerTaxReferenceCheck } from "@/lib/cleaner/tax-reference";
 import { SERVICES } from "@/lib/customer/services";
 import { createBrowserClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
@@ -123,6 +125,9 @@ export function CleanerProfileForm({
   const [prefix, setPrefix] = useState("");
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
+  const hasUtrProof = hasAnyDocument(initialCleaner.utr_document_url);
+  const needsTaxReference = isAwaitingApproval(initialCleaner) &&
+    cleanerTaxReferenceCheck(initialCleaner).status !== "complete";
 
   async function save() {
     const typedPhone = profile.phone?.trim() ?? "";
@@ -535,10 +540,10 @@ export function CleanerProfileForm({
             </p>
             <div className="grid gap-3">
               {CLEANER_DOCUMENT_KINDS.map((kind) => {
-                if (kind === "utr" && !hasAnyDocument(initialCleaner.utr_document_url)) return null;
-                const docStatus = initialCleaner[
-                  documentStatusColumn(kind)
-                ] as DocumentReviewStatus;
+                if (kind === "utr" && !hasUtrProof && !needsTaxReference) return null;
+                const docStatus = kind === "utr" && !hasUtrProof
+                  ? "missing"
+                  : initialCleaner[documentStatusColumn(kind)] as DocumentReviewStatus;
                 const review = documentReviewNoteFor(
                   initialCleaner.verification_flags,
                   kind,
@@ -546,6 +551,7 @@ export function CleanerProfileForm({
                 return (
                   <div
                     className="rounded-[14px] bg-[#F3F4F6] px-4 py-3"
+                    id={kind === "utr" ? "utr-proof" : undefined}
                     key={kind}
                   >
                     <div className="flex items-start justify-between gap-3">
@@ -566,6 +572,11 @@ export function CleanerProfileForm({
                         {cleanerFacingDocStatus(docStatus)}
                       </p>
                     </div>
+                    {kind === "utr" && docStatus !== "verified" ? (
+                      <p className="m-0 mt-2 text-[13px] leading-5 text-[#6B6B70]">
+                        Upload an HMRC document showing your name and Unique Taxpayer Reference (UTR).
+                      </p>
+                    ) : null}
                     {review?.note && docStatus === "rejected" ? (
                       <p className="m-0 mt-2 text-[13px] leading-5 text-[#6B6B70]">
                         {review.note}

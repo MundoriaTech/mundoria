@@ -45,6 +45,7 @@ import { cleanerApprovalBlockers } from "@/lib/admin/cleaner-approval";
 import { readInfoRequest } from "@/lib/cleaner/info-request";
 import { listSkillsExamAttempts, weakTopics } from "@/lib/cleaner/skills-exam-attempts";
 import { scoreSkillsExam } from "@/lib/cleaner/skills-exam-key";
+import { cleanerTaxReferenceCheck } from "@/lib/cleaner/tax-reference";
 import { parseDocumentList } from "@/lib/cleaner/document-urls";
 import {
   DBS_CHECK_URL,
@@ -170,6 +171,7 @@ export default async function AdminCleanerPage({
     ...cleaner,
     created_at: profile.created_at,
   });
+  const taxReference = cleanerTaxReferenceCheck(cleaner);
   const dbsSlots = parseDocumentList(cleaner.dbs_document_url);
   const idSlots = parseDocumentList(cleaner.id_document_url);
   const dbsFilled = dbsSlots;
@@ -370,11 +372,9 @@ export default async function AdminCleanerPage({
         currentStatus={cleaner.status}
         documentChecks={[
           {
-            done: Boolean(cleaner.national_insurance_number),
-            label: "National Insurance",
-            detail: cleaner.national_insurance_number
-              ? cleaner.national_insurance_number
-              : "Not started",
+            done: taxReference.status === "complete",
+            label: "Tax reference",
+            detail: taxReference.detail,
           },
           {
             // Checklist shows real progress. Optional uploads that were never

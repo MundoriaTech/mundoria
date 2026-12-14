@@ -1,5 +1,6 @@
 import { parseDocumentUrls } from "@/lib/cleaner/document-urls";
 import { ukDateTime } from "@/lib/admin/format";
+import { cleanerTaxReferenceCheck, type CleanerTaxReferenceFields } from "@/lib/cleaner/tax-reference";
 
 /** Admin pipeline stages (ADM-09.01). Derived from existing fields — board never writes status. */
 export const PIPELINE_STAGES = [
@@ -32,7 +33,7 @@ export const PIPELINE_STAGE_LABELS: Record<PipelineStage, string> = {
   training_needed: "Training / induction",
 };
 
-type PipelineRow = {
+type PipelineRow = CleanerTaxReferenceFields & {
   application_reference?: string | null;
   created_at?: string | null;
   dbs_document_status?: string | null;
@@ -50,9 +51,6 @@ type PipelineRow = {
   skills_exam_passed?: boolean | null;
   status?: string | null;
   updated_at?: string | null;
-  utr_document_status?: string | null;
-  utr_document_url?: string | null;
-  utr_number?: string | null;
 };
 
 function hasFile(value: string | null | undefined) {
@@ -91,11 +89,7 @@ export function cleanerPipelineStage(row: PipelineRow): PipelineStage {
   const headshot = docState(Boolean(row.headshot_url), row.headshot_status);
   const id = docState(hasFile(row.id_document_url), row.id_document_status);
   const rtw = docState(Boolean(row.right_to_work_route), row.right_to_work_status);
-  const utrUploaded = hasFile(row.utr_document_url);
-  const utrOk =
-    Boolean(row.utr_number) ||
-    (utrUploaded && row.utr_document_status === "verified");
-  const utrPending = utrUploaded && row.utr_document_status === "pending";
+  const taxReference = cleanerTaxReferenceCheck(row);
   const insurance = row.insurance_certificate_url
     ? docState(true, row.insurance_status)
     : null;
@@ -104,25 +98,18 @@ export function cleanerPipelineStage(row: PipelineRow): PipelineStage {
     : null;
 
   const required = [headshot, id, rtw];
-  const optionalPending = [
-    utrPending ? "pending" : null,
-    insurance === "pending" ? "pending" : null,
-    dbs === "pending" ? "pending" : null,
-  ].filter(Boolean);
   const needsReplacing =
     required.some((state) => state === "rejected") ||
     insurance === "rejected" ||
-    dbs === "rejected" ||
-    (utrUploaded &&
-      (row.utr_document_status === "rejected" ||
-        row.utr_document_status === "expired"));
+    dbs === "rejected";
   const underReview =
-    required.some((state) => state === "pending") || optionalPending.length > 0;
+    required.some((state) => state === "pending") ||
+    insurance === "pending" || dbs === "pending" || taxReference.status === "pending";
   const missingRequired =
-    required.some((state) => state === "missing") || !utrOk;
+    required.some((state) => state === "missing") || taxReference.status === "missing";
   const allRequiredVerified =
     required.every((state) => state === "verified") &&
-    utrOk &&
+    taxReference.status === "complete" &&
     (insurance === null || insurance === "verified") &&
     (dbs === null || dbs === "verified");
   const callDone = interview === "completed";

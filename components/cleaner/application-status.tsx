@@ -3,14 +3,14 @@ import Link from "next/link";
 
 import { ApplicationNationalInsuranceForm } from "@/components/cleaner/application-national-insurance-form";
 import { InfoRequestCard } from "@/components/cleaner/info-request-card";
-import { hasAnyDocument } from "@/lib/cleaner/document-urls";
 import { verificationLifecycleLabel } from "@/lib/cleaner/onboarding-compliance";
 import { formatInterviewSlot } from "@/lib/cleaner/interview-slots";
+import { cleanerTaxReferenceCheck } from "@/lib/cleaner/tax-reference";
 import type { CleanerProfile } from "@/types/cleaner";
 
 type Check = { detail: string; done: boolean; label: string; needsYou: boolean };
 
-function check(label: string, status: string | null | undefined, path?: string | null, kind?: "utr" | "dbs" | "insurance"): Check {
+function check(label: string, status: string | null | undefined, path?: string | null, kind?: "dbs" | "insurance"): Check {
   const detail = verificationLifecycleLabel(status, path, kind ? { kind } : undefined);
   return {
     detail:
@@ -35,23 +35,20 @@ function check(label: string, status: string | null | undefined, path?: string |
 export function ApplicationStatus({ cleaner, firstName }: { cleaner: CleanerProfile; firstName: string }) {
   const record = cleaner as CleanerProfile & Record<string, unknown>;
   const str = (key: string) => (typeof record[key] === "string" ? (record[key] as string) : null);
-  const niOnFile = Boolean(cleaner.national_insurance_number?.trim());
+  const taxReference = cleanerTaxReferenceCheck(cleaner);
   const checks: Check[] = [
     check("Photo ID", str("id_document_status")),
     check("Right to work", str("right_to_work_status")),
     check("Profile photo", str("headshot_status")),
     {
-      label: "National Insurance number",
-      detail: niOnFile ? "On file" : "Required for approval",
-      done: niOnFile,
-      needsYou: !niOnFile,
+      label: "Tax reference",
+      detail: taxReference.detail,
+      done: taxReference.status === "complete",
+      needsYou: taxReference.status === "missing",
     },
     check("DBS certificate", str("dbs_document_status"), str("dbs_path"), "dbs"),
     check("Insurance", str("insurance_status"), str("insurance_path"), "insurance"),
   ];
-  if (hasAnyDocument(cleaner.utr_document_url)) {
-    checks.push(check("UTR (tax reference)", str("utr_document_status"), str("utr_path"), "utr"));
-  }
   const interviewStatus = str("interview_status");
   const interviewAt = str("interview_scheduled_at");
   const onHold = cleaner.status === "in_training";
@@ -111,7 +108,19 @@ export function ApplicationStatus({ cleaner, firstName }: { cleaner: CleanerProf
             </li>
           ))}
         </ul>
-        {!niOnFile ? <ApplicationNationalInsuranceForm /> : null}
+        {taxReference.status !== "complete" ? (
+          <>
+            {taxReference.status === "missing" ? (
+              <p className="mt-4 text-sm leading-6 text-[#5a5470]">
+                Add your National Insurance number below or{" "}
+                <Link className="font-medium text-[#524096] underline" href="/cleaner/profile#utr-proof">
+                  upload an HMRC document showing your name and UTR
+                </Link>.
+              </p>
+            ) : null}
+            <ApplicationNationalInsuranceForm />
+          </>
+        ) : null}
         <div className="mt-4 flex flex-wrap gap-3">
           <Link
             className="inline-flex h-11 items-center rounded-full bg-[#1c133b] px-5 text-sm font-semibold text-white hover:bg-[#15102e]"

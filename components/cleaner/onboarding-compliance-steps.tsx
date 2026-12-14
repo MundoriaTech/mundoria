@@ -1529,8 +1529,8 @@ export function AgreementsReviewStep({
       <InfoCallout>
         Some documents may still be under review. You can submit while checks
         are pending, but your profile must be approved before you accept
-        bookings. Approval requires your National Insurance number and checks
-        including your identity, right to work and DBS certificate.
+        bookings. Approval requires a tax reference and checks including your
+        identity, right to work and DBS certificate.
       </InfoCallout>
       {error ? <FieldError message={error} /> : null}
     </div>

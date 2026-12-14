@@ -373,8 +373,8 @@ export function CleanerReviewPanel({
             isCertified
               ? `Already ${adminCleanerStatusLabel(status).toLowerCase()}`
               : wasOffLive
-                ? "Puts them back on live jobs. Their documents must still be approved."
-                : "Every uploaded document must be approved first."
+                ? "Puts them back on live jobs once the required checks are complete."
+                : "Complete the required checks before approving for live jobs."
           }
         >
           {!isCertified ? (
