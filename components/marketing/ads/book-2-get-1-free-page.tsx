@@ -1,10 +1,10 @@
 "use client";
 
 import { LazyImage as Image } from "@/components/shared/lazy-image";
-import { ArrowUpRight, BadgeCheck, Check, Copy, CreditCard, ShieldCheck } from "lucide-react";
+import { ArrowUpRight, BadgeCheck, Check, Copy, CreditCard, ShieldCheck, Star } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type ComponentProps, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 
 import { CrmLink } from "@/components/analytics/crm-link";
@@ -19,6 +19,7 @@ import { getAttribution } from "@/lib/analytics/attribution";
 import { FREE_HOUR_PROMO_CODE } from "@/lib/bookings/first-visit-offer";
 
 const HERO_IMAGE = "/images/marketing/landing/residential-hero.jpg";
+const FREE_HOUR_HERO_IMAGE = "/images/marketing/free-hour-living-room.webp";
 const BOOK_HREF = "/booking/new?category=residential";
 const FORM_ID = "callback-lead-form";
 const MOBILE_MAX = "(max-width: 767px)";
@@ -45,7 +46,7 @@ export type CallbackOfferCopy = {
 const BOOK_2_GET_1_FREE: CallbackOfferCopy = {
   intro: [
     "House cleaning from £17.50 an hour.",
-    "Book at least 2 hours of weekly, fortnightly or monthly house cleaning and get an extra hour free on your first visit.",
+    "Book at least 2 hours of weekly, fortnightly or monthly cleaning to get an extra hour on your first visit.",
   ],
   item: "book-2-get-1-free",
   source: "book-2-get-1-free",
@@ -60,8 +61,8 @@ export function Book2Get1FreePage() {
 
 function FreeHourReviews() {
   return (
-    <nav aria-label="Our reviews" className="mt-4 grid grid-cols-[auto_1fr_1fr] divide-x divide-[#e4daf5] rounded-xl bg-white/95 shadow-sm sm:mt-6 sm:grid-cols-3">
-      <p className="flex items-center justify-center px-2.5 text-xs font-semibold text-[#1c133b] sm:text-sm">
+    <nav aria-label="Our reviews" className="mt-4 grid w-full max-w-md grid-cols-[auto_1fr_1fr] divide-x divide-[#e4daf5] rounded-xl bg-white/95 shadow-sm">
+      <p className="flex items-center justify-center px-2.5 text-xs font-semibold text-[#1c133b] sm:px-4 sm:text-sm">
         Our reviews
       </p>
       <a aria-label="Google reviews" className={cn(REVIEW_LINK_CLASS, "focus-visible:z-10")} href={GOOGLE_PROMO_REVIEWS_URL} rel="noopener noreferrer" target="_blank">
@@ -70,6 +71,7 @@ function FreeHourReviews() {
         <ArrowUpRight aria-hidden className="size-3 shrink-0" />
       </a>
       <a aria-label="Trustpilot reviews" className={cn(REVIEW_LINK_CLASS, "rounded-r-xl")} href={TRUSTPILOT_ALL_REVIEWS_URL} rel="noopener noreferrer" target="_blank">
+        <Star aria-hidden className="size-4 shrink-0 fill-[#00775c] text-[#00775c]" />
         Trustpilot
         <ArrowUpRight aria-hidden className="size-3 shrink-0" />
       </a>
@@ -79,11 +81,11 @@ function FreeHourReviews() {
 
 function FreeHourTrustStrip() {
   return (
-    <div className="border-b border-[#eee7f6] bg-[#f5effc]">
-      <ul className="mx-auto grid max-w-6xl grid-cols-3 divide-x divide-[#e4daf5] px-3 py-3 text-xs font-semibold leading-tight text-[#302259] sm:px-8 sm:py-4 sm:text-sm lg:px-12">
+    <div className="border-b border-[#eadff4] bg-[#f1e9f8]">
+      <ul className="mx-auto grid max-w-5xl grid-cols-3 divide-x divide-[#ddceeb] px-3 py-2.5 text-xs font-semibold leading-tight text-[#302259] sm:px-8 sm:text-sm">
         {FREE_HOUR_TRUST_POINTS.map(({ title, icon: Icon }) => (
           <li className="flex flex-col items-center justify-center gap-1.5 px-1.5 text-center sm:flex-row sm:gap-2.5 sm:px-3 sm:text-left" key={title}>
-            <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-[#e9ddfa] sm:size-9">
+            <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-[#e7d8f6] sm:size-8">
               <Icon aria-hidden className="size-4 text-[#524096] sm:size-5" />
             </span>
             {title}
@@ -94,7 +96,13 @@ function FreeHourTrustStrip() {
   );
 }
 
-function FreeHourCode({ className }: { className?: string }) {
+function FreeHourCode({
+  className,
+  showBookingLink = false,
+}: {
+  className?: string;
+  showBookingLink?: boolean;
+}) {
   const codeId = useId();
   const codeField = useRef<HTMLInputElement>(null);
   const [copyStatus, setCopyStatus] = useState<"copied" | "manual" | null>(null);
@@ -112,31 +120,100 @@ function FreeHourCode({ className }: { className?: string }) {
 
   return (
     <div className={cn("rounded-2xl border border-[#d8c5f2] bg-[#f5effc] px-3 py-2.5 sm:px-4", className)}>
-      <label className="block text-sm font-semibold text-[#1c133b]" htmlFor={codeId}>
-        Copy this code to use at checkout
-      </label>
-      <div className="mt-1.5 flex gap-2">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 md:flex md:gap-4">
+        <label className="col-span-2 text-sm font-semibold text-[#38235c] md:order-2" htmlFor={codeId}>
+          Copy this code to use at checkout
+        </label>
         <Input
-          className="h-11 min-w-0 flex-1 border-dashed border-[#524096] bg-white text-base font-bold tracking-widest text-[#1c133b]"
+          className="h-11 border-0 bg-transparent px-0 text-xl font-extrabold tracking-widest text-[#281448] focus-visible:bg-transparent md:w-32 md:border-r md:border-[#d8c5f2] md:text-2xl"
           id={codeId}
           readOnly
           ref={codeField}
           value={FREE_HOUR_PROMO_CODE}
         />
         <button
-          className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-full border border-[#524096] px-3 text-sm font-semibold text-[#524096] transition hover:bg-white sm:px-4"
+          className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-full border border-[#7054a5] bg-white px-3 text-sm font-semibold text-[#4d3280] transition hover:bg-[#faf7ff] md:order-3"
           onClick={() => void copyCode()}
           type="button"
         >
           {copyStatus === "copied" ? <Check aria-hidden className="size-4" /> : <Copy aria-hidden className="size-4" />}
           {copyStatus === "copied" ? "Copied" : "Copy code"}
         </button>
+        {showBookingLink ? (
+          <CrmLink
+            className="col-span-2 mt-1 inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full bg-[#422365] px-4 text-sm font-semibold text-white transition hover:bg-[#562f7e] md:order-4 md:ml-auto md:mt-0"
+            crmEvent="booking_cta_click"
+            crmPayload={{ action: "Book your clean", item: BOOK_2_GET_1_FREE.item }}
+            href={BOOK_HREF}
+          >
+            Book your clean
+            <ArrowUpRight aria-hidden className="size-4" />
+          </CrmLink>
+        ) : null}
       </div>
       <p aria-live="polite" className={copyStatus === "manual" ? "mt-1 text-xs text-[#524096]" : "sr-only"}>
         {copyStatus === "copied" ? "Code copied. Paste it at checkout." : null}
         {copyStatus === "manual" ? "The code is selected. Copy it to use at checkout." : null}
       </p>
     </div>
+  );
+}
+
+function FreeHourHero() {
+  return (
+    <section className="relative isolate overflow-hidden bg-[#302044]">
+      <Image
+        alt=""
+        className="object-cover object-[65%_53%] sm:object-[center_55%]"
+        fill
+        priority
+        sizes="100vw"
+        src={FREE_HOUR_HERO_IMAGE}
+      />
+      <div aria-hidden className="absolute inset-0 bg-[linear-gradient(90deg,#251237_0%,#35194de8_38%,#2c174e88_100%)] md:bg-[linear-gradient(90deg,#251237_0%,#34164ee8_32%,#2c174e88_55%,#321b4100_82%)]" />
+      <div
+        className="relative mx-auto max-w-6xl px-4 pb-3 sm:px-8 lg:px-12"
+        style={{ paddingTop: `calc(${LANDING_NAV_BLOCK} + 0.9rem)` }}
+      >
+        <h1 className="text-[2rem] font-extrabold leading-[1.04] tracking-[-0.04em] text-white min-[400px]:text-[2.35rem] sm:text-[2.65rem] lg:text-5xl">
+          Book 2 hours.{" "}
+          <span className="block text-[#ffdc90]">Get 1 hour FREE.</span>
+        </h1>
+        {BOOK_2_GET_1_FREE.intro.map((line, index) => (
+          <p
+            className={cn(
+              "max-w-md text-pretty text-white",
+              index === 0 ? "mt-2 text-[15px] font-semibold sm:text-base" : "mt-1 text-sm leading-snug text-white/90 sm:text-[15px]",
+            )}
+            key={line}
+          >
+            {line}
+          </p>
+        ))}
+        <FreeHourReviews />
+      </div>
+    </section>
+  );
+}
+
+function CallbackContactField({
+  label,
+  stackedLabel,
+  ...input
+}: ComponentProps<typeof Input> & { id: string; label: string; stackedLabel: boolean }) {
+  if (stackedLabel) {
+    return (
+      <label className="block min-w-0 space-y-1.5 text-sm font-medium text-[#1c133b]" htmlFor={input.id}>
+        <span className="block">{label}</span>
+        <Input {...input} className="rounded-xl border-[#e4e0eb] bg-[#f6f5f8] font-normal" />
+      </label>
+    );
+  }
+
+  return (
+    <FormField htmlFor={input.id} label={label}>
+      <Input {...input} placeholder=" " />
+    </FormField>
   );
 }
 
@@ -210,66 +287,56 @@ export function CallbackOfferPage({ copy, freeHour = false }: { copy: CallbackOf
       className="relative overflow-hidden bg-[#faf8ff]"
       style={{ marginTop: `calc(-1 * ${LANDING_NAV_BLOCK})` }}
     >
-      <section className="relative isolate overflow-hidden">
-        <div className="absolute inset-0">
-          <Image
-            alt=""
-            aria-hidden
-            className="object-cover object-[center_35%]"
-            fill
-            priority
-            sizes="100vw"
-            src={HERO_IMAGE}
-          />
-          <div
-            aria-hidden
-            className="absolute inset-0 bg-gradient-to-b from-[#1c133b]/75 via-[#1c133b]/55 to-[#1c133b]/85"
-          />
-        </div>
+      {freeHour ? <FreeHourHero /> : (
+        <section className="relative isolate overflow-hidden">
+          <div className="absolute inset-0">
+            <Image
+              alt=""
+              aria-hidden
+              className="object-cover object-[center_35%]"
+              fill
+              priority
+              sizes="100vw"
+              src={HERO_IMAGE}
+            />
+            <div
+              aria-hidden
+              className="absolute inset-0 bg-gradient-to-b from-[#1c133b]/75 via-[#1c133b]/55 to-[#1c133b]/85"
+            />
+          </div>
 
-        <div
-          className={cn(
-            "relative mx-auto flex w-full max-w-6xl flex-col justify-end px-4 sm:px-8 lg:px-12",
-            freeHour ? "pb-3 sm:pb-4" : "min-h-[18rem] pb-10 sm:min-h-[20rem] sm:pb-12",
-          )}
-          style={{ paddingTop: `calc(${LANDING_NAV_BLOCK} + ${freeHour ? "1.25rem" : "2.5rem"})` }}
-        >
-          {!freeHour ? <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#e8bcac]">
-            Limited offer
-          </p> : null}
-          <h1 className={cn("max-w-2xl text-balance text-[2rem] font-semibold leading-[1.05] tracking-[-0.04em] text-white min-[400px]:text-[2.35rem] sm:text-5xl", !freeHour && "mt-3")}>
-            {copy.title}
-          </h1>
-          {copy.intro.map((line, index) => (
-            <p
-              className={cn(
-                "max-w-xl text-pretty text-[15px] leading-6 sm:text-base sm:leading-7",
-                index === 0 ? "text-white/90" : "text-white/85",
-                freeHour ? (index === 0 ? "mt-2.5" : "mt-1.5") : (index === 0 ? "mt-4" : "mt-3"),
-              )}
-              key={line}
-            >
-              {line}
+          <div
+            className="relative mx-auto flex min-h-[18rem] w-full max-w-6xl flex-col justify-end px-4 pb-10 sm:min-h-[20rem] sm:px-8 sm:pb-12 lg:px-12"
+            style={{ paddingTop: `calc(${LANDING_NAV_BLOCK} + 2.5rem)` }}
+          >
+            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#e8bcac]">
+              Limited offer
             </p>
-          ))}
-          {freeHour ? (
-            <>
-              <p className="mt-2 max-w-xl text-pretty text-xs leading-relaxed text-white/90 sm:text-sm">
-                A temporary card hold may appear before the visit. The free hour covers cleaning time. The setup fee and any products or equipment you add are charged separately.
+            <h1 className="mt-3 max-w-2xl text-balance text-[2rem] font-semibold leading-[1.05] tracking-[-0.04em] text-white min-[400px]:text-[2.35rem] sm:text-5xl">
+              {copy.title}
+            </h1>
+            {copy.intro.map((line, index) => (
+              <p
+                className={cn(
+                  "max-w-xl text-pretty text-[15px] leading-6 sm:text-base sm:leading-7",
+                  index === 0 ? "mt-4 text-white/90" : "mt-3 text-white/85",
+                )}
+                key={line}
+              >
+                {line}
               </p>
-              <FreeHourReviews />
-            </>
-          ) : null}
-        </div>
-      </section>
+            ))}
+          </div>
+        </section>
+      )}
 
       {freeHour ? <FreeHourTrustStrip /> : null}
-      <section className={cn("relative px-4 sm:px-8 lg:px-12", freeHour ? "pb-8 pt-4 sm:pb-12 sm:pt-6" : "py-12 sm:py-14")}>
-        <div className="mx-auto w-full max-w-xl">
+      <section className={cn("relative px-4 sm:px-8 lg:px-12", freeHour ? "bg-gradient-to-b from-[#f1e9f8] to-[#faf8ff] pb-8 pt-3 sm:pb-10 sm:pt-4" : "py-12 sm:py-14")}>
+        <div className={cn("mx-auto w-full", freeHour ? "max-w-4xl" : "max-w-xl")}>
           <div
             className={cn(
-              "scroll-mt-24 rounded-[1.75rem] border border-[#e4daf5] bg-white shadow-[0_16px_40px_rgba(49,44,121,0.08)] sm:p-8",
-              freeHour ? "p-4" : "p-6",
+              "scroll-mt-24 rounded-[1.75rem] border border-[#e4daf5] bg-white shadow-[0_16px_40px_rgba(49,44,121,0.08)]",
+              freeHour ? "p-4 sm:px-7 sm:py-5" : "p-6 sm:p-8",
             )}
             id="callback"
           >
@@ -302,9 +369,12 @@ export function CallbackOfferPage({ copy, freeHour = false }: { copy: CallbackOf
                 </p>
               </div>
             ) : (
-              <form className="space-y-4" id={FORM_ID} onSubmit={onSubmit}>
+              <form className={freeHour ? "space-y-3" : "space-y-4"} id={FORM_ID} onSubmit={onSubmit}>
                 <div>
-                  <h2 className="text-xl font-semibold tracking-[-0.02em] text-[#1c133b]">
+                  <h2 className={cn(
+                    "text-xl font-semibold tracking-[-0.02em] text-[#1c133b]",
+                    freeHour && "font-bold sm:text-2xl",
+                  )}>
                     {freeHour ? "Get your free cleaning hour" : "Not ready to book online?"}
                   </h2>
                   {!freeHour ? (
@@ -316,62 +386,53 @@ export function CallbackOfferPage({ copy, freeHour = false }: { copy: CallbackOf
                 </div>
 
                 {freeHour ? (
-                  <>
-                    <FreeHourCode className="md:hidden" />
-                    <div className="text-sm text-[#5a5470]">
-                      <CrmLink
-                        className="inline-flex min-h-8 items-center font-semibold text-[#6a45b8] underline underline-offset-2"
-                        crmEvent="booking_cta_click"
-                        crmPayload={{ action: "Book your clean", item: copy.item }}
-                        href={BOOK_HREF}
-                      >
-                        Book your clean
-                      </CrmLink>
-                      <p>Prefer help booking? Leave your details and we’ll call you.</p>
-                    </div>
-                  </>
+                  <FreeHourCode className="md:hidden" showBookingLink />
                 ) : null}
 
-                <FormField htmlFor="callback-full-name" label="Full name">
-                  <Input
+                {freeHour ? (
+                  <p className="text-sm text-[#5a5470]">Prefer help booking? Leave your details and we’ll call you.</p>
+                ) : null}
+
+                <div className={cn("space-y-4", freeHour && "space-y-3 md:grid md:grid-cols-3 md:gap-3 md:space-y-0")}>
+                  <CallbackContactField
                     autoComplete="name"
                     id="callback-full-name"
+                    label="Full name"
                     name="fullName"
                     onChange={(event) => setFullName(event.target.value)}
-                    placeholder=" "
                     required
+                    stackedLabel={freeHour}
                     value={fullName}
                   />
-                </FormField>
 
-                <AuthPhoneField
-                  htmlFor="callback-phone"
-                  label="Phone number"
-                  nationalNumber={nationalNumber}
-                  onNationalNumberChange={setNationalNumber}
-                  required
-                />
+                  <AuthPhoneField
+                    htmlFor="callback-phone"
+                    label="Phone number"
+                    nationalNumber={nationalNumber}
+                    onNationalNumberChange={setNationalNumber}
+                    required
+                  />
 
-                <FormField htmlFor="callback-email" label="Email address">
-                  <Input
+                  <CallbackContactField
                     autoComplete="email"
                     id="callback-email"
+                    label="Email address"
                     name="email"
                     onChange={(event) => setEmail(event.target.value)}
-                    placeholder=" "
                     required
+                    stackedLabel={freeHour}
                     type="email"
                     value={email}
                   />
-                </FormField>
+                </div>
 
-                {freeHour ? <FreeHourCode className="hidden md:block" /> : null}
+                {freeHour ? <FreeHourCode className="hidden md:block" showBookingLink /> : null}
 
-                <fieldset className="space-y-3">
+                <fieldset className={freeHour ? "space-y-1.5" : "space-y-3"}>
                   <legend className="text-sm font-medium text-[#1c133b]">
                     Can we call you in the next 10 minutes?
                   </legend>
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className={cn("grid grid-cols-2 gap-3", freeHour && "max-w-64 gap-2")}>
                     {(
                       [
                         { label: "Yes", value: true },
@@ -383,10 +444,12 @@ export function CallbackOfferPage({ copy, freeHour = false }: { copy: CallbackOf
                         <button
                           className={cn(
                             "h-11 rounded-full border text-sm font-semibold transition",
+                            freeHour && "md:h-9",
                             selected
                               ? "border-[#1c133b] bg-[#1c133b] text-white"
                               : "border-[#e4daf5] bg-[#faf8ff] text-[#312c79] hover:border-[#1c133b]/40",
                           )}
+                          aria-pressed={selected}
                           key={option.label}
                           onClick={() => setAvailableIn10Min(option.value)}
                           type="button"
@@ -438,6 +501,11 @@ export function CallbackOfferPage({ copy, freeHour = false }: { copy: CallbackOf
               </form>
             )}
           </div>
+          {freeHour ? (
+            <p className="mx-auto mt-3 max-w-3xl text-center text-xs leading-relaxed text-[#5a5470]">
+              The free hour covers cleaning time. The setup fee and any products or equipment you add are charged separately. A temporary card hold may appear before your visit.
+            </p>
+          ) : null}
         </div>
         {!submitted && !freeHour ? (
           <div aria-hidden className="h-[4.75rem] md:hidden" />
