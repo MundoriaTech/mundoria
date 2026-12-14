@@ -29,12 +29,14 @@ export function DocumentChecksSection({
   draftUploadCount,
   items,
   meta,
+  taxReferenceDetail,
 }: {
   cleanerId: string;
   /** Undefined for submitted applications, null if draft storage was unavailable. */
   draftUploadCount?: number | null;
   items: CheckItem[];
   meta: Array<{ label: string; value: ReactNode }>;
+  taxReferenceDetail: string;
 }) {
   const firstPending = items.find(
     (item) =>
@@ -74,6 +76,13 @@ export function DocumentChecksSection({
           </p>
         ) : null}
       </div>
+
+      {draftUploadCount === undefined ? (
+        <div className="mt-3 rounded-lg bg-muted px-3 py-2 text-sm">
+          <span className="font-medium">Tax reference</span>
+          <p className="text-muted-foreground">{taxReferenceDetail}</p>
+        </div>
+      ) : null}
 
       <div className="mt-3 divide-y divide-border">
         {items.map((item) => (

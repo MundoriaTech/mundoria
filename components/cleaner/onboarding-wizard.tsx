@@ -62,9 +62,11 @@ import {
   EquipmentComplianceStep,
   LocationExtras,
   NationalInsuranceStep,
+  UtrProofStep,
 } from "@/components/cleaner/onboarding-compliance-steps";
 import {
   ChoicePills,
+  DecisionStrip,
   DocumentUpload,
   InfoCallout,
   OnboardingCheckbox,
@@ -74,7 +76,6 @@ import {
   CLEANER_AGREEMENT_DOCS,
   PREFERRED_HOURS_BANDS,
   assessDocumentFile,
-  isValidNiNumber,
   mergeVerificationFlags,
   normaliseNiNumber,
   parseTransportModes,
@@ -82,6 +83,11 @@ import {
   type InsurancePath,
   type UtrPath,
 } from "@/lib/cleaner/onboarding-compliance";
+import {
+  cleanerOnboardingTaxReferenceIssue,
+  cleanerOnboardingTaxReferenceMethod,
+  type CleanerTaxReferenceMethod,
+} from "@/lib/cleaner/tax-reference";
 import {
   CHARTER_AGREEMENTS,
   SKILLS_EXAM_QUESTIONS,
@@ -331,7 +337,7 @@ const STEPS = [
   { id: "ready", label: "Your checklist", minutes: 1 },
   { id: "photo", label: "Your profile picture", minutes: 2 },
   { id: "identity", label: "Identity & right to work", minutes: 3 },
-  { id: "ni", label: "National Insurance number", minutes: 2 },
+  { id: "ni", label: "Tax reference", minutes: 2 },
   { id: "dbs", label: "Your DBS check", minutes: 3 },
   { id: "quiz", label: "Getting started guide", minutes: 5 },
   { id: "consent", label: "Location consent", minutes: 1 },
@@ -358,7 +364,7 @@ const SUMMARY_LABELS: Partial<Record<StepId, string>> = {
   dbs: "Basic DBS check",
   emergency: "Emergency contact",
   identity: "Identity & right to work",
-  ni: "National Insurance number",
+  ni: "Tax reference",
   photo: "Personal information & profile photo",
   work: "Services, availability and kit",
 };
@@ -394,7 +400,7 @@ const STEP_WHY: Record<StepId, string> = {
   coverage:
     "Work where it suits you. Tell us which areas you’d like to cover so we can match suitable bookings.",
   identity: "We verify identity before any jobs go live.",
-  ni: "We’ll use your National Insurance number for tax and identity checks.",
+  ni: "Add your National Insurance number or proof of your UTR.",
   dbs: "To help keep customers and cleaners safe, we require a Basic DBS check as part of joining Mundoria.",
   quiz: "Review essential booking, communication and safety standards, then complete the knowledge check.",
   consent: "GPS is only used when you check in and check out of an active job.",
@@ -504,7 +510,7 @@ type FieldIssue = { field: string; message: string };
 
 function stepForApplicationField(field: string): StepId | undefined {
   if (field.startsWith("dbs_")) return "dbs";
-  if (field === "national_insurance_number") return "ni";
+  if (field === "national_insurance_number" || field === "tax_reference_method" || field.startsWith("utr_")) return "ni";
   if (field.startsWith("emergency_") || field === "safety_acknowledged") return "emergency";
   if (field.startsWith("right_to_work_") || field === "date_of_birth" || field === "id_document_url") return "identity";
   if (field.startsWith("home_base") || field.startsWith("working_") || field === "transport_mode") return "coverage";
@@ -601,6 +607,7 @@ type OnboardingData = {
   insurance_policy_number: string;
   insurance_provider: string;
   national_insurance_number: string;
+  tax_reference_method: CleanerTaxReferenceMethod | null;
   location_tracking_consent_accepted: boolean;
   location_tracking_consent_version: string;
   payout_preference: "weekly" | "monthly";
@@ -756,6 +763,7 @@ export function OnboardingWizard({
     national_insurance_number: normaliseNiNumber(
       cleaner.national_insurance_number ?? "",
     ),
+    tax_reference_method: cleanerOnboardingTaxReferenceMethod(cleaner),
     location_tracking_consent_accepted: Boolean(
       cleaner.location_tracking_consent_at,
     ),
@@ -1113,14 +1121,16 @@ export function OnboardingWizard({
           title: "Document may be unreadable",
         });
       } else if (kind === "utr") {
-        setData((current) => ({
-          ...current,
-          verification_flags: mergeVerificationFlags(current.verification_flags, {
-            unreadable_doc: false,
-            unreadable_doc_hint: null,
-            unreadable_doc_kind: null,
-          }),
-        }));
+        setData((current) => current.verification_flags.unreadable_doc_kind === "utr"
+          ? {
+              ...current,
+              verification_flags: mergeVerificationFlags(current.verification_flags, {
+                unreadable_doc: false,
+                unreadable_doc_hint: null,
+                unreadable_doc_kind: null,
+              }),
+            }
+          : current);
       }
     }
 
@@ -1136,6 +1146,7 @@ export function OnboardingWizard({
         if (previous) await discardDraftFile(kind, previous);
         setData((current) => ({
           ...current,
+          ...(kind === "utr" ? { utr_clarity_confirmed: false } : {}),
           [field]: isSingleDocKind(kind)
             ? localPreview
             : setMultiDocValue(kind, current[field], side, localPreview),
@@ -1204,6 +1215,7 @@ export function OnboardingWizard({
       setPreviewNote(null);
       setData((current) => ({
         ...current,
+        ...(kind === "utr" ? { utr_clarity_confirmed: false } : {}),
         [field]: isSingleDocKind(kind)
           ? nextValue
           : setMultiDocValue(kind, current[field], side, nextValue),
@@ -1258,6 +1270,7 @@ export function OnboardingWizard({
     setFieldIssue(null);
     setData((current) => ({
       ...current,
+      ...(kind === "utr" ? { utr_clarity_confirmed: false } : {}),
       [field]: isSingleDocKind(kind)
         ? ""
         : setMultiDocValue(kind, current[field], side, ""),
@@ -1306,8 +1319,17 @@ export function OnboardingWizard({
     setSubmitting(true);
 
     try {
+      const payload = normalized.tax_reference_method === "utr"
+        ? { ...normalized, national_insurance_number: "", utr_path: "have" }
+        : {
+            ...normalized,
+            utr_clarity_confirmed: false,
+            utr_document_url: "",
+            utr_number: "",
+            utr_path: "none",
+          };
       const response = await fetch("/api/cleaner/onboarding", {
-        body: JSON.stringify(normalized),
+        body: JSON.stringify(payload),
         headers: { "Content-Type": "application/json" },
         method: "POST",
       });
@@ -2385,13 +2407,45 @@ function StepBody({
   }
 
   if (stepId === "ni") {
+    const method = cleanerOnboardingTaxReferenceMethod(data);
+    const utrFiles = parseDocumentList(data.utr_document_url);
     return (
-      <NationalInsuranceStep
-        error={issueFor("ni")}
-        nationalInsuranceNumber={data.national_insurance_number}
-        onChange={(next) => onUpdate("national_insurance_number", next)}
-        successMessage={stepSuccess}
-      />
+      <div className="space-y-6">
+        <DecisionStrip
+          label="Which tax reference will you provide?"
+          onChange={(next) => onUpdate("tax_reference_method", next === "utr" ? "utr" : "ni")}
+          options={[
+            { label: "National Insurance number", value: "ni" },
+            { label: "UTR proof", value: "utr" },
+          ]}
+          value={method}
+        />
+        {issueFor("tax_reference_method") ? <FieldError message={issueFor("tax_reference_method")!} /> : null}
+        {method === "ni" ? (
+          <NationalInsuranceStep
+            error={issueFor("national_insurance_number")}
+            nationalInsuranceNumber={data.national_insurance_number}
+            onChange={(next) => onUpdate("national_insurance_number", next)}
+            successMessage={stepSuccess}
+          />
+        ) : null}
+        {method === "utr" ? (
+          <UtrProofStep
+            clarityConfirmed={data.utr_clarity_confirmed}
+            error={issueFor("utr_document_url") ?? issueFor("utr_clarity_confirmed")}
+            onClarityConfirmed={(next) => onUpdate("utr_clarity_confirmed", next)}
+            onFile={(file) => onFile("utr", file, utrFiles.length)}
+            proofFiles={utrFiles.map((url, index) => ({
+              key: `utr:${index}`,
+              name: uploadedFileName(url, `File ${index + 1}`),
+              onRemove: () => onRemove("utr", index),
+            }))}
+            successMessage={stepSuccess}
+            uploadProgress={uploadProgress}
+            uploading={uploadingSlot === `utr:${utrFiles.length}`}
+          />
+        ) : null}
+      </div>
     );
   }
 
@@ -3906,6 +3960,7 @@ function stringList(value: unknown) {
 }
 
 function sanitizeOnboardingData(value: OnboardingData): OnboardingData {
+  const nationalInsuranceNumber = normaliseNiNumber(String(value.national_insurance_number ?? ""));
   const utrPath =
     value.utr_path === "have" ||
     value.utr_path === "none" ||
@@ -4028,9 +4083,12 @@ function sanitizeOnboardingData(value: OnboardingData): OnboardingData {
     insurance_path: insurancePath ?? "none",
     insurance_policy_number: String(value.insurance_policy_number ?? "").trim(),
     insurance_provider: String(value.insurance_provider ?? "").trim(),
-    national_insurance_number: normaliseNiNumber(
-      String(value.national_insurance_number ?? ""),
-    ),
+    national_insurance_number: nationalInsuranceNumber,
+    tax_reference_method: cleanerOnboardingTaxReferenceMethod({
+      national_insurance_number: nationalInsuranceNumber,
+      tax_reference_method: value.tax_reference_method,
+      utr_path: utrPath,
+    }),
     location_tracking_consent_accepted: Boolean(
       value.location_tracking_consent_accepted,
     ),
@@ -4218,12 +4276,7 @@ function validateStep(stepId: StepId, value: OnboardingData): FieldIssue | null 
   }
 
   if (stepId === "ni") {
-    if (!isValidNiNumber(data.national_insurance_number)) {
-      return issue(
-        "ni",
-        "Enter a valid National Insurance number (for example JG 10 37 59 A).",
-      );
-    }
+    return cleanerOnboardingTaxReferenceIssue(data);
   }
 
   if (stepId === "identity" && !hasAnyDocument(data.id_document_url)) {
@@ -4350,8 +4403,10 @@ function stepSuccessMessage(stepId: StepId, value: OnboardingData) {
   ) {
     return "Saved — back to your checklist.";
   }
-  if (stepId === "ni" && isValidNiNumber(value.national_insurance_number)) {
-    return "National Insurance number saved!";
+  if (stepId === "ni") {
+    return cleanerOnboardingTaxReferenceMethod(value) === "utr"
+      ? "UTR proof saved in your draft."
+      : "National Insurance number saved!";
   }
   if (stepId === "dbs" && value.dbs_path === "have") {
     return "DBS certificate saved in your draft.";

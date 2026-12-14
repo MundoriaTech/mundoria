@@ -443,6 +443,59 @@ await check('ONBOARD-08', 'The cleaner loses the first success response and retr
   };
 });
 
+const taxReferenceExam = { cleaner_id: U, created_at: '2026-12-07T14:00:00Z', score: 9, total: 12, passed: true, answers: { arrival: 1 } };
+
+await check('ONBOARD-TAX-01', 'A new cleaner submits HMRC proof as their sole tax reference', 'Save the UTR proof for review without an NI number', async () => {
+  const context = cleanerOnboardingContext([taxReferenceExam]);
+  const proof = U + '/utr-proof.pdf';
+  const response = await submitCleanerApplication(context, {
+    national_insurance_number: '', tax_reference_method: 'utr',
+    utr_document_url: proof, utr_clarity_confirmed: true,
+  });
+  const saved = cleanerProfileWrite(context);
+  return { status: response.status, pass: response.ok && saved?.national_insurance_number === null &&
+    saved.utr_document_url === proof && saved.utr_document_status === 'pending' && saved.utr_path === 'have' };
+});
+
+await check('ONBOARD-TAX-02', 'A draft switches from UTR proof to NI', 'Save only the selected NI reference', async () => {
+  const context = cleanerOnboardingContext([taxReferenceExam]);
+  const response = await submitCleanerApplication(context, {
+    tax_reference_method: 'ni', utr_path: 'have', utr_document_url: U + '/old-utr.pdf',
+    utr_clarity_confirmed: true, utr_number: '1234567890',
+  });
+  const saved = cleanerProfileWrite(context);
+  return { status: response.status, pass: response.ok && saved?.national_insurance_number === 'JG103759A' &&
+    saved.utr_document_url === null && saved.utr_number === null && saved.utr_document_status === 'missing' };
+});
+
+await check('ONBOARD-TAX-03', 'The selected UTR evidence is missing, unconfirmed or belongs to another account', 'Keep the draft open and point to the UTR field', async () => {
+  const context = cleanerOnboardingContext([taxReferenceExam]);
+  const responses = [];
+  for (const [document, confirmed, field] of [
+    ['[]', true, 'utr_document_url'],
+    [U + '/utr-proof.pdf', false, 'utr_clarity_confirmed'],
+    [other + '/utr-proof.pdf', true, 'utr_document_url'],
+  ]) {
+    const response = await submitCleanerApplication(context, {
+      tax_reference_method: 'utr', utr_document_url: document, utr_clarity_confirmed: confirmed,
+    });
+    responses.push(response.status === 400 && (await response.json()).field === field);
+  }
+  return { pass: responses.every(Boolean) && !cleanerProfileWrite(context) };
+});
+
+await check('ONBOARD-TAX-04', 'An already submitted cleaner has a verified UTR from the old flow', 'Return their receipt and keep the original review', async () => {
+  const context = cleanerOnboardingContext();
+  Object.assign(context.state.cleaner, {
+    onboarding_complete: true, application_reference: 'QA-LEGACY', national_insurance_number: null,
+    utr_path: 'have', utr_number: '1234567890', utr_document_url: U + '/legacy.pdf', utr_document_status: 'verified',
+  });
+  const response = await submitCleanerApplication(context, { tax_reference_method: 'ni' });
+  return { status: response.status, pass: response.ok && (await response.json()).application_reference === 'QA-LEGACY' &&
+    !cleanerProfileWrite(context) && context.state.cleaner.utr_document_status === 'verified' &&
+    context.state.cleaner.utr_document_url === U + '/legacy.pdf' && context.state.cleaner.national_insurance_number === null };
+});
+
 await check('ONBOARD-09', 'The cleaner replaces a rejected headshot after submission', 'The replacement goes back to review and other checks keep their status', async () => {
   const context = cleanerOnboardingContext();
   Object.assign(context.state.cleaner, { onboarding_complete: true, headshot_status: 'rejected', id_document_status: 'verified' });

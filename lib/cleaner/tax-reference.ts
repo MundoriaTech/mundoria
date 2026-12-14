@@ -1,10 +1,55 @@
 import { hasAnyDocument } from "@/lib/cleaner/document-urls";
+import { isValidNiNumber } from "@/lib/cleaner/onboarding-compliance";
 
 export type CleanerTaxReferenceFields = {
   national_insurance_number?: string | null;
   utr_document_status?: string | null;
   utr_document_url?: string | null;
 };
+
+export const CLEANER_TAX_REFERENCE_METHODS = ["ni", "utr"] as const;
+export type CleanerTaxReferenceMethod = (typeof CLEANER_TAX_REFERENCE_METHODS)[number];
+
+type OnboardingTaxReference = {
+  national_insurance_number?: string | null;
+  tax_reference_method?: CleanerTaxReferenceMethod | null;
+  utr_clarity_confirmed?: boolean;
+  utr_document_url?: string | null;
+  utr_path?: string | null;
+};
+
+export function cleanerOnboardingTaxReferenceMethod(
+  value: OnboardingTaxReference,
+): CleanerTaxReferenceMethod | null {
+  if (value.tax_reference_method === "ni" || value.tax_reference_method === "utr") {
+    return value.tax_reference_method;
+  }
+  // Drafts and older clients used these fields before there was an explicit choice.
+  if (value.national_insurance_number?.trim()) return "ni";
+  return value.utr_path === "have" ? "utr" : null;
+}
+
+export function cleanerOnboardingTaxReferenceIssue(value: OnboardingTaxReference) {
+  const method = cleanerOnboardingTaxReferenceMethod(value);
+  if (!method) {
+    return { field: "tax_reference_method", message: "Choose a National Insurance number or UTR proof." };
+  }
+  if (method === "ni" && !isValidNiNumber(value.national_insurance_number ?? "")) {
+    return {
+      field: "national_insurance_number",
+      message: "Enter a valid National Insurance number (for example JG 10 37 59 A).",
+    };
+  }
+  if (method === "utr") {
+    if (!hasAnyDocument(value.utr_document_url)) {
+      return { field: "utr_document_url", message: "Upload an HMRC document showing your name and UTR." };
+    }
+    if (!value.utr_clarity_confirmed) {
+      return { field: "utr_clarity_confirmed", message: "Confirm that your name and UTR are clearly visible." };
+    }
+  }
+  return null;
+}
 
 export function cleanerTaxReferenceCheck(
   row: CleanerTaxReferenceFields,

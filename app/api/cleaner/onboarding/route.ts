@@ -19,10 +19,10 @@ import {
 } from "@/lib/cleaner/interview-slots";
 import {
   CLEANER_AGREEMENT_DOCS,
+  digitsOnly,
   generateApplicationReference,
   isAcceptableInsuranceCover,
   isPastDateIso,
-  isValidNiNumber,
   isValidUtr,
   namesLikelyMatch,
   normalizeInsuranceCoverAmount,
@@ -30,15 +30,22 @@ import {
   parseTransportModes,
 } from "@/lib/cleaner/onboarding-compliance";
 import {
+  CLEANER_TAX_REFERENCE_METHODS,
+  cleanerOnboardingTaxReferenceIssue,
+  cleanerOnboardingTaxReferenceMethod,
+} from "@/lib/cleaner/tax-reference";
+import {
   CHARTER_AGREEMENTS,
   SKILLS_EXAM_PASS_SCORE,
 } from "@/lib/cleaner/skills-exam";
 import { checkOnboardingSkillsExam } from "@/lib/cleaner/skills-exam-attempts";
 import {
   hasAnyDocument,
+  MAX_DOCUMENT_FILES,
   parseDocumentList,
   serializeDocumentList,
 } from "@/lib/cleaner/document-urls";
+import { ownStoragePath } from "@/lib/storage/own-object";
 import { trackUserActivity } from "@/lib/analytics/user-activity";
 import {
   resolveAdminNotificationEmail,
@@ -159,10 +166,8 @@ const schema = z
     insurance_path: z.enum(["have", "none", "unsure"]).optional().default("none"),
     insurance_policy_number: z.string().trim().optional().default(""),
     insurance_provider: z.string().trim().optional().default(""),
-    national_insurance_number: z
-      .string()
-      .trim()
-      .min(1, "Enter your National Insurance number"),
+    national_insurance_number: z.string().trim().optional().default(""),
+    tax_reference_method: z.enum(CLEANER_TAX_REFERENCE_METHODS).nullish(),
     interview_scheduled_at: z
       .string()
       .refine(
@@ -221,7 +226,7 @@ const schema = z
     utr_clarity_confirmed: z.boolean().optional().default(false),
     utr_document_url: z.string().trim().optional().default(""),
     utr_number: z.string().trim().optional().default(""),
-    // No longer collected in onboarding; kept optional for older drafts.
+    // Older clients and drafts carry the original UTR path.
     utr_path: z.enum(["have", "none", "unsure", "waiting"]).optional().default("none"),
     verification_flags: z.record(z.unknown()).optional().default({}),
     working_areas: z
@@ -234,36 +239,13 @@ const schema = z
     years_experience: z.number().int().min(0).max(60),
   })
   .superRefine((value, ctx) => {
-    if (!isValidNiNumber(value.national_insurance_number ?? "")) {
+    const taxReferenceIssue = cleanerOnboardingTaxReferenceIssue(value);
+    if (taxReferenceIssue) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: "Enter a valid National Insurance number (for example JG 10 37 59 A)",
-        path: ["national_insurance_number"],
+        message: taxReferenceIssue.message,
+        path: [taxReferenceIssue.field],
       });
-    }
-
-    if (value.utr_path === "have") {
-      if (!isValidUtr(value.utr_number ?? "")) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: "UTR must be exactly 10 digits",
-          path: ["utr_number"],
-        });
-      }
-      if (!value.utr_document_url) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: "Upload a document showing your UTR",
-          path: ["utr_document_url"],
-        });
-      }
-      if (!value.utr_clarity_confirmed) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: "Confirm your name and UTR are clearly visible",
-          path: ["utr_clarity_confirmed"],
-        });
-      }
     }
 
     const rightToWork = rightToWorkIssue({
@@ -540,6 +522,30 @@ export async function POST(request: Request) {
     );
   }
 
+  const value = parsed.data;
+  const taxReferenceMethod = cleanerOnboardingTaxReferenceMethod(value);
+  const usesUtr = taxReferenceMethod === "utr";
+  const nationalInsuranceNumber = usesUtr ? null : normaliseNiNumber(value.national_insurance_number);
+  const utrNumber = usesUtr && isValidUtr(value.utr_number) ? digitsOnly(value.utr_number) : null;
+  let utrDocumentUrl: string | null = null;
+  if (usesUtr) {
+    const files = parseDocumentList(value.utr_document_url);
+    const paths = files.map((file) => {
+      try {
+        return ownStoragePath("cleaner-documents", file, user.id);
+      } catch {
+        return null;
+      }
+    });
+    if (!paths.length || paths.length > MAX_DOCUMENT_FILES || paths.some((path) => !path)) {
+      return NextResponse.json(
+        { error: "Upload your UTR proof again.", field: "utr_document_url" },
+        { status: 400 },
+      );
+    }
+    utrDocumentUrl = serializeDocumentList(paths);
+  }
+
   const taken = await getTakenSlots(user.id);
   if (!taken) return availabilityError();
   const nowForAppointment = new Date();
@@ -599,7 +605,6 @@ export async function POST(request: Request) {
     }
   }
 
-  const value = parsed.data;
   const interviewWhen = formatInterviewSlot(value.interview_scheduled_at);
   const now = new Date().toISOString();
   const agreementAcceptances = CLEANER_AGREEMENT_DOCS.filter((doc) =>
@@ -610,13 +615,6 @@ export async function POST(request: Request) {
     version: doc.version,
   }));
 
-  const nationalInsuranceNumber = normaliseNiNumber(
-    value.national_insurance_number,
-  );
-  const utrSubmitted =
-    value.utr_path === "have" &&
-    Boolean(value.utr_number) &&
-    Boolean(value.utr_document_url);
   const dbsSubmitted =
     value.dbs_path === "have" && hasAnyDocument(value.dbs_document_url);
   const insuranceSubmitted =
@@ -627,7 +625,7 @@ export async function POST(request: Request) {
       {}),
     ...(value.verification_flags ?? {}),
   };
-  {
+  if (nationalInsuranceNumber) {
     const { data: duplicateNi } = await admin
       .from("cleaner_profiles")
       .select("id")
@@ -636,16 +634,16 @@ export async function POST(request: Request) {
       .limit(1);
     if ((duplicateNi ?? []).length > 0) {
       return NextResponse.json(
-        { error: "That National Insurance number is already on another application." },
+        { error: "That National Insurance number is already on another application.", field: "national_insurance_number" },
         { status: 409 },
       );
     }
   }
-  if (value.utr_path === "have" && value.utr_number) {
+  if (utrNumber) {
     const { data: duplicateUtr } = await admin
       .from("cleaner_profiles")
       .select("id")
-      .eq("utr_number", value.utr_number)
+      .eq("utr_number", utrNumber)
       .neq("id", user.id)
       .limit(1);
     if ((duplicateUtr ?? []).length > 0) {
@@ -659,14 +657,10 @@ export async function POST(request: Request) {
   ) {
     verificationFlags.name_mismatch = true;
   }
-  if (
-    value.utr_path === "have" &&
-    value.utr_clarity_confirmed === false
-  ) {
-    verificationFlags.unreadable_doc = true;
-    verificationFlags.unreadable_doc_hint =
-      verificationFlags.unreadable_doc_hint ??
-      "Cleaner did not confirm document clarity.";
+  if (!usesUtr && verificationFlags.unreadable_doc_kind === "utr") {
+    delete verificationFlags.unreadable_doc;
+    delete verificationFlags.unreadable_doc_hint;
+    delete verificationFlags.unreadable_doc_kind;
   }
 
   const skillsAssessmentStatus =
@@ -817,11 +811,10 @@ export async function POST(request: Request) {
       training_completed: [],
       training_path: null,
       transport_mode: value.transport_mode || null,
-      utr_document_status: reviewStatusForSubmitted(utrSubmitted),
-      utr_document_url:
-        value.utr_path === "have" ? value.utr_document_url || null : null,
-      utr_number: value.utr_path === "have" ? value.utr_number || null : null,
-      utr_path: value.utr_path,
+      utr_document_status: reviewStatusForSubmitted(Boolean(utrDocumentUrl)),
+      utr_document_url: utrDocumentUrl,
+      utr_number: utrNumber,
+      utr_path: usesUtr ? "have" : "none",
       utr_verified: false,
       verification_flags: verificationFlags,
       // Column is integer km; fractional values make Postgres reject the whole update.
@@ -859,6 +852,12 @@ export async function POST(request: Request) {
         return appointmentError(appointmentUnavailableMessage, 409);
       }
       if (error.message.includes("cleaner_profiles_application_reference_key")) continue;
+      if (error.message.includes("cleaner_profiles_national_insurance_number_uidx")) {
+        return NextResponse.json(
+          { error: "That National Insurance number is already on another application.", field: "national_insurance_number" },
+          { status: 409 },
+        );
+      }
     }
     if (error) Sentry.captureException(error);
     application = data;

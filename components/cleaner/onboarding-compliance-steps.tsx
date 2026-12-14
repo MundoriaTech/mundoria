@@ -9,14 +9,11 @@ import {
   CLEANER_AGREEMENT_DOCS,
   DBS_APPLY_URL,
   EQUIPMENT_ITEMS,
-  HMRC_FIND_UTR_URL,
-  HMRC_REGISTER_URL,
   INSURANCE_COVER_MODEL_COPY,
   PRODUCT_ITEMS,
   SAFETY_GUIDELINES,
   UTR_PROOF_TYPES,
   TRANSPORT_MODE_OPTIONS,
-  digitsOnly,
   formatNiNumber,
   insuranceCoverBand,
   insuranceCoverOtherText,
@@ -26,7 +23,6 @@ import {
   serializeTransportModes,
   type DbsPath,
   type InsurancePath,
-  type UtrPath,
 } from "@/lib/cleaner/onboarding-compliance";
 import {
   formatShareCode,
@@ -293,219 +289,49 @@ export function NationalInsuranceStep({
   );
 }
 
-export function UtrComplianceStep({
+export function UtrProofStep({
   clarityConfirmed,
   error,
   onClarityConfirmed,
-  onDefer,
-  onPath,
-  onProofFile,
-  onProofRemove,
-  onUtrChange,
+  onFile,
   proofFiles,
-  onWaiting,
-  path,
-  proofPreview,
-  proofQualityWarning,
-  proofUploaded,
-  proofUploading,
   successMessage,
   uploadProgress,
-  utrNumber,
-  waitingRegistered,
+  uploading,
 }: {
   clarityConfirmed: boolean;
   error?: string;
   onClarityConfirmed: (next: boolean) => void;
-  onDefer?: () => void;
-  onPath: (next: UtrPath) => void;
-  onProofFile: (file: File) => void;
-  onProofRemove: () => void;
-  onUtrChange: (next: string) => void;
-  /** Uploaded proof files (several allowed). */
-  proofFiles?: DocumentUploadFileRow[];
-  onWaiting: (waiting: boolean) => void;
-  path: UtrPath | null;
-  proofPreview?: { isPdf?: boolean; url?: string };
-  proofQualityWarning?: string | null;
-  proofUploaded: boolean;
-  proofUploading: boolean;
+  onFile: (file: File) => void;
+  proofFiles: DocumentUploadFileRow[];
   successMessage?: string | null;
   uploadProgress: number;
-  utrNumber: string;
-  waitingRegistered: boolean;
+  uploading: boolean;
 }) {
   return (
-    <div className="space-y-6">
-      {successMessage ? <SuccessBanner>{successMessage}</SuccessBanner> : null}
-      <p className="text-sm leading-6 text-[#5a5470]">
-        If you&apos;re registered for Self Assessment, you&apos;ll have one. As
-        part of joining Mundoria as a self-employed cleaner, we&apos;ll need
-        your UTR to verify your tax registration details.
-      </p>
-
-      <SectionHeading>Do you already have a UTR number?</SectionHeading>
-      <DecisionStrip
-        label="Do you already have a UTR number?"
-        onChange={(next) => onPath(next as UtrPath)}
-        options={[
-          {
-            hint: "Enter your 10-digit UTR and upload HMRC proof next.",
-            label: "Yes",
-            value: "have",
-          },
-          {
-            hint: "We’ll show you how to register with HMRC and come back later.",
-            label: "Not yet",
-            value: "none",
-          },
-          {
-            hint: "We’ll help you check whether you already have one.",
-            label: "Not sure",
-            value: "unsure",
-          },
-        ]}
-        value={path === "waiting" ? "none" : path}
+    <div className="space-y-4">
+      <InfoCallout>
+        Upload an HMRC document that shows your name and Unique Taxpayer
+        Reference (UTR). We&apos;ll review it after you submit your application.
+      </InfoCallout>
+      <ul className="list-disc space-y-1 pl-5 text-sm text-[#5a5470]">
+        {UTR_PROOF_TYPES.map((item) => <li key={item}>{item}</li>)}
+      </ul>
+      <DocumentUpload
+        files={proofFiles}
+        label="Upload proof of UTR"
+        maxFiles={MAX_DOCUMENT_FILES}
+        onFile={onFile}
+        progress={uploading ? uploadProgress : undefined}
+        uploaded={proofFiles.length > 0}
+        uploading={uploading}
       />
-
-      {path === "have" ? (
-        <div className="space-y-4">
-          <SectionHeading subtitle="Enter your UTR and upload a document from HMRC showing your name and UTR.">
-            Let&apos;s verify your UTR
-          </SectionHeading>
-          <OnboardingField
-            error={error}
-            hint="Your UTR is usually 10 digits. Find it on your HMRC account, app or Self Assessment documents."
-            id="onboarding-utr-number"
-            inputMode="numeric"
-            label="UTR number"
-            maxLength={10}
-            onChange={(event) => onUtrChange(digitsOnly(event.target.value))}
-            value={utrNumber}
-          />
-          <div className="rounded-2xl border-2 border-[#1c133b]/25 bg-[#f3eee4] px-4 py-3">
-            <p className="text-sm font-semibold text-[#1c133b]">
-              Accepted proof (one of the following)
-            </p>
-            <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-6 text-[#5a5470]">
-              {UTR_PROOF_TYPES.map((item) => (
-                <li key={item}>{item}</li>
-              ))}
-            </ul>
-            <p className="mt-2 text-xs leading-5 text-[#6f6a82]">
-              PDF, JPG, JPEG or PNG · max 10 MB. The document must show your
-              name and UTR clearly.
-            </p>
-          </div>
-          <DocumentUpload
-            files={proofFiles}
-            label="Upload proof of UTR"
-            maxFiles={MAX_DOCUMENT_FILES}
-            onFile={onProofFile}
-            onRemove={proofFiles ? undefined : onProofRemove}
-            previewIsPdf={proofPreview?.isPdf}
-            previewUrl={proofFiles ? undefined : proofPreview?.url}
-            progress={proofUploading ? uploadProgress : undefined}
-            uploaded={proofUploaded}
-            uploading={proofUploading}
-          />
-          {proofQualityWarning ? (
-            <InfoCallout>{proofQualityWarning}</InfoCallout>
-          ) : null}
-          <label className="flex cursor-pointer items-start gap-3 text-sm text-[#1c133b]">
-            <OnboardingCheckbox
-              checked={clarityConfirmed}
-              onCheckedChange={onClarityConfirmed}
-            />
-            <span>
-              I confirm my name and UTR are clearly visible on this document.
-              Blurry or cropped uploads are flagged for review.
-            </span>
-          </label>
-        </div>
-      ) : null}
-
-      {path === "none" || path === "waiting" ? (
-        <div className="space-y-4">
-          <SectionHeading subtitle="If you're new to self-employment, register with HMRC to receive your UTR.">
-            No UTR? No problem.
-          </SectionHeading>
-          <ol className="list-decimal space-y-3 pl-5 text-sm leading-6 text-[#5a5470]">
-            <li>
-              Register as a sole trader for Self Assessment on GOV.UK.
-              <div className="mt-2">
-                <ExternalCta href={HMRC_REGISTER_URL} label="Register with HMRC" />
-              </div>
-            </li>
-            <li>
-              HMRC usually posts your UTR in around 15 days (times can vary).
-            </li>
-            <li>
-              Return to Mundoria to enter your number and upload supporting
-              proof.
-            </li>
-          </ol>
-          <SectionHeading>
-            Have you already registered with HMRC and are waiting for your UTR?
-          </SectionHeading>
-          <DecisionStrip
-            label="Waiting for UTR"
-            onChange={(next) => onWaiting(next === "yes")}
-            options={[
-              {
-                hint: "You’re registered and waiting for HMRC to send your UTR.",
-                label: "Yes, waiting",
-                value: "yes",
-              },
-              {
-                hint: "Register for Self Assessment first, then come back with your UTR.",
-                label: "Not yet",
-                value: "no",
-              },
-            ]}
-            value={waitingRegistered ? "yes" : path === "waiting" ? "yes" : "no"}
-          />
-          <InfoCallout>
-            You can complete the remaining onboarding steps while waiting for
-            your UTR. Your application stays pending until verification checks
-            are complete.
-          </InfoCallout>
-          {onDefer ? (
-            <SoftDeferButton
-              label="I'll do this later"
-              onClick={onDefer}
-            />
-          ) : null}
-        </div>
-      ) : null}
-
-      {path === "unsure" ? (
-        <div className="space-y-4">
-          <SectionHeading subtitle="If you've registered for Self Assessment before, you may already have a UTR.">
-            Let&apos;s help you find out
-          </SectionHeading>
-          <ul className="list-disc space-y-1.5 pl-5 text-sm leading-6 text-[#5a5470]">
-            <li>Your HMRC Personal Tax Account</li>
-            <li>The HMRC mobile app</li>
-            <li>Previous Self Assessment tax returns</li>
-            <li>Letters or payment reminders from HMRC</li>
-          </ul>
-          <div className="flex flex-wrap gap-3">
-            <ExternalCta href={HMRC_FIND_UTR_URL} label="Find My UTR" />
-            {onDefer ? (
-              <SoftDeferButton
-                label="I'll do this later"
-                onClick={onDefer}
-              />
-            ) : null}
-          </div>
-          <InfoCallout>
-            You can return to upload your UTR without restarting onboarding.
-          </InfoCallout>
-        </div>
-      ) : null}
-
+      <label className="flex cursor-pointer items-start gap-3 text-sm text-[#1c133b]">
+        <OnboardingCheckbox checked={clarityConfirmed} onCheckedChange={onClarityConfirmed} />
+        <span>I confirm my name and UTR are clearly visible on this document.</span>
+      </label>
       {error ? <FieldError message={error} /> : null}
+      {successMessage ? <SuccessBanner>{successMessage}</SuccessBanner> : null}
     </div>
   );
 }

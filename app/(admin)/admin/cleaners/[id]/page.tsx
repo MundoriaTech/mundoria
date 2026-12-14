@@ -437,6 +437,7 @@ export default async function AdminCleanerPage({
       <DocumentChecksSection
         cleanerId={params.id}
         draftUploadCount={draftUploadCount}
+        taxReferenceDetail={taxReference.detail}
         items={[
           {
             detail: [
