@@ -11,10 +11,12 @@ export type GooglePlaceReview = {
   photoUrl: string | null;
   rating: number;
   relativeTime: string;
+  reviewUrl?: string | null;
   text: string;
 };
 
 export type GooglePlaceReviews = {
+  source?: "places" | "business-profile";
   listingUrl: string;
   name: string;
   rating: number;
@@ -36,6 +38,7 @@ type PlacePayload = {
     name?: string;
     rating?: number;
     relativePublishTimeDescription?: string;
+    googleMapsUri?: string;
     text?: { text?: string };
   }>;
   userRatingCount?: number;
@@ -79,6 +82,7 @@ function mapPlace(place: PlacePayload, trusted = false): GooglePlaceReviews | nu
       photoUrl: review.authorAttribution?.photoUri ?? null,
       rating: review.rating ?? 0,
       relativeTime: review.relativePublishTimeDescription ?? "",
+      reviewUrl: review.googleMapsUri ?? place.googleMapsUri ?? LISTING_URL,
       text: review.text?.text?.trim() ?? "",
     }))
     .filter((review) => review.rating > 0);
@@ -88,6 +92,7 @@ function mapPlace(place: PlacePayload, trusted = false): GooglePlaceReviews | nu
     name: place.displayName?.text?.trim() || "Mundoria Uk",
     rating: place.rating,
     reviewCount: place.userRatingCount,
+    source: "places",
     reviews,
   };
 }

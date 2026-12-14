@@ -180,6 +180,7 @@ function ReviewsPanel({
           </button>
         </div>
         <div className="flex-1 space-y-3 overflow-y-auto px-4 py-4">
+          <a className="block rounded-xl border border-black/5 bg-white p-3 text-sm font-medium text-[#1a73e8] hover:underline" href={data?.listingUrl ?? GOOGLE_REVIEWS_LISTING_URL} rel="noopener noreferrer" target="_blank">Read all reviews on Google Maps</a>
           {!loaded ? (
             <p className="px-1 text-sm text-[#5f6368]">Loading reviews…</p>
           ) : null}
@@ -188,6 +189,7 @@ function ReviewsPanel({
               Google reviews aren’t available just now.
             </p>
           ) : null}
+          {data ? <p className="px-1 text-xs text-[#5f6368]">{data.source === "business-profile" ? `All ${data.reviewCount} Google reviews, ordered by last update.` : "Up to five Google Maps reviews, ordered by relevance."}</p> : null}
           {data?.reviews.map((review) => (
             <article
               className="rounded-2xl border border-black/5 bg-white p-4"
@@ -237,6 +239,7 @@ function ReviewsPanel({
                   {review.text}
                 </p>
               ) : null}
+              {review.reviewUrl ? <a className="mt-2 inline-block text-xs underline text-[#1a73e8]" href={review.reviewUrl} rel="noopener noreferrer" target="_blank">View on Google Maps</a> : null}
             </article>
           ))}
         </div>
