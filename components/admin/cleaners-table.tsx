@@ -15,9 +15,11 @@ import { PAGE_SIZES } from "@/lib/pagination";
 import type { AdminCleaner } from "@/types/admin";
 
 const STATUS_TABS = [
+  { value: "current", label: "Current" },
   { value: "all", label: "All" },
   { value: "pending", label: "Needs review" },
   { value: "not_applied", label: "Not applied yet" },
+  { value: "dormant", label: "Dormant applicants" },
   { value: "in_training", label: "On hold" },
   { value: "certified", label: "Approved" },
   { value: "active", label: "Legacy" },
@@ -109,32 +111,37 @@ function matchesCleanerSearch(cleaner: AdminCleaner, areas: string[] | undefined
 
 export function CleanersTable({
   cleaners,
+  dormantIds,
   workingAreas,
 }: {
   cleaners: AdminCleaner[];
+  dormantIds: string[] | null;
   workingAreas: Record<string, string[]>;
 }) {
-  const [tab, setTab] = useState("all");
+  const [tab, setTab] = useState("current");
   const [search, setSearch] = useState("");
   const [area, setArea] = useState("");
+  const dormant = useMemo(() => new Set(dormantIds ?? []), [dormantIds]);
 
   const filtered = useMemo(
     () =>
       cleaners.filter((cleaner) => {
         const status = cleaner.cleaner_profiles?.status;
         const areas = workingAreas[cleaner.id];
-        return (
-          (tab === "all" ||
-            // Applied and waiting; people who signed up but never finished the
-            // application have their own tab.
+        const isDormant = dormant.has(cleaner.id);
+        const matchesTab = tab === "all" || (isDormant
+          ? tab === "dormant"
+          : tab === "current" ||
             (tab === "pending" && status === "pending" && cleaner.cleaner_profiles?.onboarding_complete !== false) ||
             (tab === "not_applied" && status === "pending" && cleaner.cleaner_profiles?.onboarding_complete === false) ||
-            (tab !== "pending" && tab !== "not_applied" && status === tab)) &&
+            (tab !== "pending" && tab !== "not_applied" && status === tab));
+        return (
+          matchesTab &&
           matchesCleanerSearch(cleaner, areas, search) &&
           (!area || areas?.some((prefix) => prefix.startsWith(area.toUpperCase())))
         );
       }),
-    [area, cleaners, search, tab, workingAreas],
+    [area, cleaners, dormant, search, tab, workingAreas],
   );
   const filterKey = `${tab}|${search}|${area}`;
   const { page, pageItems, setPage, totalItems } = usePagedItems(filtered, PAGE_SIZES.admin, filterKey);
@@ -152,7 +159,7 @@ export function CleanersTable({
         />
         <div className="relative flex flex-col gap-0.5">
           <h2 className="m-0 text-[22.8px] font-semibold leading-none text-white" style={{ letterSpacing: "-0.01em" }}>
-            All cleaners
+            {tab === "dormant" ? "Dormant applicants" : "Cleaners"}
           </h2>
           <span className="text-[15px] text-white">
             {filtered.length} cleaner{filtered.length !== 1 ? "s" : ""}
@@ -178,6 +185,7 @@ export function CleanersTable({
         <div className="flex h-[46px] min-w-0 max-w-full items-center gap-1 overflow-x-auto rounded-full bg-[#E7E7EF] px-[5px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {STATUS_TABS.map((t) => (
             <button
+              aria-pressed={tab === t.value}
               className="whitespace-nowrap rounded-full text-[14.5px] font-semibold transition-colors"
               key={t.value}
               onClick={() => setTab(t.value)}
@@ -205,6 +213,14 @@ export function CleanersTable({
           />
         </label>
       </div>
+
+      {tab === "dormant" ? (
+        <p className="px-1 text-sm text-muted-foreground" role={dormantIds === null ? "status" : undefined}>
+          {dormantIds === null
+            ? "Dormant status is temporarily unavailable. Applicants are visible under Current."
+            : "Inactive for at least 60 days, with no skills test pass or documents on file."}
+        </p>
+      ) : null}
 
       {/* Mobile cards */}
       <div className="flex flex-col gap-3 md:hidden">
@@ -298,8 +314,8 @@ export function CleanersTable({
                 </span>
                 <span className="text-[14.5px] text-[#5F5F66]">
                   {/* Application submitted; signup date until they submit. */}
-                  {(cleaner.cleaner_profiles as { info_accuracy_confirmed_at?: string | null } | null)?.info_accuracy_confirmed_at
-                    ? ukDate((cleaner.cleaner_profiles as { info_accuracy_confirmed_at?: string | null }).info_accuracy_confirmed_at)
+                  {cleaner.cleaner_profiles?.info_accuracy_confirmed_at
+                    ? ukDate(cleaner.cleaner_profiles.info_accuracy_confirmed_at)
                     : <span title="Signed up; application not submitted">{ukDate(cleaner.created_at)} (signed up)</span>}
                 </span>
               </Link>

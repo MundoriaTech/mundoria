@@ -18,6 +18,7 @@ export interface AdminCleaner {
     total_jobs: number;
     status: CleanerStatus;
     onboarding_complete: boolean;
+    info_accuracy_confirmed_at?: string | null;
     certification_score?: number | null;
     certification_passed?: boolean;
     bio?: string | null;

@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { CleanersTable } from "@/components/admin/cleaners-table";
+import { loadDormantApplicants } from "@/lib/admin/dormant-cleaners";
 import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { AdminCleaner } from "@/types/admin";
@@ -29,12 +30,23 @@ export default async function AdminCleanersPage() {
     if (!workingAreas[area.cleaner_id]) workingAreas[area.cleaner_id] = [];
     if (area.postcode_prefix) workingAreas[area.cleaner_id].push(area.postcode_prefix);
   });
-  const cleaners = (profiles ?? []).map((profile) => ({
+  const applicants = (profiles ?? []).map((profile) => ({
     ...profile,
     cleaner_profiles: Array.isArray(profile.cleaner_profiles)
       ? profile.cleaner_profiles[0] ?? null
       : profile.cleaner_profiles,
-  })) as AdminCleaner[];
+  }));
+  const dormantIds = await loadDormantApplicants(admin, applicants).catch(() => null);
+  const cleaners: AdminCleaner[] = applicants.map(({ cleaner_profiles: cleaner, ...profile }) => ({
+    ...profile,
+    cleaner_profiles: cleaner ? {
+      info_accuracy_confirmed_at: cleaner.info_accuracy_confirmed_at,
+      onboarding_complete: cleaner.onboarding_complete,
+      rating: cleaner.rating,
+      status: cleaner.status,
+      total_jobs: cleaner.total_jobs,
+    } : null,
+  }));
   return (
     <div className="min-w-0 space-y-4">
       <div className="flex justify-end">
@@ -45,7 +57,7 @@ export default async function AdminCleanersPage() {
           Open pipeline board
         </Link>
       </div>
-      <CleanersTable cleaners={cleaners} workingAreas={workingAreas} />
+      <CleanersTable cleaners={cleaners} dormantIds={dormantIds} workingAreas={workingAreas} />
     </div>
   );
 }

@@ -102,6 +102,12 @@ function makeDb(state) {
         );
         return { data: single ? attempts[0] ?? null : attempts, error: null };
       }
+      if (table === 'admin_action_logs') {
+        const mark = state.writes.findLast((row) => row.table === table && query.filters.every(([operator, key, value]) =>
+          operator === 'eq' ? row.value[key] === value : operator !== 'in' || value.includes(row.value[key]),
+        ));
+        return { data: mark?.value ?? null, error: null };
+      }
       let data = table === 'profiles' ? state.profile : table === 'cleaner_profiles' ? state.cleaner : table === 'addresses' ? state.address : table === 'booking_drafts' ? state.draft : table === 'bookings' ? state.bookings.find(row=>query.filters.every(([op,k,v])=>op !== 'eq' || row[k] === v)) ?? null : null;
       if (data && !query.filters.every(([op,k,v])=>op !== 'eq' || data[k] === v)) data=null;
       return {data,error:null};
@@ -973,6 +979,38 @@ await check('HANDOVER-23', 'Another email tries to claim a guest draft during ca
   const q = await quote(c, sameDay);
   return { status: q.status, owner: c.state.draft.user_id,
     pass: q.status === 400 && c.state.draft.user_id === null };
+});
+
+await check('BOOKING-TEST-01', 'An admin marks and unmarks a paid booking as a test', 'Only the audit label changes and repeating a request leaves one mark', async () => {
+  const c = setup({ bookings: [{ id: B, customer_id: other, payment_status: 'released', amount_total: 44 }] });
+  c.state.profile.role = 'admin';
+  c.stubs['next/cache'] = { revalidatePath: () => {} };
+  const { POST } = c.load('app/api/admin/bookings/[id]/test-label/route.ts');
+  const mark = markedAsTest => POST(new Request('https://qa.invalid/test-label', {
+    method: 'POST', body: JSON.stringify({ markedAsTest }),
+  }), { params: { id: B } });
+  const statuses = [(await mark(true)).status, (await mark(true)).status, (await mark(false)).status];
+  const actions = c.state.writes.map(row => [row.table, row.value.action]);
+  return { statuses, actions, pass: statuses.every(status => status === 200) &&
+    JSON.stringify(actions) === JSON.stringify([
+      ['admin_action_logs', 'booking_test_marked'],
+      ['admin_action_logs', 'booking_test_removed'],
+    ]) &&
+    c.state.bookings[0].payment_status === 'released' && c.state.bookings[0].amount_total === 44 };
+});
+
+await check('BOOKING-TEST-02', 'Non-admins and admins with incomplete MFA cannot mark a test booking', 'Return 403 and write no label', async () => {
+  const c = setup({ bookings: [{ id: B, customer_id: other }] });
+  c.stubs['next/cache'] = { revalidatePath: () => {} };
+  const { POST } = c.load('app/api/admin/bookings/[id]/test-label/route.ts');
+  const mark = () => POST(new Request('https://qa.invalid/test-label', {
+    method: 'POST', body: JSON.stringify({ markedAsTest: true }),
+  }), { params: { id: B } });
+  const customerStatus = (await mark()).status;
+  c.state.profile.role = 'admin';
+  c.state.aal = 'aal1';
+  const mfaStatus = (await mark()).status;
+  return { customerStatus, mfaStatus, pass: customerStatus === 403 && mfaStatus === 403 && !c.state.writes.length };
 });
 for(const row of rows) console.log(JSON.stringify(row));
 console.log(JSON.stringify({total:rows.length,passed:rows.filter(r=>r.pass).length,failed:rows.filter(r=>!r.pass).length}));

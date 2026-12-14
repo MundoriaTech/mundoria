@@ -11,6 +11,7 @@ import {
   usePagedItems,
 } from "@/components/shared/pagination-controls";
 import { PriceDisplay } from "@/components/shared/price-display";
+import { BOOKING_CLASSIFICATION_LABELS, type AdminBookingClassification } from "@/lib/admin/booking-classification";
 import { ukDateTime } from "@/lib/admin/format";
 import { bookingServiceName, SERVICES } from "@/lib/customer/services";
 import { PAGE_SIZES } from "@/lib/pagination";
@@ -41,6 +42,12 @@ const STATUS_TABS = [
   { value: "disputed", label: "Disputed" },
 ];
 
+const BOOKING_VIEWS = [
+  { value: "customer", label: "Customer bookings" },
+  { value: "internal", label: "Internal & test" },
+  { value: "all", label: "All bookings" },
+] as const;
+
 const GRID = "minmax(90px,90px) minmax(140px,1.2fr) minmax(120px,1fr) minmax(180px,1.6fr) 100px minmax(156px,170px) minmax(140px,160px) 85px 85px";
 
 function initials(name: string) {
@@ -63,19 +70,22 @@ function StatusPill({ status }: { status: BookingStatus }) {
 
 export function BookingsTable({
   bookings,
+  testMarksUnavailable,
   initialFrom = "",
   initialService = "",
   initialStatus = "",
   initialTo = "",
   initialZone = "",
 }: {
-  bookings: AdminBooking[];
+  bookings: (AdminBooking & { classification: AdminBookingClassification })[];
+  testMarksUnavailable: boolean;
   initialFrom?: string;
   initialService?: string;
   initialStatus?: string;
   initialTo?: string;
   initialZone?: string;
 }) {
+  const [view, setView] = useState<(typeof BOOKING_VIEWS)[number]["value"]>("customer");
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState(initialStatus);
   const [service, setService] = useState(initialService);
@@ -87,6 +97,7 @@ export function BookingsTable({
     () =>
       bookings.filter(
         (booking) =>
+          (view === "all" || (view === "customer" ? booking.classification === "customer" : booking.classification !== "customer")) &&
           (!search ||
             booking.id.toLowerCase().includes(search.toLowerCase()) ||
             booking.customer?.full_name?.toLowerCase().includes(search.toLowerCase())) &&
@@ -97,9 +108,9 @@ export function BookingsTable({
           (!zone ||
             booking.address?.postcode?.toUpperCase().startsWith(zone.toUpperCase())),
       ),
-    [bookings, from, search, service, status, to, zone],
+    [bookings, from, search, service, status, to, view, zone],
   );
-  const filterKey = `${search}|${status}|${service}|${from}|${to}|${zone}`;
+  const filterKey = `${view}|${search}|${status}|${service}|${from}|${to}|${zone}`;
   const { page, pageItems, setPage, totalItems } = usePagedItems(filtered, PAGE_SIZES.admin, filterKey);
   const hasFilters = !!(search || status || service || from || to || zone);
 
@@ -120,13 +131,32 @@ export function BookingsTable({
         />
         <div className="relative flex flex-col gap-0.5">
           <h2 className="m-0 text-[22.8px] font-semibold leading-none text-white" style={{ letterSpacing: "-0.01em" }}>
-            All bookings
+            {BOOKING_VIEWS.find((item) => item.value === view)?.label}
           </h2>
           <span className="text-[15px] text-white">
             {filtered.length} result{filtered.length !== 1 ? "s" : ""}
           </span>
         </div>
       </div>
+
+      <div aria-label="Booking views" className="flex flex-wrap gap-1" role="group">
+        {BOOKING_VIEWS.map((item) => (
+          <button
+            aria-pressed={view === item.value}
+            className={`rounded-full px-4 py-2 text-sm font-semibold ${view === item.value ? "bg-[#524096] text-white" : "bg-[#F3F4F6] text-[#524096] hover:bg-[#E7E7EF]"}`}
+            key={item.value}
+            onClick={() => setView(item.value)}
+            type="button"
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+      {testMarksUnavailable ? (
+        <p className="px-1 text-sm text-muted-foreground" role="status">
+          Saved test labels are temporarily unavailable. All bookings is still available.
+        </p>
+      ) : null}
 
       {/* Filters */}
       <div className="flex flex-wrap items-center gap-2.5">
@@ -234,6 +264,11 @@ export function BookingsTable({
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <p className="text-[15px] font-semibold">{booking.customer?.full_name ?? "Customer"}</p>
+                  {booking.classification !== "customer" ? (
+                    <p className="mt-0.5 text-xs font-semibold text-[#524096]">
+                      {BOOKING_CLASSIFICATION_LABELS[booking.classification]}
+                    </p>
+                  ) : null}
                   <p className="mt-0.5 truncate text-[13.5px] text-[#5F5F66]">
                     {bookingServiceName(booking)}
                     {booking.estimated_duration_hours != null
@@ -298,7 +333,14 @@ export function BookingsTable({
                   <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-[12.3px] font-bold text-[#524096]">
                     {initials(customerName)}
                   </span>
-                  <span className="truncate text-[15px] font-semibold text-black">{customerName}</span>
+                  <span className="min-w-0">
+                    <span className="block truncate text-[15px] font-semibold text-black">{customerName}</span>
+                    {booking.classification !== "customer" ? (
+                      <span className="block text-xs font-semibold text-[#524096]">
+                        {BOOKING_CLASSIFICATION_LABELS[booking.classification]}
+                      </span>
+                    ) : null}
+                  </span>
                 </span>
                 <span className="truncate text-[15px] text-[#5F5F66]">{booking.cleaner_profile?.full_name ?? "Unassigned"}</span>
                 <span className="truncate text-[15px] text-[#3D335F]">

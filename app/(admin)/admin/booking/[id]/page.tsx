@@ -8,6 +8,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { BookingActions } from "@/components/admin/booking-actions";
+import { BookingTestLabel } from "@/components/admin/booking-test-label";
 import { BookingEvidenceSection } from "@/components/admin/booking-evidence-section";
 import { BookingLinkedCases } from "@/components/admin/booking-linked-cases";
 import { DuplicateBooking } from "@/components/admin/duplicate-booking";
@@ -16,6 +17,12 @@ import { ReplaceCleanerPanel } from "@/components/admin/replace-cleaner-panel";
 import { ReinstateBooking } from "@/components/admin/reinstate-booking";
 import { BookingEditPanel } from "@/components/admin/booking-edit-panel";
 import { bookingEditPanelProps, type EditablePanelBooking } from "@/lib/admin/booking-edit-props";
+import {
+  adminBookingClassification,
+  BOOKING_CLASSIFICATION_LABELS,
+  BOOKING_TEST_MARKED,
+  loadBookingTestMark,
+} from "@/lib/admin/booking-classification";
 import { BookingEmailLog, type EmailLogEntry } from "@/components/admin/booking-email-log";
 import { BookingEditHistory, type HistoryEntry } from "@/components/admin/booking-edit-history";
 import { RESET_REASON_PREFIX, undoableEditId } from "@/lib/bookings/undo-booking-edit";
@@ -69,6 +76,7 @@ export default async function AdminBookingPage({ params }: { params: { id: strin
     { data: offers },
     reserves,
     { data: draftRow },
+    { data: testMark, error: testMarkError },
   ] = await Promise.all([
     admin.from("bookings").select("*,address:addresses(*),customer:profiles!bookings_customer_id_fkey(full_name,email,phone),cleaner:profiles!bookings_cleaner_id_fkey(full_name,email,phone)").eq("id", params.id).single(),
     admin.from("matching_decisions").select("*").eq("booking_id", params.id).order("created_at"),
@@ -89,8 +97,12 @@ export default async function AdminBookingPage({ params }: { params: { id: strin
       .select("created_at,prepared_at,prepared_by,marketing_opt_in")
       .eq("completed_booking_id", params.id)
       .maybeSingle(),
+    loadBookingTestMark(admin, params.id),
   ]);
   if (!booking) notFound();
+  const bookingAccountClass = adminBookingClassification(booking.customer_id, booking.customer?.email);
+  const manuallyMarkedAsTest = testMark?.action === BOOKING_TEST_MARKED;
+  const bookingClass = manuallyMarkedAsTest && bookingAccountClass === "customer" ? "test" : bookingAccountClass;
   // ADM-04.02: the status control only offers transitions the guarded
   // transition service allows from here; management may also override
   // evidence guards (audited server-side).
@@ -435,7 +447,14 @@ export default async function AdminBookingPage({ params }: { params: { id: strin
       <div className="grid gap-4 sm:gap-5 lg:grid-cols-[1fr_.6fr]">
         <div className="space-y-4">
           <section className="rounded-xl border bg-card p-4 sm:p-5">
-            <h2 className="font-semibold">People and status</h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="font-semibold">People and status</h2>
+              {bookingClass !== "customer" ? (
+                <span className="rounded-full bg-[#EAE7F5] px-2.5 py-1 text-xs font-semibold text-[#524096]">
+                  {BOOKING_CLASSIFICATION_LABELS[bookingClass]}
+                </span>
+              ) : null}
+            </div>
             <div className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
               <p>
                 <b>Customer:</b>{" "}
@@ -494,6 +513,11 @@ export default async function AdminBookingPage({ params }: { params: { id: strin
                 <b>Payment:</b> {booking.payment_status}
               </p>
             </div>
+            {adminAuth && bookingAccountClass === "customer" && !testMarkError ? (
+              <div className="mt-4">
+                <BookingTestLabel bookingId={params.id} key={String(manuallyMarkedAsTest)} markedAsTest={manuallyMarkedAsTest} />
+              </div>
+            ) : null}
           </section>
           <BookingLinkedCases bookingId={params.id} />
           {booking.status === "cancelled" ? (
