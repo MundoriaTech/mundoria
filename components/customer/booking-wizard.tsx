@@ -39,7 +39,6 @@ import {
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import {
-  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -440,7 +439,6 @@ export function BookingWizard({
   const router = useRouter();
   const [addresses, setAddresses] = useState(initialAddresses);
   const [basketOpen, setBasketOpen] = useState(false);
-  const closeBasket = useCallback(() => setBasketOpen(false), []);
   const [firstVisitOfferEligible, setFirstVisitOfferEligible] = useState(false);
   // 20% off the first clean (Meta page callback), 0 when not eligible.
   const [percentOfferOff, setPercentOfferOff] = useState(0);
@@ -2512,17 +2510,6 @@ export function BookingWizard({
       >
         <div className="flex w-full flex-col gap-8 lg:flex-row lg:items-start lg:gap-0">
           <div className="flex min-w-0 w-full flex-col lg:min-h-[calc(100vh-9.5rem)] lg:w-[56%]">
-            {stepId === "checkout" && roomsAddress ? (
-              <button
-                aria-expanded={basketOpen}
-                className="mb-5 rounded-xl border border-[#e4daf5] bg-white px-4 py-3 text-left text-sm font-semibold text-[#524096] lg:hidden"
-                disabled={checkoutBusy}
-                onClick={() => setBasketOpen(true)}
-                type="button"
-              >
-                View booking summary or add a promo code
-              </button>
-            ) : null}
             <div className="min-w-0">{stepBody}</div>
             {showBookingHelp ? (
               <BookingHelpContact className="mt-10 border-t border-[#e8e0d0]/90 pt-6 lg:hidden" />
@@ -2700,7 +2687,7 @@ export function BookingWizard({
       <BookingBasketSheet
         {...basketProps}
         footer={showBookingHelp ? <BookingHelpContact /> : null}
-        onClose={closeBasket}
+        onClose={() => setBasketOpen(false)}
         open={basketOpen}
       />
     </BookingChrome>
