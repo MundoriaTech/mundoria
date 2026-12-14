@@ -1,7 +1,7 @@
 "use client";
 
 import { LazyImage as Image } from "@/components/shared/lazy-image";
-import { BadgeCheck, Copy, CreditCard, ShieldCheck } from "lucide-react";
+import { ArrowUpRight, BadgeCheck, Check, Copy, CreditCard, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
@@ -10,8 +10,8 @@ import { createPortal } from "react-dom";
 import { CrmLink } from "@/components/analytics/crm-link";
 import { AuthPhoneField } from "@/components/auth/auth-phone-field";
 import { FormField } from "@/components/auth/form-field";
+import { GoogleMark } from "@/components/marketing/google-reviews-drawer";
 import { LANDING_NAV_BLOCK } from "@/components/marketing/landing/nav-metrics";
-import { ReviewsSection } from "@/components/marketing/landing/reviews-section";
 import { FieldError } from "@/components/shared/action-error";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -22,6 +22,9 @@ const HERO_IMAGE = "/images/marketing/landing/residential-hero.jpg";
 const BOOK_HREF = "/booking/new?category=residential";
 const FORM_ID = "callback-lead-form";
 const MOBILE_MAX = "(max-width: 767px)";
+const GOOGLE_PROMO_REVIEWS_URL = "https://www.google.com/maps/place/Mundoria/@52.4908601,-2.0131076,17z/data=!4m8!3m7!1s0x48709706e769fe5d:0x5825970dacb515af!8m2!3d52.4908602!4d-2.0082367!9m1!1b1!16s%2Fg%2F11p2k70ys0";
+const TRUSTPILOT_ALL_REVIEWS_URL = "https://www.trustpilot.com/review/mundoria.co.uk#reviews:~:text=All%20reviews";
+const REVIEW_LINK_CLASS = "inline-flex min-h-10 items-center gap-1.5 rounded-full border border-[#e4daf5] px-2.5 text-xs font-semibold text-[#302259] transition hover:border-[#524096] hover:bg-[#f5effc] sm:px-3 sm:text-sm";
 
 export type CallbackOfferCopy = {
   /** Shown under the headline. */
@@ -50,88 +53,98 @@ export function Book2Get1FreePage() {
   return (
     <CallbackOfferPage
       copy={BOOK_2_GET_1_FREE}
-      offerDetails={
-        <>
-          <FreeHourOfferDetails />
-          <ReviewsSection
-            heading="All our reviews"
-            linkToFullProfiles
-          />
-        </>
-      }
+      offerDetails={<FreeHourOfferDetails />}
     />
   );
 }
 
 function FreeHourOfferDetails() {
   const codeField = useRef<HTMLInputElement>(null);
-  const [copyStatus, setCopyStatus] = useState("");
+  const [copyStatus, setCopyStatus] = useState<"copied" | "manual" | null>(null);
 
   async function copyCode() {
     try {
       await navigator.clipboard.writeText(FREE_HOUR_PROMO_CODE);
-      setCopyStatus("Code copied. Paste it at checkout.");
+      setCopyStatus("copied");
     } catch {
       codeField.current?.focus();
       codeField.current?.select();
-      setCopyStatus("The code is selected. Copy it to use at checkout.");
+      setCopyStatus("manual");
     }
   }
 
   return (
-    <section className="px-4 py-10 sm:px-8 sm:py-14 lg:px-12">
-      <div className="mx-auto grid max-w-6xl gap-8 lg:grid-cols-[1.1fr_1fr] lg:items-center lg:gap-14">
-        <div className="rounded-[1.75rem] border border-[#e4daf5] bg-white p-5 shadow-[0_16px_40px_rgba(49,44,121,0.08)] sm:p-7">
-          <label className="block text-lg font-semibold tracking-tight text-[#1c133b]" htmlFor="free-hour-code">
-            Copy this code to use at checkout
-          </label>
-          <div className="mt-3 flex gap-2 sm:gap-3">
-            <Input
-              className="min-w-0 flex-1 border-dashed border-[#524096] bg-[#faf8ff] text-base font-semibold tracking-widest text-[#1c133b]"
-              id="free-hour-code"
-              readOnly
-              ref={codeField}
-              value={FREE_HOUR_PROMO_CODE}
-            />
-            <button
-              className="inline-flex shrink-0 items-center gap-2 rounded-full border border-[#524096] px-4 text-sm font-semibold text-[#524096] hover:bg-[#f1ebfb]"
-              onClick={() => void copyCode()}
-              type="button"
-            >
-              <Copy aria-hidden className="size-4" />
-              Copy code
-            </button>
+    <section aria-label="Claim the free hour" className="relative z-10 mx-auto -mt-4 w-full max-w-6xl px-4 sm:-mt-6 sm:px-8 lg:px-12">
+      <div className="rounded-2xl border border-[#e4daf5] bg-white shadow-[0_12px_34px_rgba(49,44,121,0.10)]">
+        <div className="grid gap-3 p-3.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end sm:gap-5 sm:px-6 sm:py-4">
+          <div>
+            <label className="block text-sm font-semibold text-[#1c133b]" htmlFor="free-hour-code">
+              Copy this code to use at checkout
+            </label>
+            <div className="mt-1.5 flex max-w-sm gap-2">
+              <Input
+                className="h-11 min-w-0 flex-1 border-dashed border-[#524096] bg-[#faf8ff] text-base font-bold tracking-widest text-[#1c133b]"
+                id="free-hour-code"
+                readOnly
+                ref={codeField}
+                value={FREE_HOUR_PROMO_CODE}
+              />
+              <button
+                className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-full border border-[#524096] px-3 text-xs font-semibold text-[#524096] transition hover:bg-[#f1ebfb] sm:px-4 sm:text-sm"
+                onClick={() => void copyCode()}
+                type="button"
+              >
+                {copyStatus === "copied" ? <Check aria-hidden className="size-4" /> : <Copy aria-hidden className="size-4" />}
+                {copyStatus === "copied" ? "Copied" : "Copy code"}
+              </button>
+            </div>
+            <p aria-live="polite" className={copyStatus === "manual" ? "mt-1 text-xs text-[#524096]" : "sr-only"}>
+              {copyStatus === "copied" ? "Code copied. Paste it at checkout." : null}
+              {copyStatus === "manual" ? "The code is selected. Copy it to use at checkout." : null}
+            </p>
           </div>
-          <p aria-live="polite" className="mt-2 text-sm text-[#524096]">{copyStatus}</p>
-          <p className="mt-3 text-sm leading-6 text-[#5a5470]">
-            The offer covers cleaning time. The setup fee and any products or equipment you add are charged separately.
-          </p>
-          <CrmLink
-            className="mt-5 inline-flex min-h-11 w-full items-center justify-center rounded-full bg-[#1c133b] px-6 text-sm font-semibold text-white hover:bg-[#312c79] sm:w-auto"
-            crmEvent="booking_cta_click"
-            crmPayload={{ action: "Book your clean", item: BOOK_2_GET_1_FREE.item }}
-            href={BOOK_HREF}
-          >
-            Book your clean
-          </CrmLink>
+          <div className="grid grid-cols-2 gap-2 sm:flex">
+            <CrmLink
+              className="inline-flex min-h-11 items-center justify-center rounded-full bg-[#1c133b] px-2 text-center text-xs font-semibold text-white transition hover:bg-[#312c79] sm:px-5 sm:text-sm"
+              crmEvent="booking_cta_click"
+              crmPayload={{ action: "Book your clean", item: BOOK_2_GET_1_FREE.item }}
+              href={BOOK_HREF}
+            >
+              Book your clean
+            </CrmLink>
+            <a className="inline-flex min-h-11 items-center justify-center rounded-full border border-[#e4daf5] px-2 text-center text-xs font-semibold text-[#524096] transition hover:bg-[#f5effc] sm:px-4 sm:text-sm" href="#callback">
+              Request a callback
+            </a>
+          </div>
         </div>
-        <ul className="grid gap-5 px-1 sm:px-3">
-          {[
-            { title: "Pay after your clean", detail: "We collect payment after the visit. A temporary card hold may appear beforehand.", icon: CreditCard },
-            { title: "Trusted, experienced cleaners", icon: BadgeCheck },
-            { title: "All cleaners available to book are DBS checked", icon: ShieldCheck },
-          ].map(({ title, detail, icon: Icon }) => (
-            <li className="flex gap-3 text-[#1c133b]" key={title}>
-              <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#eee7fa] text-[#524096]">
-                <Icon aria-hidden className="size-5" />
-              </span>
-              <div className={detail ? undefined : "self-center"}>
-                <p className="font-semibold">{title}</p>
-                {detail ? <p className="mt-1 text-sm leading-6 text-[#5a5470]">{detail}</p> : null}
-              </div>
-            </li>
-          ))}
-        </ul>
+        <div className="grid gap-2.5 border-t border-[#eee7f6] px-3.5 py-3 sm:grid-cols-[1fr_auto] sm:items-center sm:gap-x-5 sm:px-6">
+          <ul className="grid grid-cols-3 gap-1.5 text-xs font-semibold leading-tight text-[#302259] sm:flex sm:flex-wrap sm:gap-x-4 sm:gap-y-2 sm:text-sm">
+            {[
+              { title: "Pay after your clean", icon: CreditCard },
+              { title: "Trusted, experienced cleaners", icon: BadgeCheck },
+              { title: "All cleaners DBS checked", icon: ShieldCheck },
+            ].map(({ title, icon: Icon }) => (
+              <li className="flex flex-col items-center gap-1 text-center sm:flex-row sm:gap-1.5 sm:text-left" key={title}>
+                <Icon aria-hidden className="size-4 shrink-0 text-[#524096]" />
+                {title}
+              </li>
+            ))}
+          </ul>
+          <div aria-label="Customer reviews" className="grid grid-cols-2 gap-1.5 sm:flex" role="group">
+            <a className={REVIEW_LINK_CLASS} href={GOOGLE_PROMO_REVIEWS_URL} rel="noopener noreferrer" target="_blank">
+              <GoogleMark className="size-4 shrink-0" />
+              Google reviews
+              <ArrowUpRight aria-hidden className="ml-auto size-3 shrink-0" />
+            </a>
+            <a className={REVIEW_LINK_CLASS} href={TRUSTPILOT_ALL_REVIEWS_URL} rel="noopener noreferrer" target="_blank">
+              Trustpilot reviews
+              <ArrowUpRight aria-hidden className="ml-auto size-3 shrink-0" />
+            </a>
+          </div>
+          <p className="text-xs leading-relaxed text-[#5a5470] sm:col-span-2">
+            A temporary card hold may appear before the visit. The setup fee and any products or equipment you add are charged separately from cleaning time.
+          </p>
+        </div>
       </div>
     </section>
   );
@@ -139,6 +152,7 @@ function FreeHourOfferDetails() {
 
 /** Ads landing page with a callback form that unlocks an offer. */
 export function CallbackOfferPage({ copy, offerDetails }: { copy: CallbackOfferCopy; offerDetails?: ReactNode }) {
+  const compactOffer = Boolean(offerDetails);
   const searchParams = useSearchParams();
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -225,20 +239,24 @@ export function CallbackOfferPage({ copy, offerDetails }: { copy: CallbackOfferC
         </div>
 
         <div
-          className="relative mx-auto flex min-h-[18rem] w-full max-w-6xl flex-col justify-end px-4 pb-10 sm:min-h-[20rem] sm:px-8 sm:pb-12 lg:px-12"
-          style={{ paddingTop: `calc(${LANDING_NAV_BLOCK} + 2.5rem)` }}
+          className={cn(
+            "relative mx-auto flex w-full max-w-6xl flex-col justify-end px-4 sm:px-8 lg:px-12",
+            compactOffer ? "pb-8 sm:min-h-[16rem] sm:pb-12" : "min-h-[18rem] pb-10 sm:min-h-[20rem] sm:pb-12",
+          )}
+          style={{ paddingTop: `calc(${LANDING_NAV_BLOCK} + ${compactOffer ? "1.25rem" : "2.5rem"})` }}
         >
-          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#e8bcac]">
+          {!compactOffer ? <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#e8bcac]">
             Limited offer
-          </p>
-          <h1 className="mt-3 max-w-2xl text-balance text-[2rem] font-semibold leading-[1.05] tracking-[-0.04em] text-white min-[400px]:text-[2.35rem] sm:text-5xl">
+          </p> : null}
+          <h1 className={cn("max-w-2xl text-balance text-[2rem] font-semibold leading-[1.05] tracking-[-0.04em] text-white min-[400px]:text-[2.35rem] sm:text-5xl", !compactOffer && "mt-3")}>
             {copy.title}
           </h1>
           {copy.intro.map((line, index) => (
             <p
               className={cn(
                 "max-w-xl text-pretty text-[15px] leading-6 sm:text-base sm:leading-7",
-                index === 0 ? "mt-4 text-white/90" : "mt-3 text-white/85",
+                index === 0 ? "text-white/90" : "text-white/85",
+                compactOffer ? (index === 0 ? "mt-2.5" : "mt-1.5") : (index === 0 ? "mt-4" : "mt-3"),
               )}
               key={line}
             >
@@ -249,10 +267,10 @@ export function CallbackOfferPage({ copy, offerDetails }: { copy: CallbackOfferC
       </section>
 
       {offerDetails}
-      <section className="relative px-4 py-12 sm:px-8 sm:py-14 lg:px-12">
+      <section className={cn("relative px-4 sm:px-8 lg:px-12", compactOffer ? "py-7 sm:py-10" : "py-12 sm:py-14")}>
         <div className="mx-auto w-full max-w-xl">
           <div
-            className="rounded-[1.75rem] border border-[#e4daf5] bg-white p-6 shadow-[0_16px_40px_rgba(49,44,121,0.08)] sm:p-8"
+            className="scroll-mt-24 rounded-[1.75rem] border border-[#e4daf5] bg-white p-6 shadow-[0_16px_40px_rgba(49,44,121,0.08)] sm:p-8"
             id="callback"
           >
             {submitted ? (
@@ -372,7 +390,7 @@ export function CallbackOfferPage({ copy, offerDetails }: { copy: CallbackOfferC
                 {error ? <FieldError message={error} /> : null}
 
                 <button
-                  className="hidden h-12 w-full items-center justify-center rounded-full bg-[#1c133b] px-6 text-sm font-semibold text-white transition hover:bg-[#1c133b]/90 disabled:cursor-not-allowed disabled:opacity-60 md:inline-flex"
+                  className={cn("h-12 w-full items-center justify-center rounded-full bg-[#1c133b] px-6 text-sm font-semibold text-white transition hover:bg-[#1c133b]/90 disabled:cursor-not-allowed disabled:opacity-60", compactOffer ? "inline-flex" : "hidden md:inline-flex")}
                   disabled={submitting}
                   type="submit"
                 >
@@ -397,12 +415,12 @@ export function CallbackOfferPage({ copy, offerDetails }: { copy: CallbackOfferC
             )}
           </div>
         </div>
-        {!submitted ? (
+        {!submitted && !compactOffer ? (
           <div aria-hidden className="h-[4.75rem] md:hidden" />
         ) : null}
       </section>
 
-      {!submitted && mounted && mobile
+      {!submitted && !compactOffer && mounted && mobile
         ? createPortal(
             <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 print:hidden">
               <div className="pointer-events-auto rounded-t-[1.5rem] border border-b-0 border-[#e4daf5] bg-white px-4 pb-[max(0.85rem,env(safe-area-inset-bottom))] pt-3 shadow-[0_-10px_32px_rgba(28,19,59,0.12)]">
