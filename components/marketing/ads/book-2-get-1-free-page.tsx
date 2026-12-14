@@ -4,7 +4,7 @@ import { LazyImage as Image } from "@/components/shared/lazy-image";
 import { ArrowUpRight, Check, Copy, CreditCard, ShieldCheck, Star, UsersRound } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useId, useRef, useState, type ComponentProps, type CSSProperties, type FormEvent } from "react";
+import { useEffect, useRef, useState, type ComponentProps, type CSSProperties, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 
 import { CrmLink } from "@/components/analytics/crm-link";
@@ -26,7 +26,7 @@ const MOBILE_MAX = "(max-width: 767px)";
 const GOOGLE_PROMO_REVIEWS_URL = "https://www.google.com/maps/place/Mundoria/@52.4908601,-2.0131076,17z/data=!4m8!3m7!1s0x48709706e769fe5d:0x5825970dacb515af!8m2!3d52.4908602!4d-2.0082367!9m1!1b1!16s%2Fg%2F11p2k70ys0";
 const TRUSTPILOT_ALL_REVIEWS_URL = "https://www.trustpilot.com/review/mundoria.co.uk#reviews:~:text=All%20reviews";
 const FREE_HOUR_PAGE_WIDTH = "mx-auto w-[92%] max-w-[67rem] sm:w-[84%]";
-const FREE_HOUR_TERMS = "The free hour covers cleaning time. The setup fee and any products or equipment you add are charged separately. A temporary card hold may appear before your visit.";
+const FREE_HOUR_TERMS = "The free hour covers cleaning time. If you add cleaning products or equipment, they're charged for every hour of the visit, including the free one.";
 const REVIEW_LINK_CLASS = "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-1.5 text-xs font-semibold text-[#311448] transition hover:bg-[#e9dcfa] hover:underline sm:min-h-14 sm:gap-2.5 sm:px-4 sm:text-lg md:text-xl";
 const FREE_HOUR_TRUST_POINTS = [
   { title: "Pay after your clean", icon: CreditCard },
@@ -103,14 +103,7 @@ function FreeHourTrustStrip() {
   );
 }
 
-function FreeHourCode({
-  className,
-  showBookingLink = false,
-}: {
-  className?: string;
-  showBookingLink?: boolean;
-}) {
-  const codeId = useId();
+function FreeHourCode({ className }: { className?: string }) {
   const codeField = useRef<HTMLInputElement>(null);
   const [copyStatus, setCopyStatus] = useState<"copied" | "manual" | null>(null);
 
@@ -127,25 +120,22 @@ function FreeHourCode({
 
   return (
     <div className={className}>
-      <div className="grid grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] items-center rounded-[1.25rem] border border-[#be9ce9] bg-gradient-to-br from-[#f0e3ff] to-[#ebdcff] px-2 py-2.5 sm:rounded-[1.5rem] sm:p-4">
+      <div className="mx-auto grid w-[92%] max-w-[27rem] grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-center rounded-xl border border-[#be9ce9] bg-gradient-to-br from-[#f0e3ff] to-[#ebdcff] px-1.5 py-0.5 sm:px-2 sm:py-1">
         <Input
-          className="auth-inset-input h-auto min-h-11 border-0 bg-transparent px-0 text-center text-[clamp(1.35rem,7vw,2.75rem)] font-black leading-tight tracking-tight text-[#35134e] focus-visible:bg-transparent md:text-5xl"
-          id={codeId}
+          className="auth-inset-input h-auto min-h-11 border-0 bg-transparent px-0 text-center text-xl font-extrabold leading-tight tracking-tight text-[#35134e] focus-visible:bg-transparent sm:text-2xl"
+          aria-label="Promo code"
           readOnly
           ref={codeField}
           value={FREE_HOUR_PROMO_CODE}
         />
-        <div className="flex min-w-0 flex-col items-center justify-center gap-0.5 border-l border-[#bb9bdd] pl-1.5 text-center sm:gap-1 sm:px-4">
-          <label className="text-xs font-semibold leading-tight text-[#482073] sm:text-base" htmlFor={codeId}>
-            Copy this code to use at checkout
-          </label>
+        <div className="grid min-w-0 border-l border-[#bb9bdd] pl-1.5 sm:pl-2">
           <button
-            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full px-3 text-sm font-bold text-[#4b237e] transition hover:bg-white/70 sm:text-base"
+            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-1.5 py-1 text-center text-xs font-bold leading-tight text-[#4b237e] transition hover:bg-white/70 sm:gap-2 sm:px-2 sm:text-sm"
             onClick={() => void copyCode()}
             type="button"
           >
-            {copyStatus === "copied" ? <Check aria-hidden className="size-4 sm:size-5" /> : <Copy aria-hidden className="size-4 sm:size-5" />}
-            {copyStatus === "copied" ? "Copied" : "Copy code"}
+            {copyStatus === "copied" ? <Check aria-hidden className="size-4 shrink-0 sm:size-5" /> : <Copy aria-hidden className="size-4 shrink-0 sm:size-5" />}
+            <span>{copyStatus === "copied" ? "Copied" : "Copy this code to use at checkout"}</span>
           </button>
         </div>
       </div>
@@ -153,19 +143,6 @@ function FreeHourCode({
         {copyStatus === "copied" ? "Code copied. Paste it at checkout." : null}
         {copyStatus === "manual" ? "The code is selected. Copy it to use at checkout." : null}
       </p>
-      {showBookingLink ? (
-        <div className="mt-1.5 text-center">
-          <CrmLink
-            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full border border-[#d9c2ef] px-4 text-sm font-semibold text-[#4b237e] transition hover:bg-[#f2e8ff]"
-            crmEvent="booking_cta_click"
-            crmPayload={{ action: "Book your clean", item: BOOK_2_GET_1_FREE.item }}
-            href={BOOK_HREF}
-          >
-            Book your clean
-            <ArrowUpRight aria-hidden className="size-4" />
-          </CrmLink>
-        </div>
-      ) : null}
     </div>
   );
 }
@@ -186,6 +163,9 @@ function FreeHourHero() {
         className={cn(FREE_HOUR_PAGE_WIDTH, "relative pb-4 pt-[var(--offer-hero-top)] sm:pb-6 sm:pt-[calc(var(--offer-hero-top)+1rem)]")}
         style={{ "--offer-hero-top": `calc(${LANDING_NAV_BLOCK} + 1rem)` } as CSSProperties}
       >
+        <p className="mb-1.5 text-xs font-bold uppercase tracking-[0.09em] text-[#ffdc90] sm:mb-2 sm:text-base">
+          Limited offer
+        </p>
         <h1 className="text-[2rem] font-extrabold leading-[1.02] tracking-[-0.045em] text-white min-[400px]:text-[2.35rem] sm:text-[clamp(2.65rem,6vw,4.2rem)]">
           Book 2 hours.{" "}
           <span className="block text-[#ffdc90]">Get 1 hour FREE.</span>
@@ -349,12 +329,12 @@ export function CallbackOfferPage({ copy, freeHour = false }: { copy: CallbackOf
 
       {freeHour ? <FreeHourTrustStrip /> : null}
       <section className={cn("relative", freeHour ? "pb-8 sm:pb-12" : "px-4 py-12 sm:px-8 sm:py-14 lg:px-12")}>
-        <div className={freeHour ? cn(FREE_HOUR_PAGE_WIDTH, "sm:w-[82%]") : "mx-auto w-full max-w-xl"}>
+        <div className={freeHour ? "mx-auto w-[92%] max-w-3xl sm:w-[82%]" : "mx-auto w-full max-w-xl"}>
           <div
             className={cn(
               "scroll-mt-24 border",
               freeHour
-                ? "rounded-[1.75rem] border-white/80 bg-gradient-to-br from-white/95 to-[#faf5ff]/95 p-4 shadow-[0_18px_46px_rgba(81,44,133,0.18)] sm:rounded-[2.5rem] sm:px-[6.25%] sm:pb-8 sm:pt-7"
+                ? "rounded-[1.75rem] border-white/80 bg-gradient-to-br from-white/95 to-[#faf5ff]/95 p-3.5 shadow-[0_18px_46px_rgba(81,44,133,0.18)] sm:rounded-[2rem] sm:px-8 sm:py-5"
                 : "rounded-[1.75rem] border-[#e4daf5] bg-white p-6 shadow-[0_16px_40px_rgba(49,44,121,0.08)] sm:p-8",
             )}
             id="callback"
@@ -388,11 +368,11 @@ export function CallbackOfferPage({ copy, freeHour = false }: { copy: CallbackOf
                 </p>
               </div>
             ) : (
-              <form className={freeHour ? "space-y-3" : "space-y-4"} id={FORM_ID} onSubmit={onSubmit}>
+              <form className={freeHour ? "space-y-2.5" : "space-y-4"} id={FORM_ID} onSubmit={onSubmit}>
                 <div>
                   <h2 className={cn(
                     "text-xl font-semibold tracking-[-0.02em] text-[#1c133b]",
-                    freeHour && "text-center text-[1.35rem] font-extrabold leading-tight text-[#391853] sm:text-[clamp(1.9rem,4vw,3rem)]",
+                    freeHour && "text-center font-extrabold leading-tight text-[#391853] sm:text-3xl",
                   )}>
                     {freeHour ? "Get your free cleaning hour" : "Not ready to book online?"}
                   </h2>
@@ -405,14 +385,14 @@ export function CallbackOfferPage({ copy, freeHour = false }: { copy: CallbackOf
                 </div>
 
                 {freeHour ? (
-                  <FreeHourCode className="md:hidden" showBookingLink />
+                  <FreeHourCode className="md:hidden" />
                 ) : null}
 
                 {freeHour ? (
-                  <p className="text-center text-sm text-[#5a5470] sm:pb-1">Prefer help booking? Leave your details and we’ll call you.</p>
+                  <p className="text-center text-sm text-[#5a5470]">Prefer help booking? Leave your details and we’ll call you.</p>
                 ) : null}
 
-                <div className={freeHour ? "space-y-2.5" : "space-y-4"}>
+                <div className={freeHour ? "space-y-2" : "space-y-4"}>
                   <CallbackContactField
                     autoComplete="name"
                     id="callback-full-name"
@@ -445,13 +425,13 @@ export function CallbackOfferPage({ copy, freeHour = false }: { copy: CallbackOf
                   />
                 </div>
 
-                {freeHour ? <FreeHourCode className="hidden md:block md:pt-2" showBookingLink /> : null}
+                {freeHour ? <FreeHourCode className="hidden md:block md:pt-1" /> : null}
 
                 <fieldset className={freeHour ? "space-y-1.5" : "space-y-3"}>
-                  <legend className="text-sm font-medium text-[#1c133b]">
+                  <legend className={cn("text-sm font-medium text-[#1c133b]", freeHour && "mx-auto text-center")}>
                     Can we call you in the next 10 minutes?
                   </legend>
-                  <div className={cn("grid grid-cols-2 gap-3", freeHour && "max-w-64 gap-2")}>
+                  <div className={cn("grid grid-cols-2 gap-3", freeHour && "mx-auto max-w-64 gap-2")}>
                     {(
                       [
                         { label: "Yes", value: true },
@@ -494,29 +474,27 @@ export function CallbackOfferPage({ copy, freeHour = false }: { copy: CallbackOf
                 {error ? <FieldError message={error} /> : null}
 
                 <button
-                  className={cn("h-12 w-full items-center justify-center rounded-full bg-[#1c133b] px-6 text-sm font-semibold text-white transition hover:bg-[#1c133b]/90 disabled:cursor-not-allowed disabled:opacity-60", freeHour ? "inline-flex bg-gradient-to-r from-[#311044] via-[#5b257e] to-[#35104f] text-base sm:h-14 sm:text-lg" : "hidden md:inline-flex")}
+                  className={cn("h-12 w-full items-center justify-center rounded-full bg-[#1c133b] px-6 text-sm font-semibold text-white transition hover:bg-[#1c133b]/90 disabled:cursor-not-allowed disabled:opacity-60", freeHour ? "inline-flex h-11 bg-gradient-to-r from-[#311044] via-[#5b257e] to-[#35104f]" : "hidden md:inline-flex")}
                   disabled={submitting}
                   type="submit"
                 >
                   {submitting ? "Sending..." : "Request a callback"}
                 </button>
 
-                {!freeHour ? (
-                  <p className="text-center text-sm leading-6 text-[#5a5470]">
-                    Ready to book?{" "}
-                    <CrmLink
-                      className="font-semibold text-[#6a45b8] underline-offset-2 hover:underline"
-                      crmEvent="booking_cta_click"
-                      crmPayload={{
-                        action: "Book your clean",
-                        item: copy.item,
-                      }}
-                      href={BOOK_HREF}
-                    >
-                      Book your clean
-                    </CrmLink>
-                  </p>
-                ) : null}
+                <p className="text-center text-sm leading-6 text-[#5a5470]">
+                  Ready to book?{" "}
+                  <CrmLink
+                    className="font-semibold text-[#6a45b8] underline-offset-2 hover:underline"
+                    crmEvent="booking_cta_click"
+                    crmPayload={{
+                      action: "Book your clean",
+                      item: copy.item,
+                    }}
+                    href={BOOK_HREF}
+                  >
+                    Book your clean
+                  </CrmLink>
+                </p>
               </form>
             )}
           </div>
