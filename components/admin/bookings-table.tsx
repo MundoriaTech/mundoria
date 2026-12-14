@@ -11,6 +11,7 @@ import {
   usePagedItems,
 } from "@/components/shared/pagination-controls";
 import { PriceDisplay } from "@/components/shared/price-display";
+import { ukDateTime } from "@/lib/admin/format";
 import { bookingServiceName, SERVICES } from "@/lib/customer/services";
 import { PAGE_SIZES } from "@/lib/pagination";
 import type { AdminBooking } from "@/types/admin";
@@ -40,7 +41,7 @@ const STATUS_TABS = [
   { value: "disputed", label: "Disputed" },
 ];
 
-const GRID = "minmax(90px,90px) minmax(140px,1.2fr) minmax(120px,1fr) minmax(180px,1.6fr) 100px minmax(140px,160px) 85px 85px";
+const GRID = "minmax(90px,90px) minmax(140px,1.2fr) minmax(120px,1fr) minmax(180px,1.6fr) 100px minmax(156px,170px) minmax(140px,160px) 85px 85px";
 
 function initials(name: string) {
   return name.trim().split(/\s+/).map((n) => n[0]).join("").slice(0, 2).toUpperCase();
@@ -240,6 +241,9 @@ export function BookingsTable({
                       : ""}{" "}
                     · {booking.scheduled_date}
                   </p>
+                  <p className="mt-0.5 text-[13.5px] text-[#5F5F66]">
+                    Created <time dateTime={booking.created_at}>{ukDateTime(booking.created_at)}</time>
+                  </p>
                   <p className="mt-1 font-mono text-xs text-[#5F5F66]">{booking.id.slice(0, 8)}</p>
                 </div>
                 {pill && (
@@ -273,9 +277,9 @@ export function BookingsTable({
 
       {/* Desktop grid table */}
       <div className="hidden overflow-x-auto rounded-[18px] bg-[#F3F4F6] p-[6px] lg:block">
-        <div style={{ minWidth: "960px" }}>
+        <div style={{ minWidth: "1184px" }}>
           <div className="grid items-center gap-2 px-3 py-2.5" style={{ gridTemplateColumns: GRID }}>
-            {["ID", "Customer", "Cleaner", "Service", "Date", "Status", "Amount", "Payment"].map((col) => (
+            {["ID", "Customer", "Cleaner", "Service", "Visit date", "Created", "Status", "Amount", "Payment"].map((col) => (
               <span className="text-[12.3px] font-semibold uppercase tracking-[0.1em] text-[#5F5F66]" key={col}>{col}</span>
             ))}
           </div>
@@ -304,6 +308,9 @@ export function BookingsTable({
                     : ""}
                 </span>
                 <span className="tabular-nums text-[14.5px] text-[#3D335F]">{booking.scheduled_date}</span>
+                <time className="tabular-nums text-[14.5px] text-[#3D335F]" dateTime={booking.created_at}>
+                  {ukDateTime(booking.created_at)}
+                </time>
                 <StatusPill status={booking.status as BookingStatus} />
                 <span className="text-right text-[15px] font-semibold tabular-nums text-[#523F97]">
                   <PriceDisplay amount={booking.amount_total} />
