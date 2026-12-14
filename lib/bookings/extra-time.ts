@@ -1,11 +1,11 @@
 import { loadServicePricing } from "@/lib/customer/pricing-config";
 import { hourlyRatePence } from "@/lib/customer/rate-card";
 import { addOnAmountPence, formatMoney, SERVICE_ADD_ONS } from "@/lib/customer/services";
+import { sendBookingSms } from "@/lib/notifications/booking-sms";
 import { alertAdmins } from "@/lib/notifications/admin";
 import {
   createInAppNotification,
   sendPushNotification,
-  sendSMS,
 } from "@/lib/notifications/send";
 import { cleanerHourlyPay, extraTimeCleanerPence } from "@/lib/payments/cleaner-pay";
 import { addPayoutAmount, chargeIdOf, chargeSavedCard } from "@/lib/payments/service";
@@ -77,7 +77,7 @@ export async function requestExtraTime({
   const admin = createAdminClient();
   const { data: booking } = await admin
     .from("bookings")
-    .select("id,status,customer_id,cleaner_id,customer:profiles!bookings_customer_id_fkey(phone,notification_preferences)")
+    .select("id,status,customer_id,cleaner_id")
     .eq("id", bookingId)
     .eq("cleaner_id", cleanerId)
     .maybeSingle();
@@ -108,10 +108,6 @@ export async function requestExtraTime({
   if (error || !row) throw new Error(error?.message ?? "Couldn't send the request.");
 
   const line = `Your cleaner asked for ${minutesLabel(minutes)} more (${formatMoney(amount)}).${reason?.trim() ? ` Reason: ${reason.trim()}` : ""} Approve or decline on your booking page.`;
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "";
-  const customer = (Array.isArray(booking.customer) ? booking.customer[0] : booking.customer) as
-    | { notification_preferences?: { sms?: boolean } | null; phone?: string | null }
-    | null;
   await Promise.all([
     createInAppNotification(booking.customer_id as string, "extra_time_request", "More time requested", line, {
       booking_id: bookingId,
@@ -119,9 +115,7 @@ export async function requestExtraTime({
     sendPushNotification(booking.customer_id as string, "More time requested", line, { booking_id: bookingId }).catch(
       () => undefined,
     ),
-    customer?.phone && customer.notification_preferences?.sms !== false
-      ? sendSMS(customer.phone, `Mundoria: ${line} ${appUrl}/booking/${bookingId}`).catch(() => undefined)
-      : null,
+    sendBookingSms(bookingId, booking.customer_id, "extra_time").catch(() => undefined),
   ]);
   return { amount, id: row.id as string };
 }

@@ -2,7 +2,7 @@ import { PERCENT_OFFER_KIND } from "@/lib/bookings/percent-offer";
 import { getRequestUser } from "@/lib/supabase/request-client";
 import * as Sentry from "@sentry/nextjs";
 import { NextResponse } from "next/server";
-import twilio from "twilio";
+import { sendBookingSms } from "@/lib/notifications/booking-sms";
 
 import { trackUserActivity } from "@/lib/analytics/user-activity";
 import { frequencyAllowsOneOff } from "@/lib/customer/booking-flow";
@@ -483,10 +483,8 @@ export async function POST(request: Request) {
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? new URL(request.url).origin;
   const { payment_auth_open_hours_before: holdOpenHours } =
     await getPaymentTimingSettings();
-  const message = `Mundoria: we've received your booking request for ${parsed.data.scheduledDate} at ${parsed.data.scheduledTime} and are finding your cleaner. We'll text you as soon as a cleaner accepts. Card saved for ${formatMoney(amountPence)}, nothing charged yet.`;
   const preferences = profile.notification_preferences as {
     email?: boolean;
-    sms?: boolean;
   };
 
   try {
@@ -519,26 +517,10 @@ export async function POST(request: Request) {
         to: profile.email,
       });
     }
-
-    if (
-      preferences.sms !== false &&
-      profile.phone &&
-      process.env.TWILIO_ACCOUNT_SID &&
-      process.env.TWILIO_AUTH_TOKEN &&
-      process.env.TWILIO_PHONE_NUMBER
-    ) {
-      await twilio(
-        process.env.TWILIO_ACCOUNT_SID,
-        process.env.TWILIO_AUTH_TOKEN,
-      ).messages.create({
-        body: message,
-        from: process.env.TWILIO_PHONE_NUMBER,
-        to: profile.phone,
-      });
-    }
   } catch (notificationError) {
     Sentry.captureException(notificationError);
   }
+  await sendBookingSms(booking.id, customerId, "requested").catch(() => undefined);
 
   let matching: { matched: boolean; cleanerId?: string } = { matched: false };
   try {
