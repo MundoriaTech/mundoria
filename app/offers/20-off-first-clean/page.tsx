@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
-import { CallbackOfferPage } from "@/components/marketing/ads/book-2-get-1-free-page";
+import { CallbackOfferPage } from "@/components/marketing/ads/callback-offer-page";
 import { MarketingShell } from "@/components/marketing/marketing-shell";
 import { META_OFFER_SOURCE } from "@/lib/bookings/percent-offer";
 import { buildPageMetadata } from "@/lib/seo/site";
