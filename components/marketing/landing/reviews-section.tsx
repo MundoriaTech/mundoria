@@ -9,7 +9,6 @@ import {
   useGoogleReviews,
 } from "@/components/marketing/google-reviews-drawer";
 import { TrustpilotReviewsLink, TrustpilotMark, useTrustpilotReviews } from "@/components/marketing/trustpilot-reviews";
-import { GOOGLE_REVIEWS_LISTING_URL } from "@/lib/google/place-reviews";
 import type { LandingReview } from "@/lib/marketing/landing-reviews";
 import { cn } from "@/lib/utils";
 
@@ -271,12 +270,10 @@ function ReviewWindow({
 export function ReviewsSection({
   description,
   heading = "Cleaning reviews in Birmingham",
-  linkToFullProfiles = false,
   reviews: ownReviews = [],
 }: {
   description?: string;
   heading?: string;
-  linkToFullProfiles?: boolean;
   reviews?: LandingReview[];
 }) {
   // Alternate sources without filtering by star rating.
@@ -371,18 +368,8 @@ export function ReviewsSection({
             </p>
           ) : null}
           <div className={cn("flex flex-wrap justify-center gap-3", description ? "mt-6" : "mt-5")}>
-            {linkToFullProfiles ? (
-              <a
-                className="inline-flex items-center justify-center gap-2 rounded-full border border-[#e8e0f4] bg-white px-4 py-2.5 text-sm font-medium text-[#202124] transition hover:bg-[#f8f9fa]"
-                href={google?.listingUrl ?? GOOGLE_REVIEWS_LISTING_URL}
-                rel="noopener noreferrer"
-                target="_blank"
-              >
-                <GoogleMark className="size-5 shrink-0" />
-                Read our reviews on Google
-              </a>
-            ) : <GoogleReviewsButton />}
-            {trustpilot || linkToFullProfiles ? <TrustpilotReviewsLink data={trustpilot} /> : null}
+            <GoogleReviewsButton />
+            {trustpilot ? <TrustpilotReviewsLink data={trustpilot} /> : null}
             {ownAverage != null ? (
               <span
                 aria-label={`${ownAverage.toFixed(1)} out of 5 from ${rated.length} verified Mundoria bookings`}
@@ -449,10 +436,6 @@ export function ReviewsSection({
               />
             </div>
           </div>
-        ) : linkToFullProfiles && reviews.length === 0 ? (
-          <p className="mt-5 text-center text-sm leading-6 text-[#5a5470]">
-            Open Google or Trustpilot to browse the full list of reviews.
-          </p>
         ) : (
           <p className="mt-6 max-w-xl text-sm leading-6 text-[#5a5470]">
             {ratingFilter !== "all" ? "No available reviews match this rating. Choose All ratings to see the full available selection." : "We only publish reviews written by customers after a completed booking, or reviews published on our external review profiles."}

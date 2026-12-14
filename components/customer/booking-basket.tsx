@@ -242,7 +242,6 @@ function BasketPanel({
     if (collapseCleaning) setOpen((c) => ({ ...c, service: false }));
   }, [collapseCleaning]);
   const [promoOpen, setPromoOpen] = useState(Boolean(promo?.code));
-  const promoInputId = useId();
   const promoRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (promo?.code) setPromoOpen(true);
@@ -537,10 +536,9 @@ function BasketPanel({
             <div>
               <div className="flex items-center justify-center gap-2">
                 <Input
-                  aria-label="Promo code"
                   autoFocus
                   className="h-9 w-[8.5rem] shrink-0 rounded-lg border-2 border-[#1c133b] bg-transparent px-2.5 text-sm focus-visible:ring-1 focus-visible:ring-[#1c133b] focus-visible:ring-offset-0"
-                  id={promoInputId}
+                  id="basket-promo-code"
                   onChange={(event) => promo.onChange(event.target.value)}
                   onKeyDown={(event) => {
                     if (event.key === "Enter") {
@@ -561,7 +559,7 @@ function BasketPanel({
                 </button>
               </div>
               {promo.feedback ? (
-                <p className="mt-2 text-center text-xs leading-5 text-[#5a5470]" role="status">
+                <p className="mt-2 text-center text-xs leading-5 text-[#5a5470]">
                   {promo.feedback}
                 </p>
               ) : null}

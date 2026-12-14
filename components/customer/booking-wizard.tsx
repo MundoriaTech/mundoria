@@ -115,8 +115,6 @@ import {
   FIRST_VISIT_OFFER_FREE_HOURS,
   firstVisitOfferAppliesToService,
   firstVisitOfferSessionEligible,
-  freeHourCodeVisitEligible,
-  isFreeHourPromoCode,
 } from "@/lib/bookings/first-visit-offer";
 import { SETUP_FEE_PER_HOUR_PENCE, setupFeeForHours } from "@/lib/bookings/setup-fee";
 import { rememberSignupEmail } from "@/lib/auth/signup-email-pending";
@@ -473,8 +471,6 @@ export function BookingWizard({
   const [authError, setAuthError] = useState<string | null>(null);
   const [promoFeedback, setPromoFeedback] = useState<string | null>(null);
   const [promoAmount, setPromoAmount] = useState<number | null>(null);
-  const [freeHourPromoValidated, setFreeHourPromoValidated] = useState(false);
-  const promoRequestRef = useRef(0);
   const [pricing, setPricing] = useState<ServicePricingConfig>(
     DEFAULT_SERVICE_PRICING,
   );
@@ -613,25 +609,13 @@ export function BookingWizard({
         ? true
         : draft.numBedrooms != null && draft.numBathrooms != null);
   const pricedServiceType = pricingServiceTypeFor(draft);
-  const usingFreeHourCode = isFreeHourPromoCode(draft.promoCode);
-  const appliedFreeHourCode = usingFreeHourCode && freeHourPromoValidated &&
-    freeHourCodeVisitEligible({
-      durationHours: draft.estimatedDurationHours,
-      isRecurring: draft.isRecurring,
-      recurrencePattern: draft.recurrencePattern,
-      serviceType: draft.serviceType ?? "",
-    });
-  const freeHourCodeNeedsValidation = usingFreeHourCode && !appliedFreeHourCode;
   // The free hour is for regular cleaning only, never one-off visits.
   const appliedOfferHours =
-    appliedFreeHourCode || (
-      !usingFreeHourCode &&
-      firstVisitOfferEligible &&
-      draft.isRecurring &&
-      pricedServiceType &&
-      firstVisitOfferAppliesToService(pricedServiceType) &&
-      firstVisitOfferSessionEligible(draft.estimatedDurationHours)
-    )
+    firstVisitOfferEligible &&
+    draft.isRecurring &&
+    pricedServiceType &&
+    firstVisitOfferAppliesToService(pricedServiceType) &&
+    firstVisitOfferSessionEligible(draft.estimatedDurationHours)
       ? FIRST_VISIT_OFFER_FREE_HOURS
       : 0;
   const breakdownWithGift = (offerFreeHours: number) =>
@@ -1721,7 +1705,6 @@ export function BookingWizard({
       key === "cleaningStandard" ||
       key === "serviceType" ||
       key === "isRecurring" ||
-      key === "recurrencePattern" ||
       key === "frequencyChosen" ||
       key === "estimatedDurationHours" ||
       key === "numBedrooms" ||
@@ -1729,10 +1712,8 @@ export function BookingWizard({
       key === "otherRoomTypes" ||
       key === "officeSpaces"
     ) {
-      promoRequestRef.current += 1;
       setPromoAmount(null);
-      setFreeHourPromoValidated(false);
-      setPromoFeedback(null);
+      if (key === "promoCode") setPromoFeedback(null);
     }
   }
 
@@ -1932,52 +1913,45 @@ export function BookingWizard({
   }
 
   async function validatePromo() {
-    const savedAddressId = draft.addressId && !draft.addressId.startsWith("guest-") ? draft.addressId : null;
-    if (!draft.promoCode?.trim() || (!savedAddressId && !usingFreeHourCode) || !draft.serviceType || !selectedStandard) return;
-    const requestId = ++promoRequestRef.current;
+    if (
+      !draft.promoCode ||
+      !draft.addressId ||
+      !draft.serviceType ||
+      !selectedStandard
+    )
+      return;
     setPromoFeedback("Checking…");
-    setPromoAmount(null);
-    setFreeHourPromoValidated(false);
-    try {
-      const response = await fetch("/api/promos/validate", {
-        body: JSON.stringify({
-          addressId: savedAddressId,
-          cleaningStandard: selectedStandard,
-          code: draft.promoCode,
-          estimatedDurationHours: draft.estimatedDurationHours,
-          numBathrooms: draft.numBathrooms,
-          numBedrooms: draft.numBedrooms,
-          officeSpaces: draft.officeSpaces,
-          otherRoomTypes: draft.otherRoomTypes,
-          isRecurring: draft.isRecurring,
-          recurrencePattern: draft.recurrencePattern,
-          scheduledDate: draft.scheduledDate,
-          scheduledTime: draft.scheduledTime,
-          selectedAddOns: draft.selectedAddOns,
-          serviceType: draft.serviceType,
-        }),
-        headers: { "Content-Type": "application/json" },
-        method: "POST",
-      });
-      const result = (await response.json()) as {
-        amount?: number;
-        error?: string;
-        freeHours?: number;
-        message?: string;
-      };
-      if (promoRequestRef.current !== requestId) return;
-      setPromoFeedback(result.error ?? result.message ?? null);
-      setPromoAmount(response.ok ? (result.amount ?? null) : null);
-      setFreeHourPromoValidated(response.ok && result.freeHours === FIRST_VISIT_OFFER_FREE_HOURS);
-    } catch {
-      if (promoRequestRef.current !== requestId) return;
-      setPromoFeedback("Couldn’t check the promo code. Try again.");
-    }
+    const response = await fetch("/api/promos/validate", {
+      body: JSON.stringify({
+        addressId: draft.addressId,
+        cleaningStandard: selectedStandard,
+        code: draft.promoCode,
+        estimatedDurationHours: draft.estimatedDurationHours,
+        numBathrooms: draft.numBathrooms,
+        numBedrooms: draft.numBedrooms,
+        officeSpaces: draft.officeSpaces,
+        otherRoomTypes: draft.otherRoomTypes,
+        isRecurring: draft.isRecurring,
+        scheduledDate: draft.scheduledDate,
+        scheduledTime: draft.scheduledTime,
+        selectedAddOns: draft.selectedAddOns,
+        serviceType: draft.serviceType,
+      }),
+      headers: { "Content-Type": "application/json" },
+      method: "POST",
+    });
+    const result = (await response.json()) as {
+      amount?: number;
+      error?: string;
+      message?: string;
+    };
+    setPromoFeedback(result.error ?? result.message ?? null);
+    setPromoAmount(response.ok ? (result.amount ?? null) : null);
   }
 
   // One discount per booking, whichever is bigger (same rule as checkout).
   const percentOfferPence =
-    !appliedFreeHourCode && percentOfferOff > 0 && estimatedAmount > 0
+    percentOfferOff > 0 && estimatedAmount > 0
       ? Math.round((estimatedAmount * percentOfferOff) / 100)
       : 0;
   const percentOfferWins =
@@ -2145,7 +2119,9 @@ export function BookingWizard({
     promo:
       stepId === "checkout"
         ? {
-            addressReady: usingFreeHourCode || Boolean(draft.addressId && !draft.addressId.startsWith("guest-")),
+            addressReady: Boolean(
+              draft.addressId && !draft.addressId.startsWith("guest-"),
+            ),
             code: draft.promoCode,
             feedback: promoFeedback,
             onChange: (code: string) => update("promoCode", code),
@@ -2436,7 +2412,6 @@ export function BookingWizard({
                   amountPence={Math.max(0, displayAmount)}
                   customerFirstName={customerFirstName}
                   firstVisitOfferHours={appliedOfferHours}
-                  promoValidationRequired={freeHourCodeNeedsValidation}
                   draft={{
                     ...draft,
                     cleaningStandard: selectedStandard,
@@ -4545,7 +4520,6 @@ function CheckoutStep({
   onAddressPersisted,
   onProcessingChange,
   profileNeedsPhone = false,
-  promoValidationRequired = false,
   update,
   userId,
 }: {
@@ -4561,7 +4535,6 @@ function CheckoutStep({
   onAddressPersisted: (address: Address) => void;
   onProcessingChange?: (busy: boolean) => void;
   profileNeedsPhone?: boolean;
-  promoValidationRequired?: boolean;
   update: <K extends keyof BookingDraft>(
     key: K,
     value: BookingDraft[K],
@@ -4598,12 +4571,9 @@ function CheckoutStep({
   const draftRef = useRef(draft);
   const draftResumeTokenRef = useRef(draftResumeToken);
   const resolvedAddressRef = useRef(resolvedAddress);
-  const promoValidationRequiredRef = useRef(promoValidationRequired);
   draftRef.current = draft;
   draftResumeTokenRef.current = draftResumeToken;
   resolvedAddressRef.current = resolvedAddress;
-  promoValidationRequiredRef.current = promoValidationRequired;
-  const paymentBlockedForPromo = promoValidationRequired && !pendingConfirmationRef.current;
   const usingNewCard = selectedPaymentMethodId === "new" || !savedCards.length;
   const selectedSavedCard =
     selectedPaymentMethodId && selectedPaymentMethodId !== "new"
@@ -4884,7 +4854,7 @@ function CheckoutStep({
     });
 
     async function onPaymentMethod(event: PaymentRequestPaymentMethodEvent) {
-      if (payingRef.current || (promoValidationRequiredRef.current && !pendingConfirmationRef.current)) {
+      if (payingRef.current) {
         event.complete("fail");
         return;
       }
@@ -4982,7 +4952,7 @@ function CheckoutStep({
     setError(null);
     if (payingRef.current || processing) return;
     const pending = pendingConfirmationRef.current;
-    if (!pending && (!stripe || paymentBlockedForPromo)) return;
+    if (!pending && !stripe) return;
 
     const reuseSavedCard =
       Boolean(selectedSavedCard) && selectedPaymentMethodId !== "new";
@@ -5114,11 +5084,6 @@ function CheckoutStep({
           pay for the hours you chose; the cleaner stays for the extra hour.
         </p>
       ) : null}
-      {paymentBlockedForPromo ? (
-        <p className="mt-3 text-sm leading-6 text-[#5a5470]">
-          Apply FREEHOUR in your booking summary or remove the code to continue.
-        </p>
-      ) : null}
 
       <div className="mt-5">
         <FormField
@@ -5145,7 +5110,7 @@ function CheckoutStep({
 
       <div className="mt-6">
         <p className="font-semibold text-[#1c133b]">Your payment method</p>
-        {paymentRequest && !processing && !pendingConfirmationRef.current && !paymentBlockedForPromo ? (
+        {paymentRequest && !processing && !pendingConfirmationRef.current ? (
           <div className="mt-3 space-y-3">
             <PaymentRequestButtonElement
               options={{
@@ -5390,7 +5355,7 @@ function CheckoutStep({
 
       <Button
         className="mt-6 hidden min-h-12 w-full rounded-full bg-[#6a45b8] text-base touch-manipulation hover:bg-[#5a38a3] lg:inline-flex"
-        disabled={(!stripe && !pendingConfirmationRef.current) || processing || cardsLoading || paymentBlockedForPromo}
+        disabled={(!stripe && !pendingConfirmationRef.current) || processing || cardsLoading}
         size="lg"
         type="submit"
       >
@@ -5413,7 +5378,7 @@ function CheckoutStep({
       <div data-booking-footer className="fixed inset-x-0 bottom-0 z-[70] border-t border-[#e8e0d0]/80 bg-[#f9f6ef]/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur-sm lg:hidden">
         <Button
           className="min-h-12 w-full rounded-full bg-[#6a45b8] text-base touch-manipulation hover:bg-[#5a38a3]"
-          disabled={(!stripe && !pendingConfirmationRef.current) || processing || cardsLoading || paymentBlockedForPromo}
+          disabled={(!stripe && !pendingConfirmationRef.current) || processing || cardsLoading}
           size="lg"
           type="submit"
         >
