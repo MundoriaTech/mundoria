@@ -11,6 +11,7 @@ import {
   Headset,
   Inbox,
   LogOut,
+  MailCheck,
   MailWarning,
   MapPinned,
   Menu,
@@ -118,6 +119,14 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
         label: "Lead sources",
         match: (p) =>
           p === "/admin/lead-sources" || p.startsWith("/admin/lead-sources/"),
+      },
+      {
+        area: "leads",
+        href: "/admin/email-engagement",
+        icon: MailCheck,
+        label: "Email engagement",
+        match: (p) =>
+          p === "/admin/email-engagement" || p.startsWith("/admin/email-engagement/"),
       },
       {
         area: "leads",
@@ -278,6 +287,7 @@ const PAGE_SUBTITLES: Record<string, string> = {
   "/admin/leads": "Every prospect, their follow-ups, AI replies and calls, and who needs a person.",
   "/admin/leads/reports": "Weekly lead automation reports.",
   "/admin/lead-sources": "How people reached Mundoria, and which offer (if any) they used.",
+  "/admin/email-engagement": "Follow-up and lifecycle emails sent, and who booked afterwards.",
   "/admin/cases": "Unified queue across disputes, inbox, safety, and incidents.",
   "/admin/delivery": "Failed email, SMS and push deliveries that need a look.",
   "/admin/inbox": "Support conversations with customers and cleaners.",

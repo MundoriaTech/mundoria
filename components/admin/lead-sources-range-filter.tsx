@@ -11,9 +11,13 @@ export type LeadSourcesRangeOption = {
 };
 
 export function LeadSourcesRangeFilter({
+  basePath = "/admin/lead-sources",
+  label = "Lead sources date range",
   options,
   value,
 }: {
+  basePath?: string;
+  label?: string;
   options: LeadSourcesRangeOption[];
   value: string;
 }) {
@@ -23,7 +27,7 @@ export function LeadSourcesRangeFilter({
   function select(next: string) {
     if (next === value) return;
     const href =
-      next === "30" ? "/admin/lead-sources" : `/admin/lead-sources?range=${next}`;
+      next === "30" ? basePath : `${basePath}?range=${next}`;
     startTransition(() => {
       router.push(href);
       router.refresh();
@@ -35,7 +39,7 @@ export function LeadSourcesRangeFilter({
       aria-busy={pending}
       className={cn("flex flex-wrap gap-2", pending && "opacity-70")}
       role="group"
-      aria-label="Lead sources date range"
+      aria-label={label}
     >
       {options.map((item) => (
         <button
