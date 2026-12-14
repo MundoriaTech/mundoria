@@ -1,7 +1,12 @@
 import { isSeedEmail } from "@/lib/matching/seed-accounts";
 import type { createAdminClient } from "@/lib/supabase/admin";
 
-const BOSOYE_CUSTOMER_ID = "5af11b68-8ae3-4a5f-ab2f-2bc476e5a4ae";
+const BOSOYE_CUSTOMER_IDS = new Set([
+  "5af11b68-8ae3-4a5f-ab2f-2bc476e5a4ae",
+  "d29df394-4763-4123-9624-83c15abb3e36",
+  "e4bde565-afbc-4778-bd34-d1ba25590c37",
+  "990308e0-9255-49b3-8247-f75d6fbd81ed",
+]);
 
 export const BOOKING_TEST_MARKED = "booking_test_marked";
 export const BOOKING_TEST_REMOVED = "booking_test_removed";
@@ -15,7 +20,7 @@ export const BOOKING_CLASSIFICATION_LABELS = {
 export type AdminBookingClassification = "customer" | keyof typeof BOOKING_CLASSIFICATION_LABELS;
 
 export function adminBookingClassification(customerId: string | null, email?: string | null, testMarked = false): AdminBookingClassification {
-  if (customerId === BOSOYE_CUSTOMER_ID) return "staff";
+  if (customerId && BOSOYE_CUSTOMER_IDS.has(customerId)) return "staff";
   if (testMarked || isSeedEmail(email)) return "test";
   return "customer";
 }

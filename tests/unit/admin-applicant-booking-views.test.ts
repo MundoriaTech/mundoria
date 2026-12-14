@@ -73,12 +73,16 @@ test("draft uploads, saved passes, and recent attempts prevent dormant classific
 });
 
 test("staff, seed and manually marked bookings stay distinguishable", () => {
-  const staffBooking = {
-    customerId: "5af11b68-8ae3-4a5f-ab2f-2bc476e5a4ae",
-    email: "staff@example.test",
-    paymentStatus: "released",
-  };
-  assert.equal(adminBookingClassification(staffBooking.customerId, staffBooking.email), "staff");
+  const bosoyeAccounts = [
+    "5af11b68-8ae3-4a5f-ab2f-2bc476e5a4ae",
+    "d29df394-4763-4123-9624-83c15abb3e36",
+    "e4bde565-afbc-4778-bd34-d1ba25590c37",
+    "990308e0-9255-49b3-8247-f75d6fbd81ed",
+  ];
+  for (const customerId of bosoyeAccounts) {
+    assert.equal(adminBookingClassification(customerId, "staff@example.test"), "staff");
+    assert.equal(adminBookingClassification(customerId, "staff@example.test", true), "staff");
+  }
   assert.equal(adminBookingClassification("other-account", "qa@seed.mundoria.local"), "test");
   assert.equal(adminBookingClassification("other-account", "test-customer@example.test"), "customer");
   const marks = markedTestBookings([
