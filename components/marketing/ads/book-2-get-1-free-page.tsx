@@ -1,19 +1,22 @@
 "use client";
 
 import { LazyImage as Image } from "@/components/shared/lazy-image";
+import { BadgeCheck, Copy, CreditCard, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import { CrmLink } from "@/components/analytics/crm-link";
 import { AuthPhoneField } from "@/components/auth/auth-phone-field";
 import { FormField } from "@/components/auth/form-field";
 import { LANDING_NAV_BLOCK } from "@/components/marketing/landing/nav-metrics";
+import { ReviewsSection } from "@/components/marketing/landing/reviews-section";
 import { FieldError } from "@/components/shared/action-error";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { getAttribution } from "@/lib/analytics/attribution";
+import { FREE_HOUR_PROMO_CODE } from "@/lib/bookings/first-visit-offer";
 
 const HERO_IMAGE = "/images/marketing/landing/residential-hero.jpg";
 const BOOK_HREF = "/booking/new?category=residential";
@@ -34,22 +37,108 @@ export type CallbackOfferCopy = {
 const BOOK_2_GET_1_FREE: CallbackOfferCopy = {
   intro: [
     "House cleaning from £17.50 an hour.",
-    "Book regular cleaning (weekly, fortnightly or monthly) for 2 hours and we'll give you 1 extra hour FREE on your first visit. When you book online with the same email or phone, the extra hour is added automatically at checkout.",
-    "The free hour covers cleaning time. If you add cleaning products or equipment, they're charged for every hour of the visit, including the free one.",
+    "Book at least 2 hours of weekly, fortnightly or monthly house cleaning and get an extra hour free on your first visit.",
   ],
   item: "book-2-get-1-free",
   source: "book-2-get-1-free",
   thanks:
-    "Book 2 hours of regular house cleaning (weekly, fortnightly or monthly) with this email or phone and the extra hour is added to your first visit at checkout — no promo code.",
+    "When you book regular house cleaning with this email or phone, we’ll apply the free hour automatically to an eligible first visit. You can also use the code above at checkout.",
   title: "Book 2 hours. Get 1 hour FREE.",
 };
 
 export function Book2Get1FreePage() {
-  return <CallbackOfferPage copy={BOOK_2_GET_1_FREE} />;
+  return (
+    <CallbackOfferPage
+      copy={BOOK_2_GET_1_FREE}
+      offerDetails={
+        <>
+          <FreeHourOfferDetails />
+          <ReviewsSection
+            heading="All our reviews"
+            linkToFullProfiles
+          />
+        </>
+      }
+    />
+  );
+}
+
+function FreeHourOfferDetails() {
+  const codeField = useRef<HTMLInputElement>(null);
+  const [copyStatus, setCopyStatus] = useState("");
+
+  async function copyCode() {
+    try {
+      await navigator.clipboard.writeText(FREE_HOUR_PROMO_CODE);
+      setCopyStatus("Code copied. Paste it at checkout.");
+    } catch {
+      codeField.current?.focus();
+      codeField.current?.select();
+      setCopyStatus("The code is selected. Copy it to use at checkout.");
+    }
+  }
+
+  return (
+    <section className="px-4 py-10 sm:px-8 sm:py-14 lg:px-12">
+      <div className="mx-auto grid max-w-6xl gap-8 lg:grid-cols-[1.1fr_1fr] lg:items-center lg:gap-14">
+        <div className="rounded-[1.75rem] border border-[#e4daf5] bg-white p-5 shadow-[0_16px_40px_rgba(49,44,121,0.08)] sm:p-7">
+          <label className="block text-lg font-semibold tracking-tight text-[#1c133b]" htmlFor="free-hour-code">
+            Copy this code to use at checkout
+          </label>
+          <div className="mt-3 flex gap-2 sm:gap-3">
+            <Input
+              className="min-w-0 flex-1 border-dashed border-[#524096] bg-[#faf8ff] text-base font-semibold tracking-widest text-[#1c133b]"
+              id="free-hour-code"
+              readOnly
+              ref={codeField}
+              value={FREE_HOUR_PROMO_CODE}
+            />
+            <button
+              className="inline-flex shrink-0 items-center gap-2 rounded-full border border-[#524096] px-4 text-sm font-semibold text-[#524096] hover:bg-[#f1ebfb]"
+              onClick={() => void copyCode()}
+              type="button"
+            >
+              <Copy aria-hidden className="size-4" />
+              Copy code
+            </button>
+          </div>
+          <p aria-live="polite" className="mt-2 text-sm text-[#524096]">{copyStatus}</p>
+          <p className="mt-3 text-sm leading-6 text-[#5a5470]">
+            The offer covers cleaning time. The setup fee and any products or equipment you add are charged separately.
+          </p>
+          <CrmLink
+            className="mt-5 inline-flex min-h-11 w-full items-center justify-center rounded-full bg-[#1c133b] px-6 text-sm font-semibold text-white hover:bg-[#312c79] sm:w-auto"
+            crmEvent="booking_cta_click"
+            crmPayload={{ action: "Book your clean", item: BOOK_2_GET_1_FREE.item }}
+            href={BOOK_HREF}
+          >
+            Book your clean
+          </CrmLink>
+        </div>
+        <ul className="grid gap-5 px-1 sm:px-3">
+          {[
+            { title: "Pay after your clean", detail: "We collect payment after the visit. A temporary card hold may appear beforehand.", icon: CreditCard },
+            { title: "Trusted, experienced cleaners", icon: BadgeCheck },
+            { title: "All cleaners available to book are DBS checked", icon: ShieldCheck },
+          ].map(({ title, detail, icon: Icon }) => (
+            <li className="flex gap-3 text-[#1c133b]" key={title}>
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#eee7fa] text-[#524096]">
+                <Icon aria-hidden className="size-5" />
+              </span>
+              <div className={detail ? undefined : "self-center"}>
+                <p className="font-semibold">{title}</p>
+                {detail ? <p className="mt-1 text-sm leading-6 text-[#5a5470]">{detail}</p> : null}
+              </div>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
 }
 
 /** Ads landing page with a callback form that unlocks an offer. */
-export function CallbackOfferPage({ copy }: { copy: CallbackOfferCopy }) {
+export function CallbackOfferPage({ copy, offerDetails }: { copy: CallbackOfferCopy; offerDetails?: ReactNode }) {
   const searchParams = useSearchParams();
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -159,6 +248,7 @@ export function CallbackOfferPage({ copy }: { copy: CallbackOfferCopy }) {
         </div>
       </section>
 
+      {offerDetails}
       <section className="relative px-4 py-12 sm:px-8 sm:py-14 lg:px-12">
         <div className="mx-auto w-full max-w-xl">
           <div
