@@ -1085,6 +1085,20 @@ await check('MUN1H-05', 'Try the superseded promo code', 'Reject it before setti
   return { status: payment.status, pass: payment.status === 400 &&
     payment.body.error === 'That promo code is invalid or has expired.' && c.state.bookings.length === 0 };
 });
+
+await check('MUN1H-06', 'Review a MUN1H price on a preview deployment', 'Preview the discount without creating a Stripe setup or a live booking', async () => {
+  const c = setup({ env: { VERCEL_ENV: 'preview' } });
+  delete c.stubs['@/lib/bookings/redeem-first-visit-offer'];
+  const { POST } = c.load('app/api/bookings/payment-intent/route.ts');
+  const previewPrice = await POST(new Request('https://qa.invalid/api/bookings/payment-intent?quote=1', {
+    method: 'POST', body: JSON.stringify(freeHourDraft),
+  }));
+  const price = await previewPrice.json();
+  const payment = await quote(c, freeHourDraft);
+  return { quote: previewPrice.status, payment: payment.status, pass: previewPrice.ok &&
+    price.promoApplied === true && price.billableHours === 2 &&
+    payment.status === 409 && c.state.metadata.offer_kind === undefined && c.state.bookings.length === 0 };
+});
 for(const row of rows) console.log(JSON.stringify(row));
 console.log(JSON.stringify({total:rows.length,passed:rows.filter(r=>r.pass).length,failed:rows.filter(r=>!r.pass).length}));
 process.exitCode=rows.some(r=>!r.pass)?1:0;

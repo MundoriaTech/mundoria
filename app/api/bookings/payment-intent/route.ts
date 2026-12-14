@@ -1,5 +1,10 @@
 import { paymentRequestKey } from "@/lib/payments/request-key";
-import { FIRST_VISIT_OFFER_FREE_HOURS, FREE_HOUR_CODE_OFFER_KIND, isFreeHourPromoCode } from "@/lib/bookings/first-visit-offer";
+import {
+  FIRST_VISIT_OFFER_FREE_HOURS,
+  FREE_HOUR_CODE_OFFER_KIND,
+  FREE_HOUR_PREVIEW_MESSAGE,
+  isFreeHourPromoCode,
+} from "@/lib/bookings/first-visit-offer";
 import {
   ADDRESS_NEEDS_STREET_MESSAGE,
   addressHasStreet,
@@ -267,6 +272,9 @@ export async function POST(request: Request) {
       setupFeePence,
       setupFeePerHourPence: SETUP_FEE_PER_HOUR_PENCE,
     });
+  }
+  if (freeHourCode && process.env.VERCEL_ENV === "preview") {
+    return NextResponse.json({ error: FREE_HOUR_PREVIEW_MESSAGE }, { status: 409 });
   }
   const stripe = getStripe();
   let stripeCustomerId = profile.stripe_customer_id as string | null;

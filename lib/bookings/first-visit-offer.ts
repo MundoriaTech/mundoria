@@ -12,6 +12,7 @@ export const FIRST_VISIT_OFFER_MIN_HOURS = 2;
 export const FREE_HOUR_PROMO_CODE = "MUN1H";
 export const FREE_HOUR_CODE_OFFER_KIND = "free_hour_code";
 export const FREE_HOUR_USED_MESSAGE = `${FREE_HOUR_PROMO_CODE} is available on your first booking. Remove the code to continue.`;
+export const FREE_HOUR_PREVIEW_MESSAGE = `${FREE_HOUR_PROMO_CODE} is available to review in this preview. The offer can be booked once it goes live.`;
 /** Session picker max is 12h; adding a gift hour would overflow that cap. */
 export const FIRST_VISIT_OFFER_MAX_SESSION_HOURS = 11;
 

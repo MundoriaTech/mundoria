@@ -1,5 +1,10 @@
 import { PERCENT_OFFER_KIND } from "@/lib/bookings/percent-offer";
-import { FIRST_VISIT_OFFER_FREE_HOURS, FREE_HOUR_CODE_OFFER_KIND, FREE_HOUR_USED_MESSAGE } from "@/lib/bookings/first-visit-offer";
+import {
+  FIRST_VISIT_OFFER_FREE_HOURS,
+  FREE_HOUR_CODE_OFFER_KIND,
+  FREE_HOUR_PREVIEW_MESSAGE,
+  FREE_HOUR_USED_MESSAGE,
+} from "@/lib/bookings/first-visit-offer";
 import { getRequestUser } from "@/lib/supabase/request-client";
 import * as Sentry from "@sentry/nextjs";
 import { NextResponse } from "next/server";
@@ -247,6 +252,9 @@ export async function POST(request: Request) {
   const metadataOfferHours = Number(metadata.offer_free_hours ?? 0);
   const metadataWorkHours = Number(metadata.work_hours ?? 0);
   if (metadata.offer_kind === FREE_HOUR_CODE_OFFER_KIND) {
+    if (process.env.VERCEL_ENV === "preview") {
+      return NextResponse.json({ error: FREE_HOUR_PREVIEW_MESSAGE }, { status: 409 });
+    }
     const issue = await freeHourCodeIssue(admin, user.id, {
       durationHours: parsed.data.estimatedDurationHours,
       isRecurring: parsed.data.isRecurring,
