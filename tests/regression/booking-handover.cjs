@@ -18,6 +18,10 @@ const noNetwork = () => { throw new Error('NETWORK IS DISABLED IN QA'); };
 function makeDb(state) {
   return {
     rpc(name, parameters) {
+      if (name === 'customer_rebook_pilot_candidates') {
+        const candidates = (state.rebookCandidates ?? []).filter((row) => row.booking_id === parameters.p_booking_id);
+        return Promise.resolve({ data: state.rebookAttempts?.length && state.suppressRebookAfterClaim ? [] : candidates, error: null });
+      }
       if (name !== 'submit_cleaner_application') throw new Error('Unexpected RPC ' + name);
       return { async single() {
         const application = parameters.p_application;
@@ -63,6 +67,18 @@ function makeDb(state) {
         return { data: state.challenge ? [state.challenge] : [], count: 0, error: null };
       }
       if (query.op !== 'select') {
+        if (table === 'customer_rebook_pilot_attempts') {
+          if (query.op === 'insert') {
+            if (state.rebookAttempts.some((attempt) => attempt.customer_id === query.value.customer_id)) {
+              return { data: null, error: { code: '23505' } };
+            }
+            state.rebookAttempts.push({ ...query.value, outcome: 'claimed' });
+          } else if (query.op === 'update') {
+            const attempt = state.rebookAttempts.find((row) => row.booking_id === query.filters[0][2]);
+            Object.assign(attempt, query.value);
+          }
+          return { data: null, error: null };
+        }
         if (table === 'profiles' && state.failStripeLink && query.value?.stripe_account_id) {
           return { data: null, error: { message: 'Injected account link failure' } };
         }
@@ -182,7 +198,7 @@ function setup(changes={}) {
       if(specifier==='react/jsx-runtime')return native(specifier);
       throw new Error('Unstubbed dependency '+specifier+' in '+file);
     };
-    vm.runInNewContext('(function(require,module,exports){'+code+'\n})',{Response,Request,URL,URLSearchParams,Date:Clock,Intl,Set,Map,Buffer,structuredClone,console,process:{env:{}},fetch:noNetwork},{filename:file})(requireSource,mod,mod.exports);
+    vm.runInNewContext('(function(require,module,exports){'+code+'\n})',{Response,Request,URL,URLSearchParams,Date:Clock,Intl,Set,Map,Buffer,structuredClone,console,process:{env:state.env??{}},fetch:noNetwork},{filename:file})(requireSource,mod,mod.exports);
     return mod.exports;
   }
   return {state,load,stubs};
@@ -665,6 +681,127 @@ await check('HANDOVER-13','Continuation opens with blocked browser storage','Ser
 await check('HANDOVER-14','Prepared draft contains another customer saved address','Server page does not expose that address',async()=>{const c=preparedContext();c.state.address.customer_id=other;const rendered=await c.load('app/booking/new/page.tsx').default({searchParams:{draft:sameDay.resumeToken,step:'auth'}});return {addressCount:rendered.props.initialAddresses.length,pass:rendered.props.initialAddresses.length===0};});
 await check('HANDOVER-15','Concurrent confirmation loses the unique SetupIntent insert race','Return the booking that won; no retry duplicate',async()=>{const c=preparedContext();c.state.concurrentInsert=true;const r=await book(c,sameDay);return {...r,bookings:c.state.bookings.length,pass:r.status===200&&r.body.reused===true&&c.state.bookings.length===1};});
 await check('HANDOVER-16','Unavailable continuation token','Explain unavailable link without starting a different booking',async()=>{const c=setup({draft:null});const page=await c.load('app/booking/new/page.tsx').default({searchParams:{draft:'synthetic-unavailable-token',step:'auth'}});return {message:page.props.children,pass:typeof page.props.children==='string'&&page.props.children.includes('no longer available')};});
+
+await check('REBOOK-01', 'Open a repeat-cleaner link while signed out', 'Normal sign-in keeps the original booking and cleaner preference', async () => {
+  const context = setup();
+  const page = context.load('app/booking/new/page.tsx');
+  let target;
+  try {
+    await page.default({ searchParams: { rebook: B, keep: '1', fresh: '1' } });
+  } catch (error) {
+    target = new URL(error.message.replace('REDIRECT ', ''), 'https://qa.invalid');
+  }
+  return {
+    path: target?.pathname,
+    pass: target?.pathname === '/login' &&
+      target.searchParams.get('redirectTo') === '/booking/new?rebook=' + B + '&keep=1&fresh=1',
+  };
+});
+
+await check('REBOOK-07', 'Return from sign-in under the correct or a different account', 'Only the owner can preselect the cleaner from the previous visit', async () => {
+  const context = setup();
+  const visit = { id: B, customer_id: U, cleaner_id: other, address_id: A, service_type: 'regular', status: 'completed', scheduled_date: '2026-12-01', cleaning_standard: 'essential' };
+  const tables = { bookings: [visit], addresses: [context.state.address], profiles: [context.state.profile], cleaner_public_profiles: [{ id: other, full_name: 'Maya Example' }] };
+  let accountId = U;
+  context.stubs['@/lib/supabase/server'] = { createServerClient: () => ({
+    auth: { getUser: async () => ({ data: { user: { id: accountId } } }) },
+    from(table) {
+      let rows = tables[table] ?? [];
+      const query = {
+        select: () => query,
+        eq(column, value) { rows = rows.filter((row) => row[column] === value); return query; },
+        in(column, values) { rows = rows.filter((row) => values.includes(row[column])); return query; },
+        is: () => query, not: () => query, order: () => query, limit: () => query,
+        single: async () => ({ data: rows[0] ?? null }),
+        maybeSingle: async () => ({ data: rows[0] ?? null }),
+        then: (resolve) => resolve({ data: rows }),
+      };
+      return query;
+    },
+  }) };
+  const page = context.load('app/booking/new/page.tsx');
+  const searchParams = { rebook: B, keep: '1', fresh: '1' };
+  const own = await page.default({ searchParams });
+  accountId = other;
+  const forwarded = await page.default({ searchParams });
+  return {
+    preferred: own.props.initialDraft.preferredCleanerId,
+    pass: own.props.fresh && own.props.initialDraft.rebookCleanerChoice === 'same' &&
+      own.props.initialDraft.preferredCleanerId === other &&
+      !forwarded.props.initialDraft && JSON.stringify(forwarded.props).includes('repeat-booking link is unavailable'),
+  };
+});
+
+function rebookPilotContext(options = {}) {
+  const recipient = {
+    booking_id: B, customer_id: U, email: 'synthetic-rebook@mundoria.co.uk',
+    customer_first_name: 'Alex', cleaner_first_name: 'Maya',
+  };
+  const env = {
+    VERCEL_ENV: 'production', REBOOK_PILOT_ENABLED: 'true',
+    ZOHO_CAMPAIGNS_CLIENT_ID: 'synthetic', ZOHO_CAMPAIGNS_CLIENT_SECRET: 'synthetic',
+    ZOHO_CAMPAIGNS_REFRESH_TOKEN: 'synthetic', ZOHO_CAMPAIGNS_REGION: 'com',
+    ZOHO_REBOOK_PILOT_LIST_KEY: 'synthetic', ZOHO_REBOOK_PILOT_WORKFLOW_KEY: 'synthetic',
+    ZOHO_REBOOK_PILOT_TRIGGER_KEY: 'synthetic',
+  };
+  const context = setup({ env, rebookCandidates: [recipient], rebookAttempts: [], deliveries: [], ...options });
+  context.stubs['@/lib/zoho/campaigns'] = { connectRebookCampaign: async () => ({
+    activeRecipients: async () => new Set(context.state.zohoPilotSuppressed ? [] : [recipient.email]),
+    trigger: async (email) => {
+      context.state.deliveries.push(email);
+      if (context.state.uncertainRebook) throw new Error('Synthetic provider timeout');
+      return 'submitted';
+    },
+  }) };
+  const pilot = context.load('@/lib/outreach/rebook-pilot.ts');
+  env.REBOOK_PILOT_APPROVED_BOOKINGS = pilot.rebookPilotApproval(recipient);
+  return { pilot, state: context.state };
+}
+
+await check('REBOOK-02', 'Retention pilot stays off unless enabled in production', 'No provider calls or claims', async () => {
+  const { pilot, state } = rebookPilotContext();
+  state.env.VERCEL_ENV = 'preview';
+  const preview = await pilot.runRebookPilot();
+  state.env.VERCEL_ENV = 'production';
+  delete state.env.REBOOK_PILOT_ENABLED;
+  const disabled = await pilot.runRebookPilot();
+  return { preview, disabled, pass: !preview.enabled && !disabled.enabled && !state.rebookAttempts.length && !state.deliveries.length };
+});
+
+await check('REBOOK-03', 'Two cron runs select the same approved recipient', 'One provider handoff and one durable attempt', async () => {
+  const { pilot, state } = rebookPilotContext();
+  const results = await Promise.all([pilot.runRebookPilot(), pilot.runRebookPilot()]);
+  return {
+    results, deliveries: state.deliveries.length,
+    pass: state.deliveries.length === 1 && state.rebookAttempts.length === 1 && state.rebookAttempts[0].outcome === 'submitted',
+  };
+});
+
+await check('REBOOK-04', 'Customer books again or opts out after the pilot claims the visit', 'Eligibility is checked again before the provider handoff', async () => {
+  const { pilot, state } = rebookPilotContext({ suppressRebookAfterClaim: true });
+  const result = await pilot.runRebookPilot();
+  return { result, pass: !state.deliveries.length && state.rebookAttempts[0]?.outcome === 'suppressed' };
+});
+
+await check('REBOOK-05', 'Zoho removed the recipient from the active list', 'No attempt is made', async () => {
+  const { pilot, state } = rebookPilotContext({ zohoPilotSuppressed: true });
+  const result = await pilot.runRebookPilot();
+  return { result, pass: result.suppressed === 1 && !state.deliveries.length && !state.rebookAttempts.length };
+});
+
+await check('REBOOK-06', 'The recorded cleaner changes after approval or Zoho times out', 'Changed personalisation is held and an uncertain handoff is never repeated', async () => {
+  const changed = rebookPilotContext();
+  changed.state.rebookCandidates[0].cleaner_first_name = 'Sana';
+  await changed.pilot.runRebookPilot();
+  const uncertain = rebookPilotContext({ uncertainRebook: true });
+  await uncertain.pilot.runRebookPilot();
+  const retry = await uncertain.pilot.runRebookPilot();
+  return {
+    retry,
+    pass: !changed.state.deliveries.length && !changed.state.rebookAttempts.length &&
+      uncertain.state.deliveries.length === 1 && uncertain.state.rebookAttempts[0]?.outcome === 'needs_review',
+  };
+});
 
 // Execute the real checkout submit/finish functions, including their synchronous
 // click guard. These tests do not replace a browser/Stripe test-mode smoke test.

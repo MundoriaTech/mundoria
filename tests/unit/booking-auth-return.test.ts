@@ -20,6 +20,7 @@ test("other booking pages use the normal login form (no redirect loop)", () => {
     "/booking/6b69ffda-2293-4102-87a7-db4fb930f018/restore",
     "/bookings",
     "/booking/6b69ffda-2293-4102-87a7-db4fb930f018?tab=pay",
+    "/booking/new?rebook=6b69ffda-2293-4102-87a7-db4fb930f018&keep=1&fresh=1",
   ]) {
     assert.equal(bookingCheckoutSignInPath(path), null, path);
   }

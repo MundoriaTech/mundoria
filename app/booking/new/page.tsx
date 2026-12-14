@@ -135,6 +135,13 @@ export default async function NewBookingPage({
     data: { user },
   } = await supabase.auth.getUser();
 
+  if (!user && searchParams.rebook) {
+    const params = new URLSearchParams({ rebook: searchParams.rebook });
+    if (searchParams.keep === "1") params.set("keep", "1");
+    if (searchParams.fresh === "1") params.set("fresh", "1");
+    redirect(`/login?${new URLSearchParams({ redirectTo: `/booking/new?${params}` })}`);
+  }
+
   let addresses: Address[] = [];
   let cleaningHistory: HistoryVisit[] = [];
   let knownCleaners: KnownCleaner[] = [];
@@ -256,7 +263,7 @@ export default async function NewBookingPage({
           specialAttentionAreas: booking.special_attention_areas,
           specialInstructions: booking.special_instructions ?? "",
         };
-        if (searchParams.keep === "1" && booking.cleaner_id) {
+        if (searchParams.keep === "1" && booking.cleaner_id && previousCleaner) {
           initialDraft = {
             ...initialDraft,
             preferSameCleaner: true,
@@ -264,6 +271,13 @@ export default async function NewBookingPage({
             rebookCleanerChoice: "same",
           };
         }
+      } else if (searchParams.keep === "1") {
+        return (
+          <div className="mx-auto max-w-xl space-y-4 p-8">
+            <p>This repeat-booking link is unavailable. Use the account that made the original booking, or book a new clean.</p>
+            <a className="font-semibold underline" href="/booking/new">Book a new clean</a>
+          </div>
+        );
       }
     }
 

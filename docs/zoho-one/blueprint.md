@@ -146,6 +146,44 @@ is an upsert, never a duplicate.
 3. Consent synced both ways; every journey respects opt-out and quiet hours.
 4. Attribution: UTM and source on Lead/Contact, revenue joined in Analytics.
 
+#### Customer retention pilot approval
+
+[The Zoho Writer email library](https://writer.zohopublic.com/writer/published/9rai33453f03d1e164cac9e3daab251eddf73) uses separate numbers for customer and cleaner emails. This pilot covers customer Email 23 only. The app owns eligibility and timing, and Zoho Campaigns owns the single marketing send and its unsubscribe footer.
+
+**Email 23 review copy**
+
+- Subject **Would you like {{cleaner_first_name}} back?**
+- Preheader **A familiar face for your next clean.**
+- Body **Hi {{first_name}},** followed by **If you’d like {{cleaner_first_name}} back for your next clean, you can request them when you book, subject to their availability. It’s one less introduction to make.**
+- Button **Request {{cleaner_first_name}} again** opens the previous booking with that cleaner selected as a preference. The recipient signs in to the account that made the booking.
+
+Proposed audience is at most 25 reviewed customers, seven UK calendar days after a completed one-off visit rated 4 or 5. The app checks the latest explicit email opt-in, later and upcoming bookings, other active outreach, open disputes or support conversations, and whether the cleaner can still be requested. Team visits are excluded. Each customer can enter this pilot once. Use an immediate single-email workflow, with re-entry disabled, so there is no later reminder waiting in Zoho after the customer books.
+
+Apply the customer rebook migration before running the cohort query. The app’s pilot flag starts off. After the cohort, wording and timing are approved, use `node --env-file=.env.local --import tsx scripts/rebook-pilot.ts --export-approved OUTPUT.csv BOOKING_ID ...` to make the private staging file from the reviewed booking IDs. Use the same `NEXT_PUBLIC_APP_URL` as production. The CLI prints the matching `REBOOK_PILOT_APPROVED_BOOKINGS` value. For a count without personal data, pass `--count`. For an HTML preview with fictional names, pass `--preview OUTPUT.html`.
+
+In Zoho Campaigns, prepare a dedicated private pilot list of existing marketing contacts. Import the approved fields without overwriting subscription choices, re-subscribing contacts or enabling opt-in confirmation emails. Map the three dedicated merge fields from the file to the greeting, the cleaner’s name in the subject and button, and the button URL. Select the marketing topic and Zoho’s unsubscribe footer. Verify those merge fields, topic suppression and the immediate workflow with an authorised staff address before configuring the live keys. Use the [Open Trigger API](https://www.zoho.com/campaigns/help/developers/trigger-contacts.html) with a Campaigns OAuth refresh token scoped for `ZohoCampaigns.contact.READ` and `ZohoCampaigns.workflow.CREATE`.
+
+Production requires `OUTREACH_ENABLED=true`, `REBOOK_PILOT_ENABLED=true`, the approved fingerprints and the dedicated Zoho keys in `.env.example`. The runner cross-checks the active Zoho list with the approved bookings and re-reads app eligibility immediately before handing a contact to Zoho. A handoff is not a delivery confirmation. Check delivery and topic opt-outs in Zoho. Review a claimed or uncertain attempt against Zoho’s history before any manual replay. To pause the pilot, turn off `REBOOK_PILOT_ENABLED` and pause the Zoho workflow.
+
+**Copy corrections and later emails**
+
+| Customer email | Copy and rollout |
+| --- | --- |
+| 03 · Booking received | “Your card is saved and there’s no charge at booking. We’ll place a temporary hold closer to your visit once a cleaner is confirmed. Payment is scheduled for the next calendar day after your booked visit, UK time.” The transactional app email uses the configured hold window. |
+| 19 · Cleaner checks | “As part of cleaner approval, we check identity and right to work, review a Basic DBS certificate and public liability insurance, and complete onboarding training and an interview.” The copy describes the approval process. |
+| 22 · Regular cleaning | Proposed at 14 days after an eligible one-off home clean, with no active recurring plan. Offer weekly, fortnightly or monthly cleaning. Button **Book a regular clean** opens regular home cleaning. |
+| 21 · Another clean | Proposed at 30 days since the last visit. Keep it about the service they previously booked. Button **Book another {{service_name}}** opens that service. |
+| 24 · Inactive customer | Proposed at 90 days since the last completed visit with no subsequent booking. Button **Book my next clean** opens booking. |
+
+Keep 21, 22 and 24 in draft during the Email 23 pilot. When they are reviewed, use one active retention sequence per customer, prioritize Email 23 for eligible customers and stop pending prompts when they book again or opt out.
+
+- **21 subject** Another {{service_name}}?
+  **Body** If it’s time for another {{service_name}}, you can start from your last booking and choose a time that suits you. You’ll be able to review the details before confirming.
+- **22 subject** A cleaning routine that suits you
+  **Body** If a regular clean would make life easier, you can pick a weekly, fortnightly or monthly schedule that works for your household.
+- **24 subject** Ready for your next clean?
+  **Body** It’s been a while since your last clean. If you’d like a hand getting things back on track, choose the service and time that suit you. We’ll take it from there.
+
 ### Finance
 1. Stripe stays the payment processor. A daily job posts a summary journal to
    **Books**: gross bookings, refunds, Stripe fees, platform commission,

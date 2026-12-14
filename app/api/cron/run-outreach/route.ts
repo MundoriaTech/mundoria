@@ -4,6 +4,7 @@ import { runCronJob } from "@/lib/cron/record-run";
 import { reconcileVoiceCalls } from "@/lib/outreach/calls";
 import { outreachEnabled } from "@/lib/outreach/config";
 import { markBookedLeads, runDueEnrollments, syncDraftLeads } from "@/lib/outreach/engine";
+import { runRebookPilot } from "@/lib/outreach/rebook-pilot";
 import { syncZohoSalesEnquiries } from "@/lib/zoho/sales-intake";
 import { enqueueDailyCrmPage } from "@/lib/zoho/crm-reconciliation";
 import { drainZohoSyncJobs } from "@/lib/zoho/sync-jobs";
@@ -39,8 +40,9 @@ export async function GET(request: Request) {
       }
       const drafts = await syncDraftLeads();
       const steps = await runDueEnrollments({ limit: 40 });
+      const rebookPilot = await runRebookPilot();
       if (syncError) throw new Error("Zoho reconciliation failed; inspect the CRM sync monitor");
-      return { booked, drafts, enabled: true, steps, reconciliation, sync };
+      return { booked, drafts, enabled: true, steps, rebookPilot, reconciliation, sync };
     } catch (error) {
       Sentry.captureException(error);
       throw error;

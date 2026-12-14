@@ -791,6 +791,11 @@ export function BookingWizard({
         } else if (initialDraft?.serviceCategory) {
           setStepIndex(0);
         } else setStepIndex(0);
+        const url = new URL(window.location.href);
+        if (url.searchParams.has("rebook")) {
+          url.searchParams.delete("fresh");
+          window.history.replaceState(window.history.state, "", url);
+        }
         setHydrated(true);
         return;
       }

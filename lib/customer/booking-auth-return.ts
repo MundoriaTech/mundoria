@@ -78,6 +78,8 @@ export function bookingCheckoutSignInPath(
   // middleware to /login forever and the customer can never sign in.
   if (pathname !== "/booking/new") return null;
   const params = new URLSearchParams(query);
+  // Repeat bookings load the original visit after normal account sign-in.
+  if (params.has("rebook")) return null;
   // Auth gate owns its own step URL; never share checkout with payment.
   params.set("step", "auth");
   params.set("auth", "signin");
