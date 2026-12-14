@@ -25,8 +25,8 @@ test("internal accounts cannot be marketed to even with an opt-in",()=>{
   assert.equal(internalAccount("test@test.com"),true);assert.equal(internalAccount("mundoria-qa-cleaner@yopmail.com"),true);
 });
 test("booking lifecycle preserves money, decimal ratings, London DST and sensitive-data boundaries",()=>{
-  const b={id:"11223344-0000-4000-8000-000000000001",booking_reference:"MUN-11223344000040008000000000000001",status:"pending",scheduled_date:"2026-07-02",scheduled_start_time:"10:00",created_at:"2026-07-01T08:00:00Z",amount_total:5150,payment_status:"held",estimated_duration_hours:2.5,created_by_admin:true,is_recurring:true,recurrence_pattern:"monthly",access_code:"SECRET-DOOR-CODE",private_notes:"Do not export"};
-  const c=bookingSnapshot(b,{customerId:"101",cleanerId:"102",serviceName:"One-Off Cleaning",review:{overall_score:4.75},milestones:{private_notes:"SECRET-DOOR-CODE"}});
+  const b={id:"11223344-0000-4000-8000-000000000001",booking_reference:"MUN-11223344000040008000000000000001",status:"pending",scheduled_date:"2026-07-02",scheduled_start_time:"10:00",created_at:"2026-07-01T08:00:00Z",amount_total:5150,payment_status:"held",estimated_duration_hours:2.5,is_recurring:true,recurrence_pattern:"monthly",access_code:"SECRET-DOOR-CODE",private_notes:"Do not export"};
+  const c=bookingSnapshot(b,{preparedByAdmin:true,customerId:"101",cleanerId:"102",serviceName:"One-Off Cleaning",review:{overall_score:4.75},milestones:{private_notes:"SECRET-DOOR-CODE"}});
   assert.equal(c.Booking_Status,"Booking Received");assert.equal(c.Cleaner_Accepted_At,undefined);
   assert.equal(c.Amount,51.5);assert.equal(c.Hours_Booked,2.5);assert.equal(c.Review_Rating,4.75);assert.equal(c.Booking_Source,"Admin");assert.equal(c.Frequency,"Monthly");
   assert.equal(Date.parse(String(c.Scheduled_Cleaning_Date)),Date.parse("2026-07-02T09:00:00Z"));
@@ -46,4 +46,34 @@ test("metadata validation rejects guessed fields, wrong picklist values and wron
   assert.throws(()=>validateCrmRecord(schema,{Account_Status:"Deleted"},"Customer"),/PICKLIST_MISMATCH/);
   assert.throws(()=>validateCrmRecord(schema,{Signup_Date1:"2026-12-11"},"Customer"),/FIELD_MISSING/);
   assert.throws(()=>validateCrmRecord(schema,{Account_Status:"Inactive"},"Cleaner"),/LAYOUT_MISSING/);
+});
+
+test("a confirmed job needs acceptance plus evidence matching the correct booking, payer, service, hours and GBP",()=>{
+  const b={id:"fixture",customer_id:"customer",cleaner_id:"cleaner",booking_reference:"REF",service_type:"regular",
+    scheduled_date:"2027-02-04",scheduled_start_time:"10:00",stripe_payment_intent_id:"pi_test",payment_status:"released",
+    estimated_duration_hours:2.5,amount_total:5000,status:"confirmed"};
+  const terms={booking_id:b.id,booking_reference:"REF",customer_id:"customer",intent_id:"pi_test",service_type:"regular",recurring:false,hours:"2.50",amount_pence:5000};
+  const receipt={id:"pi_test",amount:5000,amount_received:5000,status:"succeeded",currency:"gbp",refunded:0,disputed:false,
+    metadata:{booking_id:"fixture",supabase_user_id:"customer"},customer:"cus_test"};
+  const proof={terms,receipt,payer:"cus_test",acceptedAt:"2027-02-01T11:00:00Z"};
+  const matched=bookingSnapshot(b,proof);
+  assert.equal(matched.Payment_Status,"Paid");assert.equal(matched.Booking_Status,"Booking Confirmed");
+  assert.equal(matched.Needs_Intervention,false);
+  assert.equal(bookingSnapshot({...b,payment_status:"held"},proof).Booking_Status,"Cleaner Assigned");
+  assert.equal(bookingSnapshot(b,{...proof,acceptedAt:null}).Booking_Status,"Cleaner Assigned");
+  for (const change of [{customer_id:"other"},{booking_reference:"other"},{service_type:"deep"},{is_recurring:true},
+    {amount_total:5100},{estimated_duration_hours:3},{stripe_payment_intent_id:"pi_other"}]) {
+    const mismatch=bookingSnapshot({...b,...change},proof);
+    assert.equal(mismatch.Payment_Status,"Needs Review");assert.equal(mismatch.Needs_Intervention,true);
+    assert.notEqual(mismatch.Booking_Status,"Booking Confirmed");
+  }
+  const paidWith=(patch:Record<string,unknown>)=>bookingSnapshot(b,{...proof,receipt:{...receipt,...patch}});
+  assert.equal(paidWith({customer:"wrong"}).Payment_Status,"Needs Review");
+  assert.equal(paidWith({amount_received:3500}).Payment_Status,"Partially Paid");
+  assert.equal(paidWith({amount_received:5500}).Payment_Status,"Needs Review");
+  assert.equal(paidWith({currency:"usd"}).Payment_Status,"Needs Review");
+  assert.equal(paidWith({refunded:100}).Payment_Status,"Refunded");
+  assert.equal(bookingSnapshot({...b,status:"cancelled"},proof).Needs_Intervention,true);
+  assert.equal(bookingSnapshot({...b,payment_status:"unpaid",payment_capture_failed_at:"2027-02-02"},{}).Payment_Status,"Failed");
+  assert.equal(bookingSnapshot(b,{response:{response:"declined"}}).Operations_Action?.toString().includes("Reassign"),true);
 });

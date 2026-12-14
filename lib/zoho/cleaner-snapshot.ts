@@ -1,17 +1,16 @@
 import { readDocumentReviews, type CleanerDocumentKind } from "@/lib/cleaner/document-reviews";
 import { parseDocumentUrls } from "@/lib/cleaner/document-urls";
-import { formatServiceName } from "@/lib/customer/services";
+import { activeServices, appointmentFields, workingAvailability } from "@/lib/zoho/cleaner-schedule";
 import { appUrl } from "@/lib/outreach/config";
 import { createAdminClient } from "@/lib/supabase/admin";
-import type { ServiceType } from "@/types/customer";
+
 import {
   RECRUIT_ACTIVATION,
   RECRUIT_ASSESSMENT,
-  RECRUIT_CALL_STATUS,
   RECRUIT_DOCUMENT_STATUS,
   RECRUIT_LIFECYCLE,
   RECRUIT_ONBOARDING,
-  zohoDateTime,
+  ukDate,
 } from "@/lib/zoho/mapping";
 
 /**
@@ -23,7 +22,6 @@ import {
 
 type Row = Record<string, unknown>;
 
-const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const DOC_LABELS: Record<CleanerDocumentKind, string> = {
   dbs: "DBS",
   headshot: "Photo",
@@ -79,6 +77,7 @@ const ALWAYS_REQUIRED = new Set<CleanerDocumentKind>(["id", "right_to_work", "he
 
 export function buildCleanerSnapshot(input: {
   areas: string[];
+  absences?: Array<{ starts_on: string; ends_on: string }>;
   availability: Array<{ day_of_week: number; end_time: string | null; is_available: boolean | null; start_time: string | null }>;
   cleaner: Row;
   services: string[];
@@ -132,13 +131,6 @@ export function buildCleanerSnapshot(input: {
           : RECRUIT_ONBOARDING.notStarted;
 
   const scheduledAt = text(cleaner.interview_scheduled_at);
-  const callStatus =
-    interview === "completed" || interview === "failed"
-      ? RECRUIT_CALL_STATUS.completed
-      : scheduledAt
-        ? RECRUIT_CALL_STATUS.scheduled
-        : RECRUIT_CALL_STATUS.notScheduled;
-
   const assessment = cleaner.skills_exam_passed === true
     ? RECRUIT_ASSESSMENT.passed
     : text(cleaner.skills_exam_completed_at)
@@ -183,22 +175,8 @@ export function buildCleanerSnapshot(input: {
                         : "Book the onboarding call"
                       : "Approve for live jobs in Mundoria admin";
 
-  const availability = input.availability
-    .filter((slot) => slot.is_available !== false && slot.start_time && slot.end_time)
-    .sort((a, b) => ((a.day_of_week + 6) % 7) - ((b.day_of_week + 6) % 7))
-    .map((slot) => `${DAYS[slot.day_of_week] ?? slot.day_of_week} ${String(slot.start_time).slice(0, 5)}–${String(slot.end_time).slice(0, 5)}`)
-    .join("; ");
-
-  const specialities = [
-    ...input.services.map((service) => {
-      try {
-        return formatServiceName(service as ServiceType);
-      } catch {
-        return service;
-      }
-    }),
-    ...list(cleaner.cleaning_skills),
-  ];
+  const availability = workingAvailability(input.availability, input.absences);
+  const specialities = [...activeServices(input.services), ...list(cleaner.cleaning_skills)];
   const equipment = [
     list(cleaner.equipment_owned).length ? `Equipment: ${list(cleaner.equipment_owned).join(", ")}` : null,
     text(cleaner.equipment_other) ? `Other equipment: ${text(cleaner.equipment_other)}` : null,
@@ -215,7 +193,7 @@ export function buildCleanerSnapshot(input: {
     Government_ID_Status: documentStatus(docs[0]),
     Mundoria_User_ID: text(cleaner.id),
     Next_Operations_Action: clip(nextAction, 255),
-    Onboarding_Call_Status: callStatus,
+    ...appointmentFields({ interview_status: interview, interview_scheduled_at: scheduledAt, application_reference: text(cleaner.application_reference) }),
     Onboarding_Completion_Status: onboarding,
     Outstanding_Document_Count: outstanding.length,
     Outstanding_Documents: clip(outstanding.join(", ") || null, 255),
@@ -230,12 +208,10 @@ export function buildCleanerSnapshot(input: {
   };
   if (typeof cleaner.skills_exam_score === "number") fields.Assessment_Score = Math.round(cleaner.skills_exam_score);
   if (text(cleaner.insurance_expiry_date)) fields.Insurance_Expiry = String(cleaner.insurance_expiry_date).slice(0, 10);
-  if (scheduledAt) fields.Onboarding_Call_At = zohoDateTime(scheduledAt);
-  if (text(cleaner.application_reference)) fields.Application_Reference = text(cleaner.application_reference);
-  if (input.areas.length) fields.Service_Areas = clip(input.areas.join(", "), 255);
-  if (specialities.length) fields.Cleaning_Specialities = clip(specialities.join(", "), 255);
+  fields.Service_Areas = clip(input.areas.sort().join(", "), 255);
+  fields.Cleaning_Specialities = clip(specialities.join(", "), 255);
   if (text(cleaner.bio)) fields.Cleaner_Bio = clip(text(cleaner.bio), 2000);
-  if (availability) fields.Cleaner_Availability = clip(availability, 2000);
+  fields.Cleaner_Availability = availability;
   if (equipment) fields.Equipment_and_Products = clip(equipment, 2000);
   return fields;
 }
@@ -243,16 +219,19 @@ export function buildCleanerSnapshot(input: {
 /** Load everything the snapshot needs for one cleaner. Null when gone. */
 export async function loadCleanerSnapshot(cleanerId: string) {
   const admin = createAdminClient();
-  const [profile, cleaner, services, areas, availability] = await Promise.all([
+  const [profile, cleaner, services, areas, availability, absences] = await Promise.all([
     admin.from("profiles").select("email,full_name,phone,role").eq("id", cleanerId).maybeSingle(),
     admin.from("cleaner_profiles").select("*").eq("id", cleanerId).maybeSingle(),
     admin.from("cleaner_services").select("service_type").eq("cleaner_id", cleanerId).eq("is_active", true),
     admin.from("cleaner_working_areas").select("postcode_prefix").eq("cleaner_id", cleanerId),
     admin.from("cleaner_availability").select("day_of_week,start_time,end_time,is_available").eq("cleaner_id", cleanerId),
+    admin.from("cleaner_absences").select("starts_on,ends_on").eq("cleaner_id", cleanerId).gte("ends_on", ukDate()),
   ]);
-  if (!profile.data?.email || !cleaner.data) return null;
+  if ([profile, cleaner, services, areas, availability, absences].some(r => r.error)) throw new Error("RECRUIT_SOURCE_READ_FAILED");
+  if (!profile.data?.email || profile.data.role !== "cleaner" || !cleaner.data) return null;
   return {
     fields: buildCleanerSnapshot({
+      absences: absences.data ?? [],
       areas: (areas.data ?? []).map((row) => String(row.postcode_prefix)).filter(Boolean),
       availability: (availability.data ?? []) as Parameters<typeof buildCleanerSnapshot>[0]["availability"],
       cleaner: cleaner.data as Row,

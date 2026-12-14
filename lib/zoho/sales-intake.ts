@@ -136,7 +136,7 @@ async function pushSalesEnquiry(
   try {
     const admin = createAdminClient();
     const [lead, callback, consent] = await Promise.all([
-      admin.from("leads").select("do_not_contact,status").eq("id", leadId).single(),
+      admin.from("leads").select("do_not_contact,status,profile_id").eq("id", leadId).single(),
       admin.from("callback_leads")
         .select("email,first_name,last_name,phone,source,utm_source,utm_medium,utm_campaign,created_at")
         .eq("id", callbackId).single(),
@@ -175,6 +175,26 @@ async function pushSalesEnquiry(
       Preferred_Contact_Method: "Phone",
       User_Type: CRM_USER_TYPE.customer,
     };
+
+    if (process.env.ZOHO_CRM_RECONCILIATION_ENABLED === "true") {
+      const matches = await findZohoRecordsByEmail("Contacts", enquiry.email, ["Owner", "Mundoria_User_ID"]);
+      if (!matches) throw new Error("CRM_CONTACT_READ_REQUIRED");
+      const contacts = matches.filter(c => c.Email?.trim().toLowerCase() === enquiry.email.trim().toLowerCase());
+      if (contacts.length > 1) throw new Error("CRM_DUPLICATE_CONTACT_REVIEW_REQUIRED");
+      const contact = contacts[0];
+      if (lead.data.profile_id && !contact) throw new Error("CRM_REGISTERED_CONTACT_PENDING");
+      if (contact) {
+        if (lead.data.profile_id && contact.Mundoria_User_ID !== lead.data.profile_id) {
+          throw new Error("CRM_CONTACT_IDENTITY_CONFLICT");
+        }
+        // Keep the existing customer record, owner and marketing preferences intact.
+        await flagZohoRepeatEnquiry({
+          dueDate: ukDate(), contactId: contact.id, ownerId: ownerIdOf(contact),
+          note: description, subject: "Call back after website request",
+        });
+        return {};
+      }
+    }
 
     const existing = await adoptableLead(enquiry.email, leadId, config.keyField);
     if (existing) {
@@ -235,7 +255,10 @@ async function pushSalesEnquiry(
  */
 async function adoptableLead(email: string, leadId: string, keyField: string) {
   const matches = await findZohoRecordsByEmail("Leads", email, [keyField, "First_Name", "Last_Name", "Owner"]);
+  if (!matches && process.env.ZOHO_CRM_RECONCILIATION_ENABLED === "true") throw new Error("CRM_LEAD_READ_REQUIRED");
   if (!matches?.length) return null;
+  if (matches.length > 1 || matches[0].Email?.toLowerCase() !== email.trim().toLowerCase() ||
+     (matches[0][keyField] && matches[0][keyField] !== leadId)) throw new Error("CRM_LEAD_IDENTITY_REVIEW");
   const key = (match: ZohoCrmMatch) => match[keyField];
   return matches.find((match) => key(match) === leadId)
     ?? matches.find((match) => !key(match))

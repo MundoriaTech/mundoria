@@ -60,6 +60,10 @@ export async function crmSchema(module: CrmModule): Promise<CrmSchema> {
   schemas.set(module,{expires:Date.now()+15*60_000,schema}); return schema;
 }
 
+// Only a successful read of an authoritative, removable website value may clear Zoho.
+const removable = new Set(["Working_Availability", "Active_Cleaning_Services", "Cleaner_Service_Area",
+  "Onboarding_Call_At", "Assigned_Cleaner", "Cleaner_Accepted_At", "Operations_Action"]);
+
 /** Fields below come from the signed-in org's API Names screen (11 Dec 2026).
  * Runtime metadata additionally validates layout-specific picklist values. */
 export function validateCrmRecord(schema: CrmSchema, record: CrmRecord, layoutName?: string) {
@@ -81,11 +85,12 @@ export function validateCrmRecord(schema: CrmSchema, record: CrmRecord, layoutNa
   if(layout) result.Layout={id:layout.id};
   const layoutFields = new Map(layout?.sections?.flatMap(s=>s.fields??[]).map(f=>[f.api_name,f])??[]);
   for(const [key,value] of Object.entries(result)) {
-    if(value===undefined || value===null || value==='') { delete result[key]; continue; }
+    if(value===undefined || (value===null && !removable.has(key)) || value==='') { delete result[key]; continue; }
     if(key==='id' || key==='Layout') continue;
     if (layoutFields.size && !layoutFields.has(key) && !key.startsWith('Mailing_')) throw new ZohoPermanentError(`CRM_LAYOUT_FIELD_MISSING_${key}`);
     const field=layoutFields.get(key)??schema.fields.get(key);
     if(!field) throw new ZohoPermanentError(`CRM_FIELD_MISSING_${key}`);
+    if(value===null) continue;
     if(field.data_type==='integer' && typeof value === "number" && !Number.isInteger(value)) throw new ZohoPermanentError(`CRM_FIELD_PRECISION_${key}`);
     if(field.data_type==='picklist') {
       const values=field.pick_list_values??schema.fields.get(key)?.pick_list_values??[];
@@ -101,15 +106,19 @@ export async function findCrmByKey(module: CrmModule, field: string, value: stri
   if(!/^[A-Za-z_]+$/.test(field)) throw new ZohoPermanentError("CRM_INVALID_KEY");
   const escaped=value.replace(/[\\(),:]/g,'\\$&');
   const data=await crmRequest(`/${module}/search?${new URLSearchParams({criteria:`(${field}:equals:${escaped})`,per_page:'200',...(module==='Leads'?{converted:'both'}:{})})}`);
-  const rows=(data.data??[]) as CrmRecord[];
+  // Zoho's equals search can include substring matches, including other people's emails.
+  const exact = (v: unknown) => typeof v === "string" && (field === "Email"
+    ? v.trim().toLowerCase() === value.trim().toLowerCase() : v === value);
+  const rows=(data.data??[]).filter(row => exact(row[field]));
   if(data.info?.more_records || rows.length>1) throw new ZohoPermanentError("CRM_DUPLICATE_IDENTITY_REVIEW_REQUIRED");
   return rows[0]??null;
 }
 
 export function changedCrmFields(desired: CrmRecord, existing: CrmRecord) {
   return Object.fromEntries(Object.entries(desired).filter(([key,value])=>{
-    if(value==null || value==='') return false;
     const old=existing[key];
+    if(value===null) return removable.has(key) && old!=null && old!=='';
+    if(value===undefined || value==='') return false;
     if(value && typeof value==='object' && 'id' in value) return (old as {id?:string}|null)?.id!==(value as {id:string}).id;
     if(typeof value==='number') return old==null || Number(old)!==value;
     if(typeof value==='string' && /^\d{4}-\d\d-\d\dT/.test(value) && typeof old==='string') return Date.parse(value)!==Date.parse(old);
