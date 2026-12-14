@@ -7,6 +7,7 @@
 
 import { appUrl } from "@/lib/outreach/config";
 import { lifecycleCopy } from "@/lib/email/lifecycle-library";
+import { lifecycleEmailEnabled } from "@/lib/email/lifecycle-rules";
 
 export type JourneyId = "callback_request" | "abandoned_quote" | "signup_no_booking";
 
@@ -195,6 +196,15 @@ export const JOURNEYS: Record<JourneyId, { description: string; label: string; s
         copy: () => lifecycleCopy("customer.18",{},`${appUrl()}/dashboard`),
         delayMinutes: 3 * 24 * 60,
         name: "How-it-works email",
+      },
+      {
+        action: "email",
+        copy: () => lifecycleCopy("customer.19",{},bookUrl()),
+        // Day 8 after sign-up (day 1 welcome, day 4 dashboard). Sends only once
+        // customer.19 is listed in LIFECYCLE_EMAILS; otherwise skipped.
+        delayMinutes: 4 * 24 * 60,
+        name: "Before-your-cleaner-arrives email",
+        when: () => lifecycleEmailEnabled("customer.19"),
       },
     ],
   },

@@ -23,6 +23,8 @@ import {
 } from "@/lib/cleaner/onboarding-compliance";
 import { sendBrandedEmail } from "@/lib/email/send-email";
 import { syncCleanerToZoho } from "@/lib/zoho/sync-jobs";
+import { lifecycleEmailEnabled } from "@/lib/email/lifecycle-rules";
+import { sendCleanerLifecycleEmail } from "@/lib/email/lifecycle-schedule";
 import {
   createInAppNotification,
   sendOneSignalNotification,
@@ -422,7 +424,15 @@ export async function POST(
       });
     }
 
+    // A suspended cleaner restored with "approve" gets the access-restored
+    // email (lifecycle cleaner.24) instead of "You're approved".
+    const restored = action === "approve" && current?.status === "suspended" && lifecycleEmailEnabled("cleaner.24");
+    if (restored && recipient?.email) {
+      await sendCleanerLifecycleEmail("cleaner.24", recipient.email as string, (recipient.full_name as string | null) ?? "");
+    }
+
     if (
+      !restored &&
       (action === "approve" ||
         action === "reject" ||
         action === "request_info" ||

@@ -912,7 +912,8 @@ function resolveTemplate(
         preview: string(data.preview) || string(data.body).slice(0, 110),
         subject: string(data.subject) || "A quick note from Mundoria",
         title: string(data.subject) || "A quick note from Mundoria",
-        tone: "customer",
+        tone: string(data.audience) === "cleaner" ? "cleaner" : "customer",
+        signoff: string(data.audience) === "cleaner" ? "Here’s to new opportunities,\nThe Mundoria Team" : undefined,
         unsubscribeUrl: string(data.unsubscribeUrl) || undefined,
       };
     case "system.generic":
