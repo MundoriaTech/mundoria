@@ -125,7 +125,7 @@ function FreeHourCode({
           Copy this code to use at checkout
         </label>
         <Input
-          className="h-11 border-0 bg-transparent px-0 text-xl font-extrabold tracking-widest text-[#281448] focus-visible:bg-transparent md:w-32 md:border-r md:border-[#d8c5f2] md:text-2xl"
+          className="auth-inset-input h-11 border-0 bg-transparent px-0 text-xl font-extrabold tracking-widest text-[#281448] focus-visible:bg-transparent md:w-32 md:rounded-none md:border-r md:border-[#d8c5f2] md:text-2xl"
           id={codeId}
           readOnly
           ref={codeField}
@@ -205,7 +205,7 @@ function CallbackContactField({
     return (
       <label className="block min-w-0 space-y-1.5 text-sm font-medium text-[#1c133b]" htmlFor={input.id}>
         <span className="block">{label}</span>
-        <Input {...input} className="rounded-xl border-[#e4e0eb] bg-[#f6f5f8] font-normal" />
+        <Input {...input} className="auth-inset-input rounded-xl border-[#e4e0eb] !bg-[#f6f5f8] font-normal" />
       </label>
     );
   }
