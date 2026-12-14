@@ -1,5 +1,6 @@
 import * as Sentry from "@sentry/nextjs";
 
+import { bookingsReady, syncOnboardingCall } from "@/lib/zoho/onboarding-call";
 import { alertAdmins } from "@/lib/notifications/admin";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { loadCleanerSnapshot } from "@/lib/zoho/cleaner-snapshot";
@@ -42,6 +43,7 @@ type Person = { email: string; fullName: string; phone?: string | null; userId?:
 export type ZohoSyncJob =
   | { kind: "crm_record"; payload: { entityType: CrmEntity; entityId: string } }
   /** Re-send the cleaner's whole Recruit picture (latest state wins). */
+  | { kind: "onboarding_call"; payload: { cleanerId: string } }
   | { kind: "cleaner_snapshot"; payload: { cleanerId: string } }
   /** A cleaner account deleted in Mundoria: close the candidate. */
   | { kind: "candidate_closed"; payload: { person: Person; reason: string } }
@@ -81,6 +83,7 @@ class Skip extends Error {}
 
 function dedupeKeyFor(job: ZohoSyncJob) {
   if (job.kind === "crm_record") return `crm:${job.payload.entityType}:${job.payload.entityId}`;
+  if (job.kind === "onboarding_call") return `call:${job.payload.cleanerId}`;
   if (job.kind === "cleaner_snapshot") return `cleaner:${job.payload.cleanerId}`;
   if (job.kind === "sales_lead_status") return `sales-lead:${job.payload.leadId}`;
   if (job.kind === "sales_lead_create") return `sales-lead-create:${job.payload.leadId}`;
@@ -88,6 +91,7 @@ function dedupeKeyFor(job: ZohoSyncJob) {
 }
 
 function configuredFor(kind: ZohoSyncJob["kind"]) {
+  if (kind === "onboarding_call") return bookingsReady();
   return kind === "cleaner_snapshot" || kind === "candidate_closed" ? isZohoRecruitConfigured() : isZohoCrmConfigured();
 }
 
@@ -140,6 +144,8 @@ async function persist(job: ZohoSyncJob): Promise<JobRow | null> {
       .update({ next_attempt_at: leaseUntil(), payload: job.payload, version })
       .eq("id", open.id)
       .eq("version", Number(open.version ?? 0))
+      .is("completed_at", null)
+      .is("failed_at", null)
       .select("id")
       .maybeSingle();
     if (taken) {
@@ -190,6 +196,8 @@ export async function drainZohoSyncJobs(limit = 30) {
   const deadline = Date.now() + 150_000;
   const nowIso = new Date().toISOString();
   let due = admin.from(TABLE).select("id,kind,payload,attempts,version");
+  if (!bookingsReady()) due = due.neq("kind","onboarding_call");
+  if (!isZohoRecruitConfigured()) due = due.not("kind", "in", "(cleaner_snapshot,candidate_closed)");
   if (!crmReconciliationEnabled()) due = due.neq("kind", "crm_record");
   const { data, error } = await due
     .is("completed_at", null)
@@ -202,7 +210,7 @@ export async function drainZohoSyncJobs(limit = 30) {
   for (const row of data ?? []) {
     if (Date.now() > deadline) break; // Leave unclaimed jobs for the next heartbeat.
     // Lease it only if nobody else did since the read (overlapping runs).
-    const { data: leased } = await admin
+    const { data: leased, error: leaseError } = await admin
       .from(TABLE)
       .update({ next_attempt_at: new Date(Date.now() + LEASE_MS).toISOString() })
       .eq("id", row.id)
@@ -211,6 +219,7 @@ export async function drainZohoSyncJobs(limit = 30) {
       .is("completed_at", null)
       .select("id")
       .maybeSingle();
+    if (leaseError) throw new Error("ZOHO_QUEUE_LEASE_FAILED");
     if (!leased) continue;
     const result = await runJob({
       attempts: Number(row.attempts ?? 0),
@@ -306,6 +315,10 @@ async function perform(job: ZohoSyncJob) {
   switch (job.kind) {
     case "crm_record": {
       await syncCrmEntity(job.payload.entityType, job.payload.entityId);
+      return;
+    }
+    case "onboarding_call": {
+      await syncOnboardingCall(job.payload.cleanerId);
       return;
     }
     case "cleaner_snapshot": {

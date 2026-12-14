@@ -550,9 +550,8 @@ export async function changeZohoEmail(previousEmail: string, nextEmail: string) 
  * Sales the person asked again). Each part soft-fails on its own so a missing
  * Notes or Tasks scope never blocks the lead update or causes a retry.
  */
-export async function flagZohoRepeatEnquiry(input: {
+export async function flagZohoRepeatEnquiry(input: ({ leadId: string; contactId?: never } | { contactId: string; leadId?: never }) & {
   dueDate: string;
-  leadId: string;
   note: string;
   ownerId?: string | null;
   subject: string;
@@ -563,7 +562,8 @@ export async function flagZohoRepeatEnquiry(input: {
     Authorization: `Zoho-oauthtoken ${token.accessToken}`,
     "Content-Type": "application/json",
   };
-  const leadPath = `${token.apiDomain}/crm/v8/Leads/${encodeURIComponent(input.leadId)}`;
+  const parent = input.contactId ? "Contacts" : "Leads";
+  const leadPath = `${token.apiDomain}/crm/v8/${parent}/${encodeURIComponent(input.contactId ?? input.leadId!)}`;
   try {
     const response = await zohoFetch(`${leadPath}/Notes`, {
       body: JSON.stringify({ data: [{ Note_Content: input.note.slice(0, 2000), Note_Title: input.subject.slice(0, 120) }] }),
@@ -578,14 +578,14 @@ export async function flagZohoRepeatEnquiry(input: {
     const response = await zohoFetch(`${token.apiDomain}/crm/v8/Tasks`, {
       body: JSON.stringify({
         data: [{
-          $se_module: "Leads",
+          ...(input.contactId ? { Who_Id: { id: input.contactId } } :
+            { $se_module: "Leads", What_Id: { id: input.leadId } }),
           Description: input.note.slice(0, 2000),
           Due_Date: input.dueDate,
           ...(input.ownerId ? { Owner: { id: input.ownerId } } : {}),
           Priority: "High",
           Status: "Not Started",
           Subject: input.subject.slice(0, 120),
-          What_Id: { id: input.leadId },
         }],
       }),
       headers,

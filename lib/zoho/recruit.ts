@@ -144,6 +144,24 @@ async function getAccessToken(): Promise<CachedToken | null> {
   return cachedToken;
 }
 
+// Only enable automatic routing for a verified opening. Never publish a job,
+// move an applicant to a hiring stage or contact them as part of this call.
+export async function associateCleanerApplication(candidateId: string, opening: string) {
+  if (!/^\d+$/.test(candidateId) || !/^\d+$/.test(opening)) throw new ZohoPermanentError("RECRUIT_INVALID_OPENING_OR_CANDIDATE");
+  const token = await getAccessToken();
+  if (!token) throw new ZohoPermanentError("RECRUIT_NOT_CONFIGURED");
+  const response = await zohoFetch(`${token.apiDomain}/recruit/v2/Candidates/actions/associate`, {
+    method: "PUT",
+    headers: { Authorization: `Zoho-oauthtoken ${token.accessToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({data:[{ids:[candidateId],jobids:[opening]}]}),
+  });
+  if (response.status === 401) cachedToken = null;
+  const result = await readZohoRecordResult(response);
+  if ((response.ok && result.status === "success" && result.code === "SUCCESS") || result.code === "ALREADY_ASSOCIATED") return;
+  const message = `RECRUIT_ASSOCIATION_${zohoErrorCode(result.code)}`;
+  throw isPermanentZohoCode(result.code) ? new ZohoPermanentError(message) : new Error(message);
+}
+
 async function upsertCandidate(record: Record<string, unknown>) {
   const token = await getAccessToken();
   if (!token) return null;
@@ -260,10 +278,19 @@ export async function upsertZohoCandidateStrict(
     const { response, result } = outcome;
     if (response.ok && result.status === "success" && result.details?.id) {
       if (dropped.length) Sentry.captureMessage(`Zoho Recruit rejected candidate fields: ${dropped.join(", ")}`, "warning");
+      const opening = process.env.ZOHO_RECRUIT_CLEANER_OPENING_ID?.trim();
+      if (opening && record.Application_Reference && record.Mundoria_User_ID &&
+        ![RECRUIT_LIFECYCLE.rejected, RECRUIT_LIFECYCLE.activeCleaner, RECRUIT_LIFECYCLE.onHold].some(stage => stage === record.Cleaner_Lifecycle_Stage)) {
+        await associateCleanerApplication(result.details.id, opening);
+      }
       return result.details.id;
     }
     const rejected = result.details?.api_name;
     if (result.status === "error" && rejected && rejected in record && !(rejected in identity)) {
+      if (["Application_Reference", "Mundoria_User_ID", "Cleaner_Availability", "Onboarding_Call_At",
+        "Onboarding_Call_Status", "Service_Areas", "Cleaning_Specialities"].includes(rejected)) {
+        throw new ZohoPermanentError(`RECRUIT_REQUIRED_FIELD_${rejected}`);
+      }
       dropped.push(rejected);
       const { [rejected]: _omit, ...rest } = record;
       void _omit;

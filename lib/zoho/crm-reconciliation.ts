@@ -1,3 +1,4 @@
+import { readReceipt } from "@/lib/zoho/payment-receipt";
 import { createHash } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { bookingServiceName } from "@/lib/customer/services";
@@ -15,7 +16,14 @@ export async function enqueueCrmRecord(entityType:CrmEntity,entityId:string) {
 }
 export async function enqueueDailyCrmPage() {
   if(!crmReconciliationEnabled()) return {enabled:false};
-  return check(await createAdminClient().rpc('enqueue_daily_crm_page',{p_limit:100}),'RECONCILIATION');
+  // Do not add 100 backfill jobs per tick to a worker draining at most 30.
+  const db = createAdminClient();
+  const pending = await db.from('zoho_sync_jobs').select('id',{head:true,count:'exact'})
+    .eq('kind','crm_record').is('failed_at',null).is('completed_at',null).lte('next_attempt_at',new Date().toISOString());
+  if (pending.error) throw new Error('CRM_SOURCE_QUEUE_DEPTH');
+  const room = 20 - (pending.count ?? 0);
+  if (room <= 0) return {enabled:true,waitingForQueue:true};
+  return check(await db.rpc('enqueue_daily_crm_page',{p_limit:room}),'RECONCILIATION');
 }
 async function allRows(table:string,columns:string,field:string,value:string) {
   const admin=createAdminClient(); const rows:SourceRow[]=[];
@@ -30,6 +38,7 @@ async function leadFor(p:SourceRow) {
   return byId??check(await db.from('leads').select('id,email,do_not_contact,status,utm_source,utm_medium,utm_campaign').eq('email',p.email).maybeSingle(),'LEAD');
 }
 async function getRemote(module:CrmModule,key:string,id:string,email?:string) {
+  if (!id) throw new ZohoPermanentError('CRM_EMPTY_IDENTITY');
   const schema=await crmSchema(module);
   if(!schema.fields.get(key)?.unique) throw new ZohoPermanentError(`CRM_KEY_NOT_UNIQUE_${key}`);
   let remote=await findCrmByKey(module,key,id);
@@ -98,14 +107,19 @@ async function syncEntity(entityType:CrmEntity,entityId:string):Promise<{id?:str
     const consent=lead?check(await db.from('lead_consents').select('granted,basis,captured_at').eq('lead_id',lead.id).eq('channel','email').in('basis',['opt_in','withdrawn']).order('captured_at',{ascending:false}).limit(1).maybeSingle(),'CONSENT'):null;
     const bookings=await allRows('bookings','id,created_at,status,payment_status,amount_total,scheduled_date,actual_end_time,cleaner_id',p.role==='cleaner'?'cleaner_id':'customer_id',p.id);
     bookings.sort((a,b)=>a.created_at.localeCompare(b.created_at));
-    const cleaner=p.role==='cleaner'?check(await db.from('cleaner_profiles').select('status,onboarding_complete,id_document_status,right_to_work_status,dbs_document_status,insurance_status,utr_document_status,headshot_status,interview_status,skills_exam_passed,dbs_verified,insurance_expiry_date,right_to_work_expires_on,application_reference').eq('id',p.id).maybeSingle(),'CLEANER'):null;
-    const areas=p.role==='cleaner'?await allRows('cleaner_working_areas','id,postcode_prefix','cleaner_id',p.id):[];
+    const cleaner=p.role==='cleaner'?check(await db.from('cleaner_profiles').select('status,onboarding_complete,id_document_status,right_to_work_status,dbs_document_status,insurance_status,utr_document_status,headshot_status,interview_status,interview_scheduled_at,skills_exam_passed,dbs_verified,insurance_expiry_date,right_to_work_expires_on,application_reference').eq('id',p.id).maybeSingle(),'CLEANER'):null;
+    const [areas, slots, absences, services] = p.role === 'cleaner' ? await Promise.all([
+      allRows('cleaner_working_areas','id,postcode_prefix','cleaner_id',p.id),
+      allRows('cleaner_availability','id,day_of_week,start_time,end_time,is_available','cleaner_id',p.id),
+      allRows('cleaner_absences','id,starts_on,ends_on','cleaner_id',p.id),
+      allRows('cleaner_services','id,service_type,is_active','cleaner_id',p.id),
+    ]) : [[], [], [], []];
     const address=check(await db.from('addresses').select('postcode,city').eq('customer_id',p.id).order('is_default',{ascending:false}).limit(1).maybeSingle(),'ADDRESS');
     const complaints=check(await db.from('support_cases').select('id').eq(p.role==='cleaner'?'cleaner_id':'customer_id',p.id).in('status',['open','pending_customer','pending_internal']).limit(1),'COMPLAINTS');
     const docStates=cleaner?['id_document_status','right_to_work_status','headshot_status','utr_document_status','dbs_document_status','insurance_status'].map(k=>(cleaner as SourceRow)[k]):[];
     const accepted = p.role === 'cleaner' ? await allRows('cleaner_job_responses','id,response,responded_at','cleaner_id',p.id) : [];
-    const approvedResponses = accepted.filter(r => r.response === 'accepted').sort((a,b) => a.responded_at.localeCompare(b.responded_at));
-    const payouts = p.role === 'cleaner' ? await allRows('payouts','id,status,amount,created_at','cleaner_id',p.id) : [];
+    const approvedResponses = accepted.filter(r => r.response === 'accepted' && r.responded_at).sort((a,b) => a.responded_at.localeCompare(b.responded_at));
+    const payouts = p.role === 'cleaner' ? await allRows('payouts','id,status,net_amount,created_at','cleaner_id',p.id) : [];
     payouts.sort((a,b) => a.created_at.localeCompare(b.created_at));
     const lastPayout = payouts.at(-1);
     const latest = bookings.at(-1);
@@ -116,22 +130,27 @@ async function syncEntity(entityType:CrmEntity,entityId:string):Promise<{id?:str
     const latestDraft = p.role === 'customer' ? check(await db.from('booking_drafts').select('id,updated_at,completed_booking_id').eq('user_id',p.id).is('completed_booking_id',null).order('updated_at',{ascending:false}).limit(1).maybeSingle(),'LATEST_DRAFT') : null;
     const abandoned = latestDraft && Date.now()-Date.parse(latestDraft.updated_at)>24*60*60_000 && (!latest || latest.created_at < latestDraft.updated_at);
 
-    const desired=contactSnapshot(p,{...identity,lead,consent,cleaner,areas:areas.map(a=>a.postcode_prefix).filter(Boolean),address,
+    const desired=contactSnapshot(p,{...identity,lead,consent,cleaner,
+      availability:slots,absences:absences.filter(a=>a.ends_on>=today),services:services.filter(s=>s.is_active).map(s=>s.service_type),
+      areas:areas.map(a=>a.postcode_prefix).filter(Boolean),address,
       completed:bookings.filter(b=>b.status==='completed').sort((a,b)=>String(a.actual_end_time ?? '').localeCompare(String(b.actual_end_time ?? ''))),firstBooking:bookings[0],lastBooking:bookings.at(-1),complaintOpen:(complaints??[]).length>0,
       documentStatus:docStates.length ? documentsApproved ?'Approved':docStates.some(v=>v==='rejected')?'Rejected':docStates.every(v=>['uploaded','submitted','verified'].includes(v)) && documentsCurrent?'Submitted':'Pending' : undefined,
       cancelledCount:bookings.filter(b=>b.status==='cancelled').length, acceptedCount:approvedResponses.length,firstAccepted:approvedResponses[0]?.responded_at,
       payoutStatus:lastPayout?({pending:'Pending',processing:'Processing',paid:'Paid',failed:'On Hold'} as Record<string,string>)[lastPayout.status]:undefined,
-      totalEarnings:payouts.filter(x=>x.status==='paid').reduce((n,x)=>n+Number(x.amount)/100,0),
+      totalEarnings:payouts.filter(x=>x.status==='paid').reduce((n,x)=>n+Number(x.net_amount)/100,0),
       bookingStatus:abandoned?'Abandoned':latest?bookingStatus(latest,Boolean(latestAcceptance?.responded_at)):undefined},remote);
     // Internal accounts never enter the marketing audience, even if somebody
     // ticked a consent box. An existing Contact is suppressed, not deleted.
     return saveRecord(entityType,entityId,'Contacts','Mundoria_User_ID',desired,remote,p.role==='cleaner'?'Cleaner':'Customer');
   }
   if(entityType==='booking') {
-    const b=check(await db.from('bookings').select('id,booking_reference,customer_id,cleaner_id,address_id,service_type,status,scheduled_date,scheduled_start_time,created_at,actual_start_time,actual_end_time,payment_captured_at,payment_preauth_failed_at,payment_capture_failed_at,stripe_payment_intent_id,amount_total,payment_status,estimated_duration_hours,is_recurring,recurrence_pattern,cancelled_at,cancelled_by,schedule_changed_at,created_by_admin').eq('id',entityId).maybeSingle(),'BOOKING');
+    const b=check(await db.from('bookings').select('id,booking_reference,customer_id,cleaner_id,address_id,service_type,status,scheduled_date,scheduled_start_time,created_at,actual_start_time,actual_end_time,payment_captured_at,payment_preauth_failed_at,payment_capture_failed_at,stripe_payment_intent_id,amount_total,payment_status,estimated_duration_hours,is_recurring,recurrence_pattern,cancelled_at,cancelled_by,schedule_changed_at').eq('id',entityId).maybeSingle(),'BOOKING');
     if(!b) return {outcome:'missing_source'};
-    const p=check(await db.from('profiles').select('id,email,role').eq('id',b.customer_id).single(),'BOOKING_CUSTOMER');
+    const p=check(await db.from('profiles').select('id,email,role,stripe_customer_id').eq('id',b.customer_id).single(),'BOOKING_CUSTOMER');
     if(!p || !maySyncZohoEmail(p.email)) return {outcome:'excluded_preview_or_test'};
+    // An admin-created profile does not prove this specific booking was assisted.
+    const draftOrigin = check(await db.from('booking_drafts').select('prepared_by')
+      .eq('completed_booking_id',b.id).limit(1).maybeSingle(),'BOOKING_ORIGIN');
     const {remote}=await getRemote('Deals','Booking_Reference',b.booking_reference);
     if (!remote) {
       const legacy = await findCrmByKey('Deals','Deal_Name',`MUN-${b.id.replaceAll('-','').slice(0,6).toUpperCase()}`);
@@ -139,26 +158,24 @@ async function syncEntity(entityType:CrmEntity,entityId:string):Promise<{id?:str
     }
     const customer=await syncCrmEntity('contact',b.customer_id);
     const cleaner=b.cleaner_id?await syncCrmEntity('contact',b.cleaner_id):null;
-    const accepted=b.cleaner_id?check(await db.from('cleaner_job_responses').select('responded_at').eq('booking_id',b.id).eq('cleaner_id',b.cleaner_id).eq('response','accepted').maybeSingle(),'ACCEPTANCE'):null;
+    if (!customer.id) return {outcome:'excluded_customer'};
+    if (b.cleaner_id && !cleaner?.id) throw new ZohoPermanentError('CRM_CLEANER_LINK_UNRESOLVED');
+    const response=b.cleaner_id?check(await db.from('cleaner_job_responses').select('response,responded_at,expires_at').eq('booking_id',b.id).eq('cleaner_id',b.cleaner_id).maybeSingle(),'ACCEPTANCE'):null;
+    const terms = b.payment_status === 'released' && b.stripe_payment_intent_id
+      ? check(await db.from('zoho_booking_terms').select('intent_id,booking_id,booking_reference,customer_id,service_type,recurring,hours,amount_pence')
+        .eq('booking_id',b.id).eq('intent_id',b.stripe_payment_intent_id).maybeSingle(),'TERMS') : null;
+    const receipt = terms ? await readReceipt(terms.intent_id) : null;
     const review=check(await db.from('ratings').select('overall_score,created_at').eq('booking_id',b.id).maybeSingle(),'REVIEW');
-    const address=check(await db.from('addresses').select('postcode').eq('id',b.address_id).maybeSingle(),'POSTCODE');
+    const address=b.address_id?check(await db.from('addresses').select('postcode').eq('id',b.address_id).maybeSingle(),'POSTCODE'):null;
     const cancelRole=b.cancelled_by?check(await db.from('profiles').select('role').eq('id',b.cancelled_by).maybeSingle(),'CANCELLATION'):null;
     const items=check(await db.from('payout_items').select('payout_id,transferred_at').eq('booking_id',b.id),'PAYOUT_ITEMS')??[];
     const payoutIds=Array.from(new Set(items.map(x=>x.payout_id)));
     const paid=payoutIds.length?check(await db.from('payouts').select('status,processed_at').in('id',payoutIds).eq('status','paid').order('processed_at',{ascending:false}).limit(1).maybeSingle(),'PAYOUT_SENT'):null;
-    const desired=bookingSnapshot(b,{customerId:customer.id,cleanerId:cleaner?.id,acceptedAt:accepted?.responded_at,
+    const desired=bookingSnapshot(b,{preparedByAdmin:Boolean(draftOrigin?.prepared_by),customerId:customer.id,cleanerId:cleaner?.id,response,terms,receipt,payer:p.stripe_customer_id,
+      acceptedAt:response?.response === 'accepted' ? response.responded_at : null,
       review,postcode:address?.postcode,lead:await leadFor(p),internal:internalAccount(p.email,p.role),
       serviceName:bookingServiceName(b),cancelledBy:cancelRole?.role?String(cancelRole.role).replace(/^./,c=>c.toUpperCase()):undefined,
       milestones:state?.milestones??{},payoutSentAt:paid?.processed_at});
-    if(!customer.id) return {outcome:'excluded_customer'};
-    // Null source fields are normally preserved. An explicitly unassigned
-    // cleaner is an authoritative relationship removal, not missing data.
-    if (!b.cleaner_id && remote?.Assigned_Cleaner) {
-      await crmRequest(`/Deals/${remote.id}`,'PUT',{data:[{Assigned_Cleaner:null}],...SILENT_WRITE},false,typeof remote.Modified_Time==='string'?remote.Modified_Time:undefined);
-      remote.Assigned_Cleaner=null;
-      // Re-read the optimistic lock after that relationship-only update.
-      const refreshed=await crmRequest(`/Deals/${remote.id}`); Object.assign(remote,refreshed.data?.[0]);
-    }
     return saveRecord(entityType,entityId,'Deals','Booking_Reference',desired,remote);
   }
   if(entityType==='lead') {
@@ -169,6 +186,7 @@ async function syncEntity(entityType:CrmEntity,entityId:string):Promise<{id?:str
     const {remote}=await getRemote('Leads','Mundoria_Prospect_ID',l.id,l.email);
     if (remote?.['$converted'] === true || remote?.Converted === true) return {id:remote.id,outcome:'converted_lead_preserved'};
     if(!remote && (!l.callback_requested_at || l.profile_id || internalAccount(l.email))) return {outcome:'registered_contact_not_new_lead'};
+    if (!remote && await findCrmByKey('Contacts','Email',l.email)) return {outcome:'existing_contact_preserved'};
     if (!remote) {
       const intake = check(await db.from('zoho_sales_intake').select('completed_at').eq('lead_id',l.id).maybeSingle(),'CALLBACK_INTAKE');
       if (intake && !intake.completed_at) throw new CrmRetryError('CRM_CALLBACK_INTAKE_PENDING');

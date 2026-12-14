@@ -60,6 +60,33 @@ test('CRM migration: transactional events, duplicate coalescing, checkpoint resu
   assert.ok(next>cursor,'Next invocation resumes after the saved cursor');
   for(let n=0;n<15;n++) await db.exec('select enqueue_daily_crm_page(2)');
   assert.equal(await count('select count(*) n from zoho_crm_reconcile_runs where finished_at is not null'),1);
+  await db.exec(`
+    alter table cleaner_profiles add column interview_scheduled_at timestamptz, add column interview_status text,
+      add column application_reference text, add column onboarding_complete boolean;
+    create table cleaner_absences(id uuid primary key, cleaner_id uuid);
+    alter table bookings add column stripe_payment_intent_id text, add column service_type text,
+      add column is_recurring boolean, add column payment_status text, add column estimated_duration_hours numeric,
+      add column amount_total integer;
+  `);
+  for (const file of ["20261214160000_zoho_cleaner_schedules","20261214161000_zoho_booking_evidence","20261214162000_zoho_onboarding_calls"]) {
+    await db.exec(await readFile(new URL(`../../supabase/migrations/${file}.sql`,import.meta.url),'utf8'));
+  }
+  await db.query("insert into cleaner_profiles(id,interview_status) values ($1,'awaiting')",[id(2)]);
+  await db.query("update cleaner_profiles set interview_scheduled_at = now() where id=$1",[id(2)]);
+  await db.query("insert into cleaner_availability values ($1,$2)",[id(100),id(2)]);
+  await db.query("delete from cleaner_availability where id=$1",[id(100)]);
+  await db.query("insert into cleaner_absences values ($1,$2)",[id(101),id(2)]);
+  await db.query("delete from cleaner_absences where id=$1",[id(101)]);
+  assert.equal(await count("select count(*) n from zoho_sync_jobs where kind='cleaner_snapshot'"),1);
+  assert.equal(await count("select count(*) n from zoho_sync_jobs where kind='onboarding_call'"),1);
+  assert.equal((await db.query<{allowed:boolean}>("select has_table_privilege('authenticated','public.zoho_onboarding_calls','SELECT') allowed")).rows[0].allowed,false);
+  assert.equal(await count("select version n from zoho_sync_jobs where kind='cleaner_snapshot'"),5);
+  assert.equal(await count("select count(*) n from zoho_sync_jobs where kind='cleaner_snapshot' and payload ? 'cleanerId'"),1);
+  await db.query("update bookings set service_type='regular',estimated_duration_hours=2.5,amount_total=5150,payment_status='held',stripe_payment_intent_id='pi_test' where id=$1",[id(3)]);
+  await db.query("update bookings set estimated_duration_hours=3, payment_status='released',stripe_payment_intent_id='pi_test' where id=$1",[id(3)]);
+  assert.equal(await count("select hours n from zoho_booking_terms"),2.5,"Frozen terms survive an edit");
+  assert.equal(await count("select count(*) n from zoho_booking_terms"),1);
+  assert.equal((await db.query<{allowed:boolean}>("select has_table_privilege('authenticated','public.zoho_booking_terms','SELECT') allowed")).rows[0].allowed,false);
   await db.query('delete from profiles where id=$1',[id(1)]);
   assert.equal(await count("select count(*) n from zoho_crm_records where deleted_at is not null"),1,'Deletion retains a CRM tombstone');
   assert.equal(await count("select count(*) n from zoho_sync_jobs where payload::text like '%@%'"),0,'Outbox contains IDs, never contact details or secrets');

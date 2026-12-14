@@ -1,3 +1,5 @@
+import { operationsAction, paymentCheck } from "@/lib/zoho/booking-check";
+import { activeServices, appointmentFields, workingAvailability } from "@/lib/zoho/cleaner-schedule";
 import { isDeliverableEmail } from "@/lib/email/deliverable";
 import { bookingStartUtc } from "@/lib/payments/uk-schedule";
 import { ukDate, zohoDateTime } from "@/lib/zoho/mapping";
@@ -46,7 +48,10 @@ export function contactSnapshot(p: SourceRow, extra: SourceRow, remote?: CrmReco
       Onboarding_Status: c.status === "certified" || c.status === "active" ? "Completed" : c.onboarding_complete || c.application_reference ? "In Progress" : "Incomplete",
       Document_Verification_Status: extra.documentStatus,
       Signup_Date: crmDate(c.application_submitted_at),
-      Cleaner_Service_Area: extra.areas?.join(", ").slice(0, 255) || undefined,
+      ...(extra.cleaner ? appointmentFields(c) : {}),
+      Working_Availability: extra.availability ? workingAvailability(extra.availability, extra.absences) : undefined,
+      Active_Cleaning_Services: extra.services ? activeServices(extra.services).join(", ") || null : undefined,
+      Cleaner_Service_Area: extra.areas ? [...extra.areas].sort().join(", ").slice(0, 255) || null : undefined,
       Completed_Bookings: completed.length, Last_Completed_Booking_Date: crmDate(completed.at(-1)?.actual_end_time),
       Last_Job_Date: crmDate(extra.lastBooking?.scheduled_date),
       Cancelled_Bookings: extra.cancelledCount, Bookings_Accepted: extra.acceptedCount,
@@ -62,15 +67,18 @@ export function contactSnapshot(p: SourceRow, extra: SourceRow, remote?: CrmReco
     }),
   };
 }
-export function bookingStatus(b: SourceRow, accepted: boolean) {
+export function bookingStatus(b: SourceRow, accepted: boolean, paid = false) {
   if (b.status === "cancelled") return "Cancelled";
   if (b.status === "completed") return "Completed";
   if (["in_progress", "awaiting_customer_confirmation"].includes(b.status)) return "In Progress";
-  return accepted ? "Cleaner Assigned" : "Booking Received";
+  if (b.cleaner_id && accepted && paid) return "Booking Confirmed";
+  return b.cleaner_id ? "Cleaner Assigned" : "Booking Received";
 }
 export function bookingSnapshot(b: SourceRow, extra: SourceRow): CrmRecord {
-  const status = bookingStatus(b, Boolean(extra.acceptedAt));
-  const payment = b.payment_status === "released" ? "Paid" : b.payment_status === "refunded" ? "Refunded" : b.payment_status === "held" ? "Card Authorised" : b.payment_preauth_failed_at || b.payment_capture_failed_at ? "Failed" : "Pending";
+  const check = paymentCheck(b,extra.terms,extra.receipt,extra.payer);
+  const accepted = Boolean(b.cleaner_id && extra.acceptedAt);
+  const status = bookingStatus(b, accepted, check.status === "Paid");
+  const action = operationsAction(b, check, accepted, extra.response);
   const start = bookingStartUtc(b.scheduled_date, b.scheduled_start_time);
   // Preserve existing sales stages. Booking Status is the operational lifecycle;
   // Stage represents open / won / lost for the standard Deals reporting model.
@@ -81,12 +89,13 @@ export function bookingSnapshot(b: SourceRow, extra: SourceRow): CrmRecord {
     Scheduled_Cleaning_Date: start ? zohoDateTime(start) : undefined, Closing_Date: b.scheduled_date,
     Service_Type: extra.serviceName, Customer: extra.customerId ? { id: extra.customerId } : undefined,
     Contact_Name: extra.customerId ? { id: extra.customerId } : undefined,
-    Assigned_Cleaner: extra.cleanerId ? { id: extra.cleanerId } : undefined,
-    Booking_Source: b.created_by_admin ? "Admin" : "Website", Booking_Channel: b.created_by_admin ? "Admin" : "Web",
+    Assigned_Cleaner: extra.cleanerId ? { id: extra.cleanerId } : b.cleaner_id === null ? null : undefined,
+    Booking_Source: extra.preparedByAdmin ? "Admin" : "Website", Booking_Channel: extra.preparedByAdmin ? "Admin" : "Web",
     UTM_Source: extra.lead?.utm_source, UTM_Medium: extra.lead?.utm_medium, UTM_Campaign: extra.lead?.utm_campaign,
     Currency: "GBP", Amount: b.amount_total == null ? undefined : Number(b.amount_total) / 100,
     Price_Quoted: b.amount_total == null ? undefined : Number(b.amount_total) / 100,
-    Payment_Reference: b.stripe_payment_intent_id, Payment_Status: payment,
+    Payment_Reference: b.stripe_payment_intent_id, Payment_Status: check.status, Payment_Check: check.reason,
+    Operations_Action: action, Needs_Intervention: Boolean(action),
     Hours_Booked: b.estimated_duration_hours == null ? undefined : Number(b.estimated_duration_hours),
     Frequency: b.is_recurring ? ({ weekly: "Weekly", fortnightly: "Fortnightly", monthly: "Monthly" } as Record<string, string>)[b.recurrence_pattern] ?? "Other" : "One-off",
     Cancelled_By: extra.cancelledBy === "Admin" ? "Mundoria" : extra.cancelledBy, Cancelled_At: crmInstant(b.cancelled_at),
@@ -96,7 +105,7 @@ export function bookingSnapshot(b: SourceRow, extra: SourceRow): CrmRecord {
     Review_Rating: extra.review?.overall_score == null ? undefined : Number(extra.review.overall_score),
     Review_Submitted_At: crmInstant(extra.review?.created_at), Started_At: crmInstant(b.actual_start_time),
     Completed_At: b.status === "completed" ? crmInstant(b.actual_end_time) : undefined,
-    Payment_Taken_At: crmInstant(b.payment_captured_at), Cleaner_Accepted_At: crmInstant(extra.acceptedAt),
+    Payment_Taken_At: crmInstant(b.payment_captured_at), Cleaner_Accepted_At: accepted ? crmInstant(extra.acceptedAt) : b.cleaner_id === undefined ? undefined : null,
     Payout_Processing_At: crmInstant(extra.milestones?.Payout_Processing_At), Payout_Sent_At: crmInstant(extra.payoutSentAt),
     Postcode_Area: extra.postcode?.trim().split(/\s+/)[0], Is_Internal_Test: extra.internal === true,
   };
