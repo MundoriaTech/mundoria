@@ -119,6 +119,11 @@ import {
   freeHourCodeVisitEligible,
   isFreeHourPromoCode,
 } from "@/lib/bookings/first-visit-offer";
+import { RecurringBookingCalendar } from "@/components/customer/recurring-booking-calendar";
+import { BookingSelectionPrompt } from "@/components/customer/booking-selection-prompt";
+import {
+  customVisitDateIssue, customVisitDates, isStandardVisitCadence, type StandardVisitCadence,
+} from "@/lib/bookings/custom-visit-dates";
 import { SETUP_FEE_PER_HOUR_PENCE, setupFeeForHours } from "@/lib/bookings/setup-fee";
 import { rememberSignupEmail } from "@/lib/auth/signup-email-pending";
 import {
@@ -620,6 +625,7 @@ export function BookingWizard({
       durationHours: draft.estimatedDurationHours,
       isRecurring: draft.isRecurring,
       recurrencePattern: draft.recurrencePattern,
+      customRecurrenceDates: draft.customRecurrenceDates,
       serviceType: draft.serviceType ?? "",
     });
   const freeHourCodeNeedsValidation = usingFreeHourCode && !appliedFreeHourCode;
@@ -635,7 +641,9 @@ export function BookingWizard({
     )
       ? FIRST_VISIT_OFFER_FREE_HOURS
       : 0;
-  const breakdownWithGift = (offerFreeHours: number) =>
+  const pickedDates = customVisitDates(draft);
+  const showChosenDates = pickedDates.length > 0;
+  const breakdownWithGift = (offerFreeHours: number, date = draft.scheduledDate) =>
     pricedServiceType &&
     selectedStandard &&
     hasPropertySizing &&
@@ -646,7 +654,7 @@ export function BookingWizard({
           selectedStandard,
           draft.selectedAddOns,
           {
-            date: draft.scheduledDate,
+            date,
             time: draft.scheduledTime,
           },
           {
@@ -664,8 +672,13 @@ export function BookingWizard({
       : null;
   const priceBreakdown = breakdownWithGift(appliedOfferHours);
   // Later visits in a regular series: no free hour, so no supplies for it.
-  const followingBreakdown =
-    appliedOfferHours > 0 ? breakdownWithGift(0) : priceBreakdown;
+  const followingBreakdown = showChosenDates
+    ? breakdownWithGift(0, pickedDates[0])
+    : appliedOfferHours > 0 ? breakdownWithGift(0) : priceBreakdown;
+  const chosenVisitEstimates = pickedDates.map(date => ({
+    date,
+    amount: draft.scheduledTime ? breakdownWithGift(0, date)?.totalPence ?? null : null,
+  }));
   const addOnPriceContext =
     pricedServiceType && selectedStandard
       ? {
@@ -1713,7 +1726,10 @@ export function BookingWizard({
     key: K,
     value: BookingDraft[K],
   ) {
-    setDraft((current) => ({ ...current, [key]: value }));
+    setDraft((current) => {
+      const scheduleChanged = (key === "scheduledDate" || key === "recurrencePattern") && current[key] !== value;
+      return { ...current, [key]: value, ...(scheduleChanged ? { customRecurrenceDates: [] } : {}) };
+    });
     if (
       key === "promoCode" ||
       key === "scheduledDate" ||
@@ -1730,9 +1746,13 @@ export function BookingWizard({
       key === "otherRoomTypes" ||
       key === "officeSpaces"
     ) {
+      const sameFreeHourOffer = key === "recurrencePattern" && draft.serviceType === "regular" &&
+        draft.isRecurring && isFreeHourPromoCode(draft.promoCode) &&
+        (draft.recurrencePattern === "custom" || isStandardVisitCadence(draft.recurrencePattern)) &&
+        (value === "custom" || isStandardVisitCadence(value));
       promoRequestRef.current += 1;
       setPromoAmount(null);
-      setFreeHourPromoValidated(false);
+      if (!sameFreeHourOffer) setFreeHourPromoValidated(false);
       setPromoFeedback(null);
     }
   }
@@ -1914,6 +1934,7 @@ export function BookingWizard({
           draft.estimatedDurationHours != null &&
           draft.estimatedDurationHours >= 1 &&
           frequencyChoiceSatisfied(draft) &&
+          !customVisitDateIssue(draft) &&
           Boolean(draft.scheduledTime);
         const needsPets =
           draft.serviceType != null &&
@@ -1945,6 +1966,7 @@ export function BookingWizard({
           addressId: savedAddressId,
           cleaningStandard: selectedStandard,
           code: draft.promoCode,
+          customRecurrenceDates: draft.customRecurrenceDates,
           estimatedDurationHours: draft.estimatedDurationHours,
           numBathrooms: draft.numBathrooms,
           numBedrooms: draft.numBedrooms,
@@ -2132,10 +2154,7 @@ export function BookingWizard({
     amount: estimatedAmount > 0 ? displayAmount : null,
     bathrooms: draft.numBathrooms,
     bedrooms: draft.numBedrooms,
-    customDates:
-      draft.recurrencePattern === "custom"
-        ? draft.customRecurrenceDates
-        : [],
+    chosenVisitEstimates,
     durationHint,
     durationHours: durationHoursForBasket,
     frequencyLabel,
@@ -4005,10 +4024,12 @@ function RecoveryPreferencesStep({
 function FrequencySection({
   draft,
   freeHourOffer = false,
+  onChooseCustomDates,
   update,
 }: {
   draft: BookingDraft;
   freeHourOffer?: boolean;
+  onChooseCustomDates: () => void;
   update: <K extends keyof BookingDraft>(
     key: K,
     value: BookingDraft[K],
@@ -4017,20 +4038,15 @@ function FrequencySection({
   const allowsOneOff = frequencyAllowsOneOff(draft.serviceType);
   const options = frequencyOptionsFor(draft.serviceType);
 
-  // Retired “customize your calendar”, clear stale drafts so Next stays honest.
-  useEffect(() => {
-    if (draft.recurrencePattern !== "custom") return;
-    update("frequencyChosen", false);
-    update("isRecurring", false);
-    update("recurrencePattern", null);
-    update("customRecurrenceDates", []);
-  }, [draft.recurrencePattern, update]);
-
   if (!options.length) return null;
 
   function selectFrequency(
-    value: "one_off" | "weekly" | "fortnightly" | "monthly",
+    value: "one_off" | "weekly" | "fortnightly" | "monthly" | "custom",
   ) {
+    if (value === "custom") {
+      onChooseCustomDates();
+      return;
+    }
     if (value === "one_off") {
       update("frequencyChosen", true);
       update("isRecurring", false);
@@ -4041,15 +4057,12 @@ function FrequencySection({
     update("frequencyChosen", true);
     update("isRecurring", true);
     update("recurrencePattern", value);
-    update("customRecurrenceDates", []);
   }
 
   const selectedValue = !draft.frequencyChosen
     ? null
     : draft.isRecurring
-      ? draft.recurrencePattern === "custom"
-        ? null
-        : draft.recurrencePattern
+      ? draft.recurrencePattern
       : allowsOneOff
         ? "one_off"
         : draft.recurrencePattern;
@@ -4062,12 +4075,14 @@ function FrequencySection({
       <p className="mt-3 text-sm leading-6 text-[#5a5470]">
         {!allowsOneOff
           ? "Choose how often this clean should repeat."
-          : "One visit, or a regular weekly, fortnightly, or monthly rhythm."}
+          : draft.serviceType === "regular"
+            ? "Book once, pick your own dates, or choose a weekly, fortnightly or monthly schedule."
+            : "One visit, or a regular weekly, fortnightly, or monthly rhythm."}
       </p>
       {freeHourOffer && allowsOneOff ? (
         <p className="mt-3 rounded-xl bg-[#f8f5ff] px-4 py-3 text-sm leading-6 text-[#1c133b]">
-          Your free hour is for regular cleaning. Choose weekly, fortnightly or
-          monthly and your first visit gets 1 extra hour free.
+          Choose a regular schedule or pick custom dates for your future visits.
+          Your first visit includes one free hour with the offer.
         </p>
       ) : null}
       <div className="mt-8 grid gap-3">
@@ -4203,6 +4218,27 @@ function DateStep({
     month: "long",
   });
   const [dateExpanded, setDateExpanded] = useState(!selectedDate);
+  const [showDatePrompt, setShowDatePrompt] = useState(false);
+  const [focusCustomCalendar, setFocusCustomCalendar] = useState(false);
+  const datePromptSeen = useRef(false);
+
+  function chooseFirstDate(date: string) {
+    update("scheduledDate", date);
+    if (!date) return;
+    setDateExpanded(false);
+    if (!selectedDate && draft.serviceType === "regular" && draft.recurrencePattern !== "custom" && !datePromptSeen.current) {
+      datePromptSeen.current = true;
+      setShowDatePrompt(true);
+    }
+  }
+
+  function chooseCustomDates() {
+    if (!draft.frequencyChosen) update("frequencyChosen", true);
+    if (!draft.isRecurring) update("isRecurring", true);
+    if (draft.recurrencePattern !== "custom") setFocusCustomCalendar(true);
+    update("recurrencePattern", "custom");
+    setShowDatePrompt(false);
+  }
 
   useEffect(() => {
     if (!selectedDate) setDateExpanded(true);
@@ -4217,6 +4253,7 @@ function DateStep({
   }, [minDate, selectedDate, update]);
 
   const showScheduleDetails = Boolean(selectedDate);
+  const recurringCalendar = draft.recurrencePattern === "custom" && draft.serviceType === "regular";
 
   return (
     <div>
@@ -4249,27 +4286,33 @@ function DateStep({
         </div>
       ) : null}
 
-      <h2
-        className={cn(
-          "text-[1.75rem] font-bold tracking-[-0.03em] text-[#1c133b] sm:text-[2rem]",
-          collectEmail ? "mt-10 border-t border-[#eeeef1] pt-8" : null,
-        )}
-      >
-        {selectedDate
-          ? "When should we come?"
-          : "Date of your first appointment"}
-      </h2>
+      {!recurringCalendar ? (
+        <h2
+          className={cn(
+            "text-[1.75rem] font-bold tracking-[-0.03em] text-[#1c133b] sm:text-[2rem]",
+            collectEmail ? "mt-10 border-t border-[#eeeef1] pt-8" : null,
+          )}
+        >
+          {selectedDate ? "When should we come?" : "Date of your first appointment"}
+        </h2>
+      ) : null}
 
-      {dateExpanded || !selectedDate ? (
+      {recurringCalendar ? (
+        <div className={collectEmail ? "mt-10 border-t border-[#eeeef1] pt-8" : undefined}>
+          <RecurringBookingCalendar
+            draft={draft}
+            minDate={minDate}
+            focusOnOpen={focusCustomCalendar}
+            onFirstDateChange={chooseFirstDate}
+            onChange={dates => update("customRecurrenceDates", dates)}
+          />
+        </div>
+      ) : dateExpanded || !selectedDate ? (
         <BookingCalendar
           className="mt-8"
           minDate={minDate}
           mode="single"
-          onChange={(dates) => {
-            const next = isoDateOrEmpty(dates[0]);
-            update("scheduledDate", next);
-            if (next) setDateExpanded(false);
-          }}
+          onChange={dates => chooseFirstDate(isoDateOrEmpty(dates[0]))}
           selectedDate={selectedDate}
         />
       ) : (
@@ -4292,11 +4335,22 @@ function DateStep({
         </button>
       )}
 
+      {selectedDate && draft.serviceType === "regular" && draft.isRecurring &&
+        isStandardVisitCadence(draft.recurrencePattern) ? (
+          <div className="mt-3 flex flex-wrap items-baseline justify-between gap-2 rounded-xl bg-[#f8f5ff] px-4 py-3 text-sm">
+            <span className="font-medium text-[#1c133b]">{frequencyBasketLabel(draft)}</span>
+            <button className="font-semibold text-[#524096] underline underline-offset-4" onClick={chooseCustomDates} type="button">
+              Pick dates on the calendar
+            </button>
+          </div>
+        ) : null}
+
       {showScheduleDetails && frequencyModeFor(draft.serviceType) !== "none" ? (
         <div className="mt-10 border-t border-[#eeeef1] pt-8">
           <FrequencySection
             draft={draft}
             freeHourOffer={freeHourOffer}
+            onChooseCustomDates={chooseCustomDates}
             update={update}
           />
         </div>
@@ -4319,6 +4373,16 @@ function DateStep({
         <div className="mt-10 border-t border-[#eeeef1] pt-8">
           <PetsSection draft={draft} update={update} />
         </div>
+      ) : null}
+      {showDatePrompt ? (
+        <BookingSelectionPrompt
+          title="Want to choose dates for more visits?"
+          description="Pick each future clean on the calendar. Only the dates you select are included."
+          secondaryLabel="No, keep going"
+          primaryLabel="Yes, choose dates"
+          onDismiss={() => setShowDatePrompt(false)}
+          onPrimary={chooseCustomDates}
+        />
       ) : null}
     </div>
   );
@@ -4468,55 +4532,14 @@ function TimeSection({
       ) : null}
 
       {showFlexPrompt ? (
-        <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/40 px-0 pb-[calc(5.75rem+env(safe-area-inset-bottom))] sm:items-center sm:p-4 sm:pb-4">
-          <button
-            aria-label="Close"
-            className="absolute inset-0 cursor-default"
-            onClick={dismissFlexPrompt}
-            type="button"
-          />
-          <div
-            aria-labelledby="flex-prompt-title"
-            aria-modal="true"
-            className="relative z-10 w-full max-w-md rounded-t-[1.75rem] bg-white px-5 pb-6 pt-8 shadow-[0_24px_60px_rgba(28,19,59,0.28)] sm:rounded-[1.75rem] sm:px-6"
-            role="dialog"
-          >
-            <button
-              aria-label="Close"
-              className="absolute right-3 top-3 flex h-11 w-11 items-center justify-center rounded-full text-[#1c133b] touch-manipulation hover:bg-[#f3f3f5]"
-              onClick={dismissFlexPrompt}
-              type="button"
-            >
-              <X className="h-5 w-5" strokeWidth={2.5} />
-            </button>
-            <h3
-              className="pr-10 text-xl font-bold tracking-[-0.02em] text-[#1c133b]"
-              id="flex-prompt-title"
-            >
-              Available at other times on the same day?
-            </h3>
-            <p className="mt-3 text-sm leading-6 text-[#5a5470]">
-              The more slots you add, the easier it will be for us to find the
-              ideal pro for you.
-            </p>
-            <div className="mt-6 grid grid-cols-1 gap-3 min-[380px]:grid-cols-2">
-              <button
-                className="min-h-12 rounded-full border border-[#1c133b] bg-white px-4 py-3 text-sm font-semibold text-[#1c133b] touch-manipulation"
-                onClick={dismissFlexPrompt}
-                type="button"
-              >
-                No, keep going
-              </button>
-              <button
-                className="min-h-12 rounded-full bg-[#1c133b] px-4 py-3 text-sm font-semibold text-white touch-manipulation"
-                onClick={dismissFlexPrompt}
-                type="button"
-              >
-                Yes, add new ones
-              </button>
-            </div>
-          </div>
-        </div>
+        <BookingSelectionPrompt
+          title="Available at other times on the same day?"
+          description="The more slots you add, the easier it will be for us to find the ideal pro for you."
+          secondaryLabel="No, keep going"
+          primaryLabel="Yes, add new ones"
+          onDismiss={dismissFlexPrompt}
+          onPrimary={dismissFlexPrompt}
+        />
       ) : null}
     </div>
   );
@@ -4574,6 +4597,8 @@ function CheckoutStep({
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [processing, setProcessing] = useState(false);
+  const [previousCadence, setPreviousCadence] = useState<StandardVisitCadence | null>(null);
+  const [customCalendarOpen, setCustomCalendarOpen] = useState(() => Boolean(customVisitDateIssue(draft)));
   const payingRef = useRef(false);
   // Keep the same confirmed card attempt when the booking response is lost.
   // A retry must not create a fresh SetupIntent and a second booking.
@@ -4605,6 +4630,23 @@ function CheckoutStep({
   resolvedAddressRef.current = resolvedAddress;
   promoValidationRequiredRef.current = promoValidationRequired;
   const paymentBlockedForPromo = promoValidationRequired && !pendingConfirmationRef.current;
+  const paymentBlockedForDates = Boolean(customVisitDateIssue(draft)) && !pendingConfirmationRef.current;
+  const scheduleLocked = processing || Boolean(pendingConfirmationRef.current);
+
+  function startCustomSchedule() {
+    if (payingRef.current || scheduleLocked || !isStandardVisitCadence(draft.recurrencePattern)) return;
+    setPreviousCadence(draft.recurrencePattern);
+    setCustomCalendarOpen(true);
+    update("recurrencePattern", "custom");
+  }
+
+  function restoreRecurringSchedule() {
+    if (payingRef.current || scheduleLocked || !previousCadence) return;
+    update("recurrencePattern", previousCadence);
+    setPreviousCadence(null);
+    setCustomCalendarOpen(false);
+  }
+
   const usingNewCard = selectedPaymentMethodId === "new" || !savedCards.length;
   const selectedSavedCard =
     selectedPaymentMethodId && selectedPaymentMethodId !== "new"
@@ -4885,7 +4927,8 @@ function CheckoutStep({
     });
 
     async function onPaymentMethod(event: PaymentRequestPaymentMethodEvent) {
-      if (payingRef.current || (promoValidationRequiredRef.current && !pendingConfirmationRef.current)) {
+      if (payingRef.current || (!pendingConfirmationRef.current &&
+        (promoValidationRequiredRef.current || customVisitDateIssue(draftRef.current)))) {
         event.complete("fail");
         return;
       }
@@ -4983,7 +5026,7 @@ function CheckoutStep({
     setError(null);
     if (payingRef.current || processing) return;
     const pending = pendingConfirmationRef.current;
-    if (!pending && (!stripe || paymentBlockedForPromo)) return;
+    if (!pending && (!stripe || paymentBlockedForPromo || paymentBlockedForDates)) return;
 
     const reuseSavedCard =
       Boolean(selectedSavedCard) && selectedPaymentMethodId !== "new";
@@ -5115,11 +5158,42 @@ function CheckoutStep({
           pay for the hours you chose; the cleaner stays for the extra hour.
         </p>
       ) : null}
-      {paymentBlockedForPromo ? (
+      {paymentBlockedForPromo && !paymentBlockedForDates ? (
         <p className="mt-3 text-sm leading-6 text-[#5a5470]">
           Apply {FREE_HOUR_PROMO_CODE} in your booking summary or remove the code to continue.
         </p>
       ) : null}
+
+      {draft.recurrencePattern === "custom" && draft.scheduledDate ? (
+        <details className="mt-5 rounded-2xl border border-[#e4daf5] bg-white p-4"
+          open={customCalendarOpen}
+          onToggle={event => setCustomCalendarOpen(event.currentTarget.open)}>
+          <summary className="cursor-pointer font-semibold text-[#1c133b]">Review or change upcoming visit dates</summary>
+          <div className="mt-3">
+            <RecurringBookingCalendar
+              draft={draft}
+              focusOnOpen={Boolean(previousCadence)}
+              onChange={dates => update("customRecurrenceDates", dates)}
+              disabled={scheduleLocked}
+            />
+            {previousCadence ? (
+              <button className="mt-3 text-sm font-semibold text-[#524096] underline underline-offset-4 disabled:opacity-50"
+                disabled={scheduleLocked} onClick={restoreRecurringSchedule} type="button">
+                Use my {previousCadence} schedule
+              </button>
+            ) : null}
+          </div>
+        </details>
+      ) : draft.serviceType === "regular" && draft.scheduledDate && draft.isRecurring &&
+        isStandardVisitCadence(draft.recurrencePattern) ? (
+          <div className="mt-5 flex flex-wrap items-baseline justify-between gap-2 rounded-xl bg-[#f8f5ff] px-4 py-3 text-sm">
+            <span className="font-medium text-[#1c133b]">{frequencyBasketLabel(draft)}</span>
+            <button className="font-semibold text-[#524096] underline underline-offset-4 disabled:opacity-50"
+              disabled={scheduleLocked} onClick={startCustomSchedule} type="button">
+              Pick dates on the calendar
+            </button>
+          </div>
+        ) : null}
 
       <div className="mt-5">
         <FormField
@@ -5146,7 +5220,7 @@ function CheckoutStep({
 
       <div className="mt-6">
         <p className="font-semibold text-[#1c133b]">Your payment method</p>
-        {paymentRequest && !processing && !pendingConfirmationRef.current && !paymentBlockedForPromo ? (
+        {paymentRequest && !processing && !pendingConfirmationRef.current && !paymentBlockedForPromo && !paymentBlockedForDates ? (
           <div className="mt-3 space-y-3">
             <PaymentRequestButtonElement
               options={{
@@ -5391,7 +5465,7 @@ function CheckoutStep({
 
       <Button
         className="mt-6 hidden min-h-12 w-full rounded-full bg-[#6a45b8] text-base touch-manipulation hover:bg-[#5a38a3] lg:inline-flex"
-        disabled={(!stripe && !pendingConfirmationRef.current) || processing || cardsLoading || paymentBlockedForPromo}
+        disabled={(!stripe && !pendingConfirmationRef.current) || processing || cardsLoading || paymentBlockedForPromo || paymentBlockedForDates}
         size="lg"
         type="submit"
       >
@@ -5414,7 +5488,7 @@ function CheckoutStep({
       <div data-booking-footer className="fixed inset-x-0 bottom-0 z-[70] border-t border-[#e8e0d0]/80 bg-[#f9f6ef]/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur-sm lg:hidden">
         <Button
           className="min-h-12 w-full rounded-full bg-[#6a45b8] text-base touch-manipulation hover:bg-[#5a38a3]"
-          disabled={(!stripe && !pendingConfirmationRef.current) || processing || cardsLoading || paymentBlockedForPromo}
+          disabled={(!stripe && !pendingConfirmationRef.current) || processing || cardsLoading || paymentBlockedForPromo || paymentBlockedForDates}
           size="lg"
           type="submit"
         >

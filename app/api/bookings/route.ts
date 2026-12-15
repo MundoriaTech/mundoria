@@ -1,3 +1,4 @@
+import { customVisitDateIssue, customVisitDates } from "@/lib/bookings/custom-visit-dates";
 import { PERCENT_OFFER_KIND } from "@/lib/bookings/percent-offer";
 import {
   FIRST_VISIT_OFFER_FREE_HOURS,
@@ -229,9 +230,14 @@ export async function POST(request: Request) {
 
   // Repeated successful confirmation returns above, even after the draft closes.
   // A new booking must still match the schedule/length for which the card was saved.
+  const dateIssue = customVisitDateIssue(parsed.data);
+  if (dateIssue) return NextResponse.json({ error: dateIssue }, { status: 400 });
+  const selectedDates = customVisitDates(parsed.data);
+  const customDatesMatch = (metadata.custom_visit_dates ?? "") === selectedDates.join(",");
   const quotedHours = Number(metadata.requested_hours ??
     (Number(metadata.work_hours) - Number(metadata.offer_free_hours ?? 0)));
   if (
+    !customDatesMatch ||
     metadata.scheduled_date !== parsed.data.scheduledDate ||
     metadata.scheduled_time !== parsed.data.scheduledTime ||
     !Number.isFinite(quotedHours) ||
@@ -257,6 +263,7 @@ export async function POST(request: Request) {
     }
     const issue = await freeHourCodeIssue(admin, user.id, {
       durationHours: parsed.data.estimatedDurationHours,
+      customRecurrenceDates: selectedDates,
       isRecurring: parsed.data.isRecurring,
       recurrencePattern: parsed.data.recurrencePattern,
       serviceType: parsed.data.serviceType,
@@ -381,7 +388,7 @@ export async function POST(request: Request) {
   if (error) {
     const reused = await reuseConfirmedBooking();
     if (reused) return reused;
-    if (error.code === "23505" && error.message.includes("bookings_free_hour_code_customer_idx")) {
+    if (error.code === "23505" && /bookings_free_hour_code_customer_idx|free_hour_code_redemptions_pkey/.test(error.message)) {
       return NextResponse.json({ error: FREE_HOUR_USED_MESSAGE }, { status: 409 });
     }
     return NextResponse.json({ error: error.message }, { status: 400 });
@@ -445,7 +452,7 @@ export async function POST(request: Request) {
     try {
       const followOnIds = await createRecurringFollowOnBookings({
         admin,
-        customDates: parsed.data.customRecurrenceDates ?? [],
+        customDates: selectedDates,
         parent: booking,
         pattern: parsed.data.recurrencePattern,
       });

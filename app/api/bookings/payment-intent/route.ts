@@ -1,3 +1,4 @@
+import { customVisitDateIssue, customVisitDates } from "@/lib/bookings/custom-visit-dates";
 import { paymentRequestKey } from "@/lib/payments/request-key";
 import {
   FIRST_VISIT_OFFER_FREE_HOURS,
@@ -126,6 +127,9 @@ export async function POST(request: Request) {
   if (noticeError) {
     return NextResponse.json({ error: noticeError }, { status: 400 });
   }
+  const dateIssue = customVisitDateIssue(parsed.data);
+  if (dateIssue) return NextResponse.json({ error: dateIssue }, { status: 400 });
+  const selectedDates = customVisitDates(parsed.data);
 
   if (profile.role !== "customer") {
     return NextResponse.json(
@@ -158,6 +162,7 @@ export async function POST(request: Request) {
   if (freeHourCode) {
     const issue = await freeHourCodeIssue(admin, user.id, {
       durationHours: parsed.data.estimatedDurationHours,
+      customRecurrenceDates: selectedDates,
       isRecurring: parsed.data.isRecurring,
       recurrencePattern: parsed.data.recurrencePattern,
       serviceType: parsed.data.serviceType,
@@ -210,13 +215,13 @@ export async function POST(request: Request) {
   const offer = freeHourCode
     ? { freeHours: FIRST_VISIT_OFFER_FREE_HOURS, leadId: callbackOffer?.leadId ?? null }
     : callbackOffer;
-  const priceWithGift = (offerFreeHours: number) => estimatePriceBreakdown(
+  const priceWithGift = (offerFreeHours: number, date = parsed.data.scheduledDate) => estimatePriceBreakdown(
     pricedServiceType,
     pricedAddress,
     parsed.data.cleaningStandard,
     parsed.data.selectedAddOns,
     {
-      date: parsed.data.scheduledDate,
+      date,
       time: parsed.data.scheduledTime,
     },
     {
@@ -264,8 +269,8 @@ export async function POST(request: Request) {
       promoApplied: freeHourCode || Boolean(promo) || usePercentOffer,
       // Regular cleaning: each later visit (no setup fee, offer or free hour).
       followingAmount: parsed.data.isRecurring
-        ? offer
-          ? priceWithGift(0).totalPence
+        ? selectedDates.length || offer
+          ? priceWithGift(0, selectedDates[0]).totalPence
           : baseAmount
         : null,
       setupFeeHours: setupFeePence > 0 ? breakdown.siteHours : 0,
@@ -305,6 +310,7 @@ export async function POST(request: Request) {
     offer_free_hours: String(offer?.freeHours ?? 0),
     offer_kind: freeHourCode ? FREE_HOUR_CODE_OFFER_KIND : usePercentOffer ? PERCENT_OFFER_KIND : offer ? "free_hour" : "",
     promo_code_id: promo?.id ?? "",
+    ...(selectedDates.length ? { custom_visit_dates: selectedDates.join(",") } : {}),
     scheduled_date: parsed.data.scheduledDate,
     scheduled_time: parsed.data.scheduledTime,
     selected_add_ons: parsed.data.selectedAddOns.slice().sort().join(","),

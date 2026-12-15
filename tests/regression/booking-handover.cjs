@@ -56,7 +56,7 @@ function makeDb(state) {
       if (options?.head) query.head = true;
       return chain;
     };
-    for (const method of ['eq','neq','is','in','not','lt','gte']) chain[method] = (...args) => {query.filters.push([method,...args]);return chain;};
+    for (const method of ['eq','neq','is','in','not','lt','gte','ilike']) chain[method] = (...args) => {query.filters.push([method,...args]);return chain;};
     for (const method of ['insert','update','upsert','delete']) chain[method] = value => {query.op=method;query.value=value;return chain;};
     function result(single = false) {
       state.queries.push(structuredClone(query));
@@ -90,11 +90,27 @@ function makeDb(state) {
         if (table === 'skills_exam_attempts' && query.op === 'insert') {
           state.skillsExamAttempts.unshift({ created_at: state.now ?? '2026-12-08T12:00:00Z', ...query.value });
         }
+        if (table === 'booking_drafts' && state.testAssistedDates) {
+          state.draft = { id: other, ...state.draft, ...query.value };
+          return { data: state.draft, error: null };
+        }
+        if (table === 'addresses' && query.op === 'insert' && state.testAssistedDates) {
+          state.address = { id: A, ...query.value };
+          return { data: state.address, error: null };
+        }
         if (table === 'bookings' && query.op === 'insert') {
+          if (state.testRecurringCalendar && Array.isArray(query.value)) {
+            const rows = query.value.map((row, index) => ({ id: `follow-on-${state.bookings.length + index}`, ...row }));
+            state.bookings.push(...rows);
+            return { data: rows, error: null };
+          }
           if (state.freeHourConcurrentRedemption && query.value.offer_kind === 'free_hour_code') {
-            return { data: null, error: { code: '23505', message: 'duplicate key value violates unique constraint "bookings_free_hour_code_customer_idx"' } };
+            return { data: null, error: { code: '23505', message: 'duplicate key value violates unique constraint "free_hour_code_redemptions_pkey"' } };
           }
           state.bookings.push({id:B,...query.value});
+          if (query.value.offer_kind === 'free_hour_code') {
+            (state.freeHourRedemptions ??= []).push({customer_id: query.value.customer_id, booking_id: B});
+          }
           if (state.concurrentInsert) {
             state.concurrentInsert=false;
             return {data:null,error:{code:'23505',message:'Another request already committed this SetupIntent'}};
@@ -115,11 +131,21 @@ function makeDb(state) {
         ));
         return { data: mark?.value ?? null, error: null };
       }
+      if (table === 'free_hour_code_redemptions') {
+        const claim = (state.freeHourRedemptions ?? []).find(row => query.filters.every(([, key, value]) => row[key] === value));
+        return { data: claim ?? null, error: null };
+      }
       if (table === 'bookings' && query.head) {
         const count = state.bookings.filter(row => query.filters.every(([op, key, value]) =>
           op === 'eq' ? row[key] === value : op !== 'neq' || row[key] !== value,
         )).length;
         return { data: null, count, error: null };
+      }
+      if (state.testRecurringCalendar && table === 'bookings' && !single) {
+        const rows = state.bookings.filter(row => query.filters.every(([op,key,value]) =>
+          op === 'eq' ? row[key] === value : op === 'gte' ? row[key] >= value : true,
+        ));
+        return { data: rows, error: null };
       }
       let data = table === 'profiles' ? state.profile : table === 'cleaner_profiles' ? state.cleaner : table === 'addresses' ? state.address : table === 'booking_drafts' ? state.draft : table === 'bookings' ? state.bookings.find(row=>query.filters.every(([op,k,v])=>op !== 'eq' || row[k] === v)) ?? null : null;
       if (data && !query.filters.every(([op,k,v])=>op !== 'eq' || data[k] === v)) data=null;
@@ -214,7 +240,7 @@ function setup(changes={}) {
       if (Object.hasOwn(stubs,specifier)||specifier==='zod'||specifier.startsWith('@/')) return load(specifier);
       if(specifier.startsWith('.'))return load(path.resolve(path.dirname(file),specifier));
       if(specifier==='crypto'||specifier==='node:crypto')return require('node:crypto');
-      if(specifier==='react/jsx-runtime')return native(specifier);
+      if(specifier==='react/jsx-runtime'||specifier==='date-fns')return native(specifier);
       throw new Error('Unstubbed dependency '+specifier+' in '+file);
     };
     vm.runInNewContext('(function(require,module,exports){'+code+'\n})',{Response,Request,URL,URLSearchParams,Date:Clock,Intl,Set,Map,Buffer,structuredClone,console,process:{env:state.env??{}},fetch:noNetwork},{filename:file})(requireSource,mod,mod.exports);
@@ -877,7 +903,7 @@ await check('REBOOK-06', 'The recorded cleaner changes after approval or Zoho ti
 
 // Execute the real checkout submit/finish functions, including their synchronous
 // click guard. These tests do not replace a browser/Stripe test-mode smoke test.
-function checkoutHarness(c, { loseFirstResponse = false, paymentBlockedForPromo = false } = {}) {
+function checkoutHarness(c, { loseFirstResponse = false, paymentBlockedForPromo = false, paymentBlockedForDates = false } = {}) {
   const relative = 'components/customer/booking-wizard.tsx';
   const source = fs.readFileSync(path.join(root, relative), 'utf8');
   const tree = ts.createSourceFile(relative, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
@@ -899,6 +925,7 @@ function checkoutHarness(c, { loseFirstResponse = false, paymentBlockedForPromo 
     payingRef: { current: false },
     processing: false,
     paymentBlockedForPromo,
+    paymentBlockedForDates,
     stripe: {}, elements: null,
     selectedSavedCard: { id: 'pm_qa' }, selectedPaymentMethodId: 'pm_qa',
     amountPence: 4400,
@@ -1049,6 +1076,126 @@ await check('MUN1H-01', 'Apply MUN1H and book without a callback request', 'Save
       saved.amount_total === payment.body.amount && saved.setup_fee_pence === 1125 };
 });
 
+await check('RECURRING-DATES-01', 'Book regular cleaning on two hand-picked dates with MUN1H',
+  'Save the first visit and exactly the two chosen visits, with no automatic future dates', async () => {
+  const c = setup({testRecurringCalendar:true});
+  delete c.stubs['@/lib/bookings/recurring'];
+  delete c.stubs['@/lib/bookings/redeem-first-visit-offer'];
+  const draft = { ...freeHourDraft, recurrencePattern: 'custom', customRecurrenceDates: ['2027-02-01','2027-01-23'] };
+  const estimate = await c.load('app/api/bookings/payment-intent/route.ts').POST(
+    new Request('https://qa.invalid/api/bookings/payment-intent?quote=1', {
+      method: 'POST', body: JSON.stringify(draft),
+    }),
+  );
+  const estimateBody = await estimate.json();
+  const payment = await quote(c, draft);
+  const created = await book(c, draft);
+  const reused = await book(c, draft);
+  const [root, second, third] = c.state.bookings;
+  if (!root || !second || !third) return { payment: payment.status, created: created.status, body: created.body, pass: false };
+  const scheduler = c.load('lib/bookings/recurring.ts');
+  const admin = c.stubs['@/lib/supabase/admin'].createAdminClient();
+  c.state.now = '2027-02-02T12:00:00Z';
+  const rolled = await scheduler.ensureFollowOnForParent(admin, root.id);
+  const dates = c.state.bookings.map(row => row.scheduled_date);
+  return {
+    payment: payment.status, created: created.status, dates,
+    pass: payment.status === 200 && created.status === 200 && reused.body.reused === true &&
+      root.estimated_duration_hours === 3 && root.offer_free_hours === 1 && root.recurrence_pattern === 'custom' &&
+      second.estimated_duration_hours === 2 && third.estimated_duration_hours === 2 &&
+      estimate.ok && estimateBody.amount === root.amount_total && estimateBody.followingAmount === second.amount_total &&
+      !rolled && JSON.stringify(dates) === JSON.stringify(['2027-01-15','2027-01-23','2027-02-01']),
+  };
+});
+
+await check('RECURRING-DATES-02', 'Try missing, duplicate, or changed custom visit dates',
+  'Require a later date and reject changes to the schedule after the card was confirmed', async () => {
+  const c = setup();
+  const draft = { ...freeHourDraft, promoCode:'', recurrencePattern:'custom', customRecurrenceDates: ['2027-01-23'] };
+  const missing = await quote(c, { ...draft, customRecurrenceDates: [] });
+  const invalid = await quote(c, { ...draft, customRecurrenceDates: ['2027-01-29', '2027-01-29'] });
+  const oneOff = await quote(c, { ...draft, isRecurring: false });
+  const payment = await quote(c, draft);
+  const changed = await book(c, { ...draft, customRecurrenceDates: ['2027-01-24'] });
+  return { missing: missing.status, invalid: invalid.status, oneOff: oneOff.status, payment: payment.status, changed: changed.status,
+    pass: missing.status === 400 && invalid.status === 400 && oneOff.status === 400 && payment.status === 200 &&
+      changed.status === 400 && c.state.bookings.length === 0 };
+});
+
+await check('RECURRING-DATES-05', 'Select exactly one custom follow-on date',
+  'Book only the first visit and the hand-picked later date', async () => {
+  const c = setup({testRecurringCalendar:true});
+  delete c.stubs['@/lib/bookings/recurring'];
+  const draft = { ...freeHourDraft, promoCode: '', recurrencePattern:'custom', customRecurrenceDates: ['2027-01-29'] };
+  const quoted = await quote(c, draft);
+  const booked = await book(c, draft);
+  const dates = c.state.bookings.map(row => row.scheduled_date);
+  return {
+    quoted: quoted.status, booked: booked.status, dates,
+    pass: quoted.status === 200 && booked.status === 200 &&
+      JSON.stringify(dates) === JSON.stringify(['2027-01-15', '2027-01-29']),
+  };
+});
+
+await check('RECURRING-DATES-03', 'An admin prepares a same-day MUN1H booking with a different second visit date',
+  'Validate admin input, load the dates from the handover link, and confirm the correct schedule under the customer account', async () => {
+  const c = setup({testAssistedDates:true,testRecurringCalendar:true});
+  delete c.stubs['@/lib/bookings/recurring'];
+  delete c.stubs['@/lib/bookings/drafts'];
+  delete c.stubs['@/lib/bookings/redeem-first-visit-offer'];
+  c.stubs['@/lib/geo/geocode'] = { geocodeAddress: async () => null };
+  c.stubs['@/lib/admin/auth'] = {
+    requireAdmin: async () => ({ admin: c.stubs['@/lib/supabase/admin'].createAdminClient(), user: { id: other } }),
+    logAdminAction: async () => {},
+  };
+  const body = {
+    email: c.state.profile.email, firstName: 'QA', lastName: 'Customer', phone: '07700900000',
+    booking: {
+      house: '23', street: 'Colmore Row', city: 'Birmingham', postcode: 'B3 2BS',
+      propertyType: 'house', bedrooms: 1, bathrooms: 1, hasPets: false,
+      serviceType: 'regular', cleaningStandard: 'essential', durationHours: 2, frequency: 'custom',
+      scheduledDate: '2026-12-08', scheduledTime: '16:00', promoCode: 'MUN1H',
+      customRecurrenceDates: ['2026-12-16'],
+    },
+  };
+  const adminRoute = c.load('app/api/admin/customers/route.ts');
+  const prepare = (booking) => adminRoute.POST(new Request('https://qa.invalid/api/admin/customers', {
+    method: 'POST', body: JSON.stringify({ ...body, booking }),
+  }));
+  const invalid = await prepare({ ...body.booking, customRecurrenceDates: ['2026-12-22', '2026-12-22'] });
+  const writesBeforePrepare = c.state.writes.length;
+  const prepared = await prepare(body.booking);
+  const result = await prepared.json();
+  if (!prepared.ok || !result.bookingLink) return { status: prepared.status, result, pass: false };
+  const token = new URL(result.bookingLink).searchParams.get('draft');
+  const handover = await c.load('app/api/booking-drafts/[token]/route.ts').GET(
+    new Request('https://qa.invalid/api/booking-drafts/' + token), { params: { token } },
+  );
+  const resume = await handover.json();
+  const draft = { ...resume.draft, resumeToken: token };
+  const payment = await quote(c, draft);
+  const confirmed = await book(c, draft);
+  const [first, second] = c.state.bookings;
+  c.state.bookings.forEach(row => { row.status = 'cancelled'; });
+  const repeated = await prepare(body.booking);
+  return { invalid:invalid.status, prepared:prepared.status, checkout:payment.status, confirmed:confirmed.status,
+    repeated:repeated.status, dates:c.state.bookings.map(row=>row.scheduled_date),
+    pass: invalid.status===400 && writesBeforePrepare===0 &&
+      handover.ok && resume.preparedByAdmin && resume.draft.customRecurrenceDates[0]==='2026-12-16' &&
+      payment.status===200 && confirmed.status===200 && first?.offer_free_hours===1 &&
+      first?.scheduled_date==='2026-12-08' && second?.scheduled_date==='2026-12-16' &&
+      second?.estimated_duration_hours===2 && c.state.sentEmails[0]?.data.bookingUrl===result.bookingLink &&
+      repeated.status===400 && c.state.sentEmails.length===1 };
+});
+
+await check('RECURRING-DATES-04', 'Try to pay without choosing a later custom visit',
+  'Wait for valid dates before saving a card', async () => {
+  const c = setup();
+  const h = checkoutHarness(c, { paymentBlockedForDates: true });
+  await h.submit();
+  return { setups: h.calls.setup, pass: h.calls.setup === 0 && c.state.bookings.length === 0 };
+});
+
 await check('MUN1H-02', 'Attempt MUN1H on an ineligible visit or with a prior booking', 'Reject before setup and after a stale quote', async () => {
   const c = setup();
   delete c.stubs['@/lib/bookings/redeem-first-visit-offer'];
@@ -1077,6 +1224,25 @@ await check('MUN1H-04', 'A concurrent request redeems the code after eligibility
   const booking = await book(c, freeHourDraft);
   return { quote: quoted.status, booking: booking.status, pass: quoted.status === 200 &&
     booking.status === 409 && /Remove the code/.test(booking.body.error) && c.state.bookings.length === 0 };
+});
+
+await check('MUN1H-08', 'Reuse MUN1H after the first booking is cancelled',
+  'Reject reuse during promotion validation and checkout while allowing a retry of the original confirmation', async () => {
+  const c = setup();
+  delete c.stubs['@/lib/bookings/redeem-first-visit-offer'];
+  const payment = await quote(c, freeHourDraft);
+  const confirmed = await book(c, freeHourDraft);
+  if (confirmed.status !== 200) return { payment: payment.status, confirmed: confirmed.status, pass: false };
+  c.state.bookings[0].status = 'cancelled';
+  const validate = await c.load('app/api/promos/validate/route.ts').POST(new Request('https://qa.invalid/api/promos/validate', {
+    method: 'POST',
+    body: JSON.stringify({ ...freeHourDraft, code: freeHourDraft.promoCode, addressId: null }),
+  }));
+  const reuse = await quote(c, freeHourDraft);
+  const retry = await book(c, freeHourDraft);
+  return { validation: validate.status, reuse: reuse.status, retry: retry.status,
+    pass: payment.status === 200 && validate.status === 400 && reuse.status === 400 &&
+      /once per customer/.test(reuse.body.error) && retry.body.reused === true && c.state.bookings.length === 1 };
 });
 
 await check('MUN1H-05', 'Try the superseded promo code', 'Reject it before setting up payment', async () => {

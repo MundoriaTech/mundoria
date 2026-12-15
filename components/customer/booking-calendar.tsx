@@ -22,13 +22,23 @@ function initialViewMonth(earliest: string, seed: string) {
 
 export function BookingCalendar({
   className,
+  disabled: calendarDisabled = false,
+  lockPrimaryDate = false,
+  maxDate,
+  maxSelections,
   minDate,
+  primaryDate,
   mode = "single",
   onChange,
   selectedDates,
   selectedDate,
 }: {
   className?: string;
+  disabled?: boolean;
+  lockPrimaryDate?: boolean;
+  maxDate?: string;
+  maxSelections?: number;
+  primaryDate?: string;
   /** YYYY-MM-DD inclusive lower bound (defaults to today). */
   minDate?: string;
   mode?: "single" | "multi";
@@ -80,18 +90,27 @@ export function BookingCalendar({
 
   const earliestMonthStart = `${earliest.slice(0, 7)}-01`;
   const viewMonthStart = toIso(year, month, 1);
+  const latestMonthStart = maxDate ? `${maxDate.slice(0, 7)}-01` : null;
   const canGoPrev = viewMonthStart > earliestMonthStart;
+  const canGoNext = !latestMonthStart || viewMonthStart < latestMonthStart;
+  const dateLabel = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+
+  function dayDisabled(iso: string) {
+    return calendarDisabled || iso < earliest || Boolean(maxDate && iso > maxDate) ||
+      (lockPrimaryDate && iso === primaryDate) ||
+      (maxSelections !== undefined && selected.size >= maxSelections && !selected.has(iso));
+  }
 
   function shiftMonth(delta: number) {
     const next = new Date(year, month + delta, 1);
     const monthStart = toIso(next.getFullYear(), next.getMonth(), 1);
-    if (monthStart < earliestMonthStart) return;
+    if (monthStart < earliestMonthStart || (latestMonthStart && monthStart > latestMonthStart)) return;
     setViewMonth(next);
   }
 
   function pickDay(day: number) {
     const iso = toIso(year, month, day);
-    if (iso < earliest) return;
+    if (dayDisabled(iso)) return;
     if (mode === "single") {
       onChange([iso]);
       return;
@@ -116,7 +135,7 @@ export function BookingCalendar({
             "inline-flex h-11 w-11 items-center justify-center rounded-full bg-white text-lg text-[#1c133b] touch-manipulation",
             !canGoPrev && "opacity-30",
           )}
-          disabled={!canGoPrev}
+          disabled={calendarDisabled || !canGoPrev}
           onClick={() => shiftMonth(-1)}
           type="button"
         >
@@ -125,7 +144,8 @@ export function BookingCalendar({
         <p className="font-semibold text-[#1c133b]">{monthLabel}</p>
         <button
           aria-label="Next month"
-          className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-white text-lg text-[#1c133b] touch-manipulation"
+          className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-white text-lg text-[#1c133b] touch-manipulation disabled:opacity-30"
+          disabled={calendarDisabled || !canGoNext}
           onClick={() => shiftMonth(1)}
           type="button"
         >
@@ -141,15 +161,20 @@ export function BookingCalendar({
         {cells.map((day, index) => {
           if (!day) return <span key={`e-${index}`} />;
           const iso = toIso(year, month, day);
-          const disabled = iso < earliest;
+          const disabled = dayDisabled(iso);
           const isSelected = selected.has(iso);
+          const isPrimary = isSelected && iso === primaryDate;
+          const label = dateLabel.format(new Date(year, month, day, 12));
           return (
             <button
+              aria-label={isPrimary ? `${label}, first visit` : isSelected && primaryDate ? `${label}, later visit` : label}
+              aria-pressed={isSelected}
               className={cn(
-                "mx-auto flex h-11 w-11 items-center justify-center rounded-full text-[#1c133b] touch-manipulation",
-                isSelected && "bg-[#524096] font-bold text-white",
-                disabled && "opacity-30",
-                !isSelected && !disabled && "hover:bg-white",
+                "mx-auto flex aspect-square w-full max-w-11 items-center justify-center rounded-full text-[#1c133b] touch-manipulation",
+                isPrimary && "bg-[#c79c66] font-bold text-[#1c133b]",
+                isSelected && !isPrimary && "bg-[#6a45b8] font-bold text-white",
+                disabled && !isSelected && "opacity-30",
+                !isSelected && !disabled && "hover:bg-[#f4effb]",
               )}
               disabled={disabled}
               key={iso}

@@ -2,6 +2,7 @@ import { getRequestUser } from "@/lib/supabase/request-client";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
+import { customVisitDateIssue } from "@/lib/bookings/custom-visit-dates";
 import { FIRST_VISIT_OFFER_FREE_HOURS, isFreeHourPromoCode } from "@/lib/bookings/first-visit-offer";
 import { freeHourCodeIssue } from "@/lib/bookings/redeem-first-visit-offer";
 import { pricingServiceTypeFor } from "@/lib/customer/booking-flow";
@@ -15,6 +16,7 @@ import type { Address } from "@/types/customer";
 const schema = bookingDraftSchema
   .pick({
     cleaningStandard: true,
+    customRecurrenceDates: true,
     numBathrooms: true,
     numBedrooms: true,
     officeSpaces: true,
@@ -47,9 +49,13 @@ export async function POST(request: Request) {
   }
 
   if (isFreeHourPromoCode(parsed.data.code)) {
-    const { estimatedDurationHours, isRecurring, recurrencePattern, serviceType } = parsed.data;
+    const { customRecurrenceDates, estimatedDurationHours, isRecurring, recurrencePattern, scheduledDate, serviceType } = parsed.data;
+    const dateIssue = customVisitDateIssue({ customRecurrenceDates, isRecurring,
+      recurrencePattern: recurrencePattern ?? null, scheduledDate, serviceType });
+    if (dateIssue) return NextResponse.json({ error: dateIssue }, { status: 400 });
     const issue = await freeHourCodeIssue(createAdminClient(), user.id, {
       durationHours: estimatedDurationHours,
+      customRecurrenceDates,
       isRecurring,
       recurrencePattern,
       serviceType,

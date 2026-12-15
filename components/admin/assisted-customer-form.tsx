@@ -1,8 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 
+import { BookingSelectionPrompt } from "@/components/customer/booking-selection-prompt";
+import { RecurringBookingCalendar } from "@/components/customer/recurring-booking-calendar";
 import { ActionError } from "@/components/shared/action-error";
 import { DatePickerField } from "@/components/shared/date-picker-field";
 import { useFeedback } from "@/components/shared/feedback-provider";
@@ -13,6 +15,7 @@ import { RoundCheckbox } from "@/components/ui/round-checkbox";
 import { SERVICES, SERVICE_ADD_ONS } from "@/lib/customer/services";
 import { dayWindowSlots } from "@/components/shared/time-slot-picker";
 import { MIN_BOOKING_HOURS, MAX_BOOKING_HOURS } from "@/lib/bookings/duration";
+import { customVisitDateIssue } from "@/lib/bookings/custom-visit-dates";
 
 const ASSISTED_SERVICES = SERVICES.filter((service) =>
   ["residential", "moving_home", "short_term_rental"].includes(service.category),
@@ -48,6 +51,9 @@ export function AssistedCustomerForm() {
   const [alternateTimes, setAlternateTimes] = useState<string[]>([]);
   const [preferredCleanerId, setPreferredCleanerId] = useState("");
   const [promoCode, setPromoCode] = useState("");
+  const [customRecurrenceDates, setCustomRecurrenceDates] = useState<string[]>([]);
+  const [showDatePrompt, setShowDatePrompt] = useState(false);
+  const datePromptSeen = useRef(false);
   const [existing, setExisting] = useState<{
     cleaners: Array<{ id: string; lastVisit: string; name: string; visits: number }>;
     fullName: string | null;
@@ -86,8 +92,34 @@ export function AssistedCustomerForm() {
     year: "numeric",
   }).format(new Date());
 
+  const visitDateSelection = {
+    isRecurring: booking.frequency !== "once",
+    recurrencePattern: booking.frequency === "once" ? null : booking.frequency,
+    scheduledDate: booking.scheduledDate,
+    serviceType: booking.serviceType,
+    customRecurrenceDates,
+  };
+  const dateIssue = withBooking ? customVisitDateIssue(visitDateSelection) : null;
+  const recurringCalendar = booking.frequency === "custom" && booking.serviceType === "regular";
+
   function setB<K extends keyof typeof booking>(key: K, value: string) {
-    setBooking((current) => ({ ...current, [key]: value }));
+    if (["scheduledDate", "frequency", "serviceType"].includes(key) && booking[key] !== value) {
+      setCustomRecurrenceDates([]);
+    }
+    setBooking(current => ({
+      ...current,
+      [key]: value,
+      ...(key === "serviceType" && value !== "regular" && current.frequency === "custom" ? { frequency: "once" } : {}),
+    }));
+  }
+
+  function chooseFirstDate(date: string) {
+    setB("scheduledDate", date);
+    if (date && !booking.scheduledDate && booking.serviceType === "regular" &&
+      booking.frequency !== "custom" && !datePromptSeen.current) {
+      datePromptSeen.current = true;
+      setShowDatePrompt(true);
+    }
   }
 
   async function submit(event: React.FormEvent) {
@@ -95,6 +127,14 @@ export function AssistedCustomerForm() {
     setError(null);
     if (withBooking && booking.hasPets === "") {
       setError("Say whether there are pets at the property.");
+      return;
+    }
+    if (withBooking && !booking.scheduledDate) {
+      setError("Choose the first visit date.");
+      return;
+    }
+    if (dateIssue) {
+      setError(dateIssue);
       return;
     }
     setBusy(true);
@@ -120,6 +160,7 @@ export function AssistedCustomerForm() {
                 preferredCleanerId: preferredCleanerId || null,
                 promoCode,
                 propertyType: booking.propertyType,
+                customRecurrenceDates,
                 scheduledDate: booking.scheduledDate,
                 scheduledTime: booking.scheduledTime,
                 serviceType: booking.serviceType,
@@ -237,14 +278,16 @@ export function AssistedCustomerForm() {
               <Field label="Cleaning standard">
                 <SimpleSelect className={selectClass} emptyLabel="Recommended for this service" onChange={(v) => setB("cleaningStandard", v)} options={[{ label: "Essential", value: "essential" }, { label: "Enhanced", value: "enhanced" }, { label: "Comprehensive", value: "comprehensive" }]} value={booking.cleaningStandard} />
               </Field>
-              <Field label="Date">
-                <DatePickerField
-                  min={todayUk}
-                  onChange={(next) => setB("scheduledDate", next)}
-                  required
-                  value={booking.scheduledDate}
-                />
-              </Field>
+              {!recurringCalendar ? (
+                <Field label="Date">
+                  <DatePickerField
+                    min={todayUk}
+                    onChange={chooseFirstDate}
+                    required
+                    value={booking.scheduledDate}
+                  />
+                </Field>
+              ) : null}
               <Field label="Start time">
                 <Input onChange={(e) => setB("scheduledTime", e.target.value)} required step={1800} type="time" value={booking.scheduledTime} />
               </Field>
@@ -281,9 +324,20 @@ export function AssistedCustomerForm() {
                 <Input max={MAX_BOOKING_HOURS} min={MIN_BOOKING_HOURS} onChange={(e) => setB("durationHours", e.target.value)} required step={0.5} type="number" value={booking.durationHours} />
               </Field>
               <Field label="How often">
-                <SimpleSelect className={selectClass} onChange={(v) => setB("frequency", v)} options={[{ label: "One visit", value: "once" }, { label: "Weekly", value: "weekly" }, { label: "Fortnightly", value: "fortnightly" }, { label: "Monthly", value: "monthly" }]} value={booking.frequency} />
+                <SimpleSelect className={selectClass} onChange={(v) => setB("frequency", v)} options={[{ label: "One visit", value: "once" }, { label: "Weekly", value: "weekly" }, { label: "Fortnightly", value: "fortnightly" }, { label: "Monthly", value: "monthly" },
+                  ...(booking.serviceType === "regular" ? [{ label: "Choose custom dates", value: "custom" }] : []),
+                ]} value={booking.frequency} />
               </Field>
             </div>
+            {recurringCalendar ? (
+              <RecurringBookingCalendar
+                draft={visitDateSelection}
+                minDate={todayUk}
+                disabled={busy}
+                onFirstDateChange={chooseFirstDate}
+                onChange={setCustomRecurrenceDates}
+              />
+            ) : null}
             {availableAddOns.length ? (
               <fieldset className="space-y-2">
                 <legend className="text-sm font-medium">Extras</legend>
@@ -382,8 +436,18 @@ export function AssistedCustomerForm() {
         </>
       ) : null}
 
+      {showDatePrompt && withBooking ? (
+        <BookingSelectionPrompt
+          title="Want to choose dates for more visits?"
+          description="Pick each future clean on the calendar. Only the dates you select are included."
+          secondaryLabel="No, keep going"
+          primaryLabel="Yes, choose dates"
+          onDismiss={() => setShowDatePrompt(false)}
+          onPrimary={() => { setB("frequency", "custom"); setShowDatePrompt(false); }}
+        />
+      ) : null}
       {error ? <ActionError message={error} title="Couldn’t do that" /> : null}
-      <Button disabled={busy} type="submit">
+      <Button disabled={busy || Boolean(dateIssue)} type="submit">
         {busy
           ? "Working…"
           : withBooking

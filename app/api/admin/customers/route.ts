@@ -5,6 +5,10 @@ import { z } from "zod";
 import { logAdminAction, requireAdmin } from "@/lib/admin/auth";
 import { buildAppAuthLink, resolveAppUrl } from "@/lib/auth/send-auth-link-email";
 import { bookingDurationSchema } from "@/lib/bookings/duration";
+import { isFreeHourPromoCode } from "@/lib/bookings/first-visit-offer";
+import { freeHourCodeIssue } from "@/lib/bookings/redeem-first-visit-offer";
+import { customVisitDateIssue, customVisitDates } from "@/lib/bookings/custom-visit-dates";
+import { customVisitDatesSchema } from "@/lib/customer/booking-schema";
 import { stampPreparedSchedule } from "@/lib/bookings/prepared-booking";
 import { dashboardForRole } from "@/lib/auth/redirects";
 import { bookingDraftResumeUrl, upsertBookingDraftLead } from "@/lib/bookings/drafts";
@@ -42,7 +46,7 @@ const bookingSchema = z.object({
   city: z.string().trim().min(2, "Enter the town or city."),
   cleaningStandard: z.enum(["essential", "enhanced", "comprehensive"]).optional(),
   durationHours: bookingDurationSchema,
-  frequency: z.enum(["once", "weekly", "fortnightly", "monthly"]),
+  frequency: z.enum(["once", "weekly", "fortnightly", "monthly", "custom"]),
   hasPets: z.boolean(),
   house: z.string().trim().min(1, "Enter the house or flat number / name."),
   notes: z.string().trim().max(1000).optional().default(""),
@@ -51,6 +55,7 @@ const bookingSchema = z.object({
   preferredCleanerId: z.string().uuid().nullable().optional(),
   promoCode: z.string().trim().max(40).optional().default(""),
   propertyType: z.enum(["house", "flat", "other"]),
+  customRecurrenceDates: customVisitDatesSchema,
   scheduledDate: z.string().date("Choose a valid date."),
   scheduledTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Choose a start time."),
   serviceType: z.enum(ASSISTED_SERVICES),
@@ -93,7 +98,11 @@ export async function POST(request: Request) {
     // start is allowed, including later today (inside the usual 48h notice
     // customers get when booking themselves — the prepared-booking checkout
     // exempts those). Only a start in the past is refused.
-    const start = bookingStartUtc(input.booking.scheduledDate, input.booking.scheduledTime);
+    const { frequency, customRecurrenceDates, scheduledDate, scheduledTime, serviceType } = input.booking;
+    const dateIssue = customVisitDateIssue({ isRecurring: frequency !== "once", recurrencePattern: frequency,
+      customRecurrenceDates, scheduledDate, serviceType });
+    if (dateIssue) return NextResponse.json({ error: dateIssue }, { status: 400 });
+    const start = bookingStartUtc(scheduledDate, scheduledTime);
     if (!start || start.getTime() <= Date.now()) {
       return NextResponse.json(
         { error: "Choose a date and time in the future." },
@@ -122,6 +131,15 @@ export async function POST(request: Request) {
       },
       { status: 409 },
     );
+  }
+
+  if (existing && input.booking && isFreeHourPromoCode(input.booking.promoCode)) {
+    const { durationHours, frequency, serviceType } = input.booking;
+    const issue = await freeHourCodeIssue(admin, existing.id, {
+      durationHours, isRecurring: frequency !== "once", recurrencePattern: frequency, serviceType,
+      customRecurrenceDates: input.booking.customRecurrenceDates,
+    });
+    if (issue) return NextResponse.json({ error: issue }, { status: 400 });
   }
 
   let customerId = existing?.id as string | undefined;
@@ -226,7 +244,13 @@ export async function POST(request: Request) {
         .sort(),
       cleaningStandard: booking.cleaningStandard ?? recommendedStandardFor(booking.serviceType),
       contactEmail: input.email,
-      customRecurrenceDates: [],
+      customRecurrenceDates: customVisitDates({
+        customRecurrenceDates: booking.customRecurrenceDates,
+        isRecurring: booking.frequency !== "once",
+        recurrencePattern: booking.frequency,
+        scheduledDate: booking.scheduledDate,
+        serviceType: booking.serviceType,
+      }),
       estimatedDurationHours: booking.durationHours,
       frequencyChosen: true,
       guestAddress: null,

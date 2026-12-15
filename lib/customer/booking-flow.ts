@@ -279,6 +279,9 @@ export function frequencyOptionsFor(serviceType: ServiceType | null) {
       { label: "Once a week", popular: true, value: "weekly" as const },
       { label: "Once a fortnight", popular: false, value: "fortnightly" as const },
       { label: "Once a month", popular: false, value: "monthly" as const },
+      ...(serviceType === "regular"
+        ? [{ label: "Choose custom dates", popular: false, value: "custom" as const }]
+        : []),
     ];
     if (!frequencyAllowsOneOff(serviceType)) {
       return options.filter((option) => option.value !== "one_off");
@@ -330,8 +333,9 @@ export function frequencyChoiceSatisfied(
   if (!draft.isRecurring) {
     return frequencyAllowsOneOff(draft.serviceType);
   }
-  // Custom calendars are no longer offered, force a fresh cadence choice.
-  if (draft.recurrencePattern === "custom") return false;
+  if (draft.recurrencePattern === "custom") {
+    return draft.serviceType === "regular" && draft.customRecurrenceDates.length > 0;
+  }
   return Boolean(draft.recurrencePattern);
 }
 

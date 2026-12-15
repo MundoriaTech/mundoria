@@ -20,16 +20,18 @@ export type FirstVisitOfferMatch = {
 
 export async function freeHourCodeIssue(admin: AdminClient, customerId: string, visit: Parameters<typeof freeHourCodeVisitEligible>[0]) {
   if (!freeHourCodeVisitEligible(visit)) {
-    return `${FREE_HOUR_PROMO_CODE} applies to 2 to 11 hours of regular house cleaning on a weekly, fortnightly or monthly schedule.`;
+    return `${FREE_HOUR_PROMO_CODE} applies to 2 to 11 hours of regular house cleaning. Choose a recurring schedule or select at least one later visit.`;
   }
 
-  const { count, error } = await admin
-    .from("bookings")
-    .select("id", { count: "exact", head: true })
-    .eq("customer_id", customerId)
-    .neq("status", "cancelled");
-  if (error || count == null) return `We couldn’t check ${FREE_HOUR_PROMO_CODE}. Try again before confirming.`;
-  return count > 0 ? FREE_HOUR_USED_MESSAGE : null;
+  const [redemption, bookings] = await Promise.all([
+    admin.from("free_hour_code_redemptions").select("booking_id").eq("customer_id", customerId).maybeSingle(),
+    admin.from("bookings").select("id", { count: "exact", head: true })
+      .eq("customer_id", customerId).neq("status", "cancelled"),
+  ]);
+  if (redemption.error || bookings.error || bookings.count == null) {
+    return `We couldn’t check ${FREE_HOUR_PROMO_CODE}. Try again before confirming.`;
+  }
+  return redemption.data || bookings.count > 0 ? FREE_HOUR_USED_MESSAGE : null;
 }
 
 export async function resolveFirstVisitOffer({

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { bookingDurationSchema } from "@/lib/bookings/duration";
+import { MAX_CUSTOM_FUTURE_VISITS } from "@/lib/bookings/custom-visit-dates";
 
 const serviceType = z.enum([
   "regular",
@@ -36,6 +37,9 @@ const serviceCategory = z.enum([
 
 const cleaningStandard = z.enum(["essential", "enhanced", "comprehensive"]);
 
+export const customVisitDatesSchema = z.array(z.string().date())
+  .max(MAX_CUSTOM_FUTURE_VISITS, `Choose up to ${MAX_CUSTOM_FUTURE_VISITS} later visits.`).default([]);
+
 export const bookingDraftSchema = z.object({
   addressId: z.string().uuid(),
   /** Resume token of the draft being completed, when continuing one. */
@@ -69,10 +73,7 @@ export const bookingDraftSchema = z.object({
   recurrencePattern: z
     .enum(["weekly", "fortnightly", "monthly", "custom"])
     .nullable(),
-  customRecurrenceDates: z
-    .array(z.string().date())
-    .max(24, "You can select up to 24 custom dates.")
-    .default([]),
+  customRecurrenceDates: customVisitDatesSchema,
   recommendationOutcome: z
     .enum(["not_shown", "accepted", "overridden", "auto_applied"])
     .default("not_shown"),

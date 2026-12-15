@@ -42,6 +42,7 @@ type BasketProps = {
   bathrooms: number | null;
   bedrooms: number | null;
   customDates?: string[];
+  chosenVisitEstimates?: { date: string; amount: number | null }[];
   /** Extra duration context (e.g. cleaner-hours or timed-arrival label). */
   durationHint?: string | null;
   durationHours: number | null;
@@ -208,6 +209,7 @@ function BasketPanel({
   bathrooms,
   bedrooms,
   customDates = [],
+  chosenVisitEstimates = [],
   durationHint = null,
   durationHours,
   footer = null,
@@ -403,6 +405,7 @@ function BasketPanel({
     ...alternateTimes.filter((slot) => slot !== scheduledTime),
   ].filter(Boolean);
 
+  const hasChosenDates = chosenVisitEstimates.length > 0;
   const multiSchedule = scheduleDates.length > 1;
   const scheduleTitle = multiSchedule
     ? `${scheduleDates.length} dates`
@@ -444,7 +447,7 @@ function BasketPanel({
             <span className="block text-right">
               <span className="block text-sm font-semibold text-[#1c133b]">
                 {followingAmount != null && followingAmount > 0
-                  ? `${formatMoney(followingAmount)}/session`
+                  ? hasChosenDates ? `${formatMoney(followingAmount)} next visit` : `${formatMoney(followingAmount)}/session`
                   : cleaningTotalLabel}
               </span>
               {followingAmount != null && followingAmount > 0 ? (
@@ -507,7 +510,7 @@ function BasketPanel({
             {followingAmount != null && followingAmount > 0 ? (
               <div className="flex items-baseline justify-between gap-3">
                 <span className="min-w-0 font-semibold text-[#1c133b]">
-                  Following sessions total
+                  {hasChosenDates ? "Next visit estimate" : "Following sessions total"}
                 </span>
                 <span className="shrink-0 font-semibold tabular-nums text-[#1c133b]">
                   {formatMoney(followingAmount)}
@@ -613,6 +616,17 @@ function BasketPanel({
           )
         ) : null}
       </BasketSection>
+      {hasChosenDates ? (
+        <section className="border-t border-[#e4daf5] px-5 py-4 text-sm">
+          <h3 className="font-semibold text-[#1c133b]">Upcoming visits</h3>
+          <p className="mt-1 leading-6 text-[#5a5470]">
+            {chosenVisitEstimates.map(({ date, amount }) => {
+              const day = formatDay(date)?.replace(",", "") ?? date;
+              return amount === null ? day : `${day} (${formatMoney(amount)} est.)`;
+            }).join(", ")}
+          </p>
+        </section>
+      ) : null}
       {footer ? (
         <div className="border-t border-[#e4daf5] px-5 py-4 text-center">
           {footer}
