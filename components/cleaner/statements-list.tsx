@@ -15,7 +15,7 @@ export type CleanerStatementRow = {
 const day = (iso: string) =>
   new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Europe/London", year: "numeric" });
 
-/** A cleaner's settlement statements and commission invoices, newest first. */
+/** A cleaner's settlement statements, newest first. */
 export function StatementsList({ rows }: { rows: CleanerStatementRow[] }) {
   return (
     <PagedList

@@ -39,7 +39,7 @@ export default async function CleanerEarningsPage() {
       .from("financial_documents")
       .select("id,doc_type,number,booking_id,issued_at,total_pence")
       .eq("cleaner_id", user.id)
-      .in("doc_type", ["settlement", "commission"])
+      .eq("doc_type", "settlement")
       .order("issued_at", { ascending: false })
       .limit(500),
   ]);
@@ -87,7 +87,7 @@ export default async function CleanerEarningsPage() {
         </div>
         <p className="m-0 text-[13px] leading-5 text-[#6B6B70]">
           Card holds are authorised at booking and captured after the clean.
-          Your share then lands in the next payout window.
+          Your pay then lands in the next payout window.
         </p>
       </section>
 
@@ -106,7 +106,7 @@ export default async function CleanerEarningsPage() {
       <section className="flex flex-col gap-3 rounded-[22px] bg-white p-4 sm:p-5">
         <SectionHeading title="Statements" />
         <p className="m-0 text-[13px] leading-5 text-[#6B6B70]">
-          One settlement statement per job, plus Mundoria&apos;s commission invoice. Keep them for your tax return.
+          One settlement statement per job, showing your pay. Keep them for your tax return.
         </p>
         <StatementsList rows={(statements ?? []) as CleanerStatementRow[]} />
       </section>

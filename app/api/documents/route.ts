@@ -21,7 +21,7 @@ export async function GET(request: Request) {
     .from("financial_documents")
     .select(select)
     .eq("cleaner_id", user.id)
-    .in("doc_type", ["settlement", "commission"]);
+    .eq("doc_type", "settlement");
   if (bookingId) {
     customerQuery = customerQuery.eq("booking_id", bookingId);
     cleanerQuery = cleanerQuery.eq("booking_id", bookingId);

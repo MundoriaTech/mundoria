@@ -1,11 +1,12 @@
 import type { FinancialDocument } from "@/lib/finance-docs/issue";
 import { createAdminClient } from "@/lib/supabase/admin";
 
-/** Customers see their invoices and credit notes; cleaners their statements and commission invoices; admins all. */
+/** Customers see their invoices and credit notes; cleaners their settlement statements only; admins all. */
 export function canView(doc: FinancialDocument, viewer: { id: string; role: string | null }) {
   if (viewer.role === "admin") return true;
   if ((doc.doc_type === "invoice" || doc.doc_type === "credit_note") && doc.customer_id === viewer.id) return true;
-  if ((doc.doc_type === "settlement" || doc.doc_type === "commission") && doc.cleaner_id === viewer.id) return true;
+  // Commission invoices are Mundoria's record; cleaners never see commission.
+  if (doc.doc_type === "settlement" && doc.cleaner_id === viewer.id) return true;
   return false;
 }
 

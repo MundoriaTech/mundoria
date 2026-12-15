@@ -377,20 +377,12 @@ export async function issueBookingDocuments(bookingId: string, settingsIn?: Docu
     }
 
     if (!existing.get(`settlement:${bookingId}:${cleanerId}`)) {
-      const settlementLines: DocSnapshot["lines"] = agent
-        ? [
-            {
-              amountPence: share,
-              label: team.length > 1 ? "Your share of what the customer paid" : "Customer paid for this booking",
-            },
-            commission >= 0
-              ? {
-                  amountPence: -commission,
-                  label: commissionDoc ? `Mundoria commission (${commissionDoc.number})` : "Mundoria commission",
-                }
-              : { amountPence: -commission, label: "Promotion funded by Mundoria (your pay is never reduced)" },
-          ]
-        : pay.map((item) => ({ amountPence: item.amount, label: kindLabel[item.kind] ?? item.kind }));
+      // Cleaners see their pay only: never the customer price or Mundoria's
+      // commission (the commission invoice stays an admin-only record).
+      const settlementLines: DocSnapshot["lines"] = pay.map((item) => ({
+        amountPence: item.amount,
+        label: kindLabel[item.kind] ?? item.kind,
+      }));
       const doc = await issue(admin, {
         bookingId,
         cleanerId,
@@ -401,7 +393,6 @@ export async function issueBookingDocuments(bookingId: string, settingsIn?: Docu
             ["Statement date", ukDay(now.toISOString())],
             ["Booking reference", bookingRef],
             ["Visit", `${ukDay(booking.scheduled_date as string)} at ${String(booking.scheduled_start_time).slice(0, 5)}`],
-            ["Customer invoice", invoice.number],
           ],
           lines: settlementLines,
           meta: { bookingRef, kind: "settlement", supplyModel: settings.supply_model, vatActive: false, vatRatePercent: settings.vat_rate_percent },

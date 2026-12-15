@@ -14,7 +14,6 @@ import type { ServiceType } from "@/types/customer";
 
 type DoneJob = {
   amount_cleaner: number | null;
-  amount_total: number | null;
   id: string;
   scheduled_date: string;
   service_type: ServiceType;
@@ -42,7 +41,7 @@ export function CompletedJobsHistory({ jobs }: { jobs: DoneJob[] }) {
           No completed jobs yet
         </p>
         <p className="mx-auto mt-1.5 max-w-sm text-[13px] leading-5 text-[#6B6B70]">
-          Completed jobs will show here with your net earnings.
+          Completed jobs will show here with your pay for each one.
         </p>
       </div>
     );
@@ -73,26 +72,6 @@ export function CompletedJobsHistory({ jobs }: { jobs: DoneJob[] }) {
                 {formatMoney(job.amount_cleaner)}
               </p>
             </div>
-            <dl className="mt-3 grid grid-cols-2 gap-2">
-              <div className="rounded-[12px] bg-white px-3 py-2">
-                <dt className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8B8798]">
-                  Gross
-                </dt>
-                <dd className="m-0 mt-0.5 text-[14px] font-semibold text-[#1E1848]">
-                  {formatMoney(job.amount_total)}
-                </dd>
-              </div>
-              <div className="rounded-[12px] bg-white px-3 py-2">
-                <dt className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8B8798]">
-                  Commission
-                </dt>
-                <dd className="m-0 mt-0.5 text-[14px] font-semibold text-[#1E1848]">
-                  {formatMoney(
-                    (job.amount_total ?? 0) - (job.amount_cleaner ?? 0),
-                  )}
-                </dd>
-              </div>
-            </dl>
             <Link
               className="mt-3 inline-flex text-[13px] font-semibold text-[#524096] no-underline underline-offset-2 hover:underline"
               href={`/cleaner/job/${job.id}`}
@@ -104,7 +83,7 @@ export function CompletedJobsHistory({ jobs }: { jobs: DoneJob[] }) {
       />
       <PagedTable
         className="hidden md:block"
-        headers={["Date", "Service", "Gross", "Commission", "Net", ""]}
+        headers={["Date", "Service", "Your pay", ""]}
         items={jobs}
         pageSize={PAGE_SIZES.app}
         renderRow={(job) => (
@@ -117,14 +96,6 @@ export function CompletedJobsHistory({ jobs }: { jobs: DoneJob[] }) {
             </td>
             <td className="p-3.5 text-[14px] font-semibold text-[#1E1848]">
               {bookingServiceName(job)}
-            </td>
-            <td className="p-3.5 text-[14px] text-[#5F5F66]">
-              {formatMoney(job.amount_total)}
-            </td>
-            <td className="p-3.5 text-[14px] text-[#5F5F66]">
-              {formatMoney(
-                (job.amount_total ?? 0) - (job.amount_cleaner ?? 0),
-              )}
             </td>
             <td className="p-3.5 text-[14px] font-semibold text-[#523F97]">
               {formatMoney(job.amount_cleaner)}

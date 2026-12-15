@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { canView, documentFilename, settlementPayoutDetails } from "@/lib/finance-docs/access";
+import { forCleanerView } from "@/lib/finance-docs/cleaner-view";
 import type { FinancialDocument } from "@/lib/finance-docs/issue";
 import { renderFinancialDocumentPdf } from "@/lib/finance-docs/pdf";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -20,7 +21,7 @@ export async function GET(request: Request, { params }: { params: { id: string }
   if (!doc || !canView(doc as FinancialDocument, { id: user.id, role: (profile?.role as string | null) ?? null })) {
     return NextResponse.json({ error: "Document not found." }, { status: 404 });
   }
-  const document = doc as FinancialDocument;
+  const document = forCleanerView(doc as FinancialDocument);
   const pdf = await renderFinancialDocumentPdf(document, { liveDetails: await settlementPayoutDetails(document) });
   const inline = new URL(request.url).searchParams.get("view") === "1";
   return new NextResponse(Buffer.from(pdf), {
