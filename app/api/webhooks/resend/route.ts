@@ -44,6 +44,31 @@ function verified(request: Request, body: string) {
   });
 }
 
+/** A tracked link click; Resend retries reuse the Svix id, so a retry is a no-op. */
+async function recordClick(
+  request: Request,
+  data: { click?: { link?: string; timestamp?: string }; email_id?: string } | undefined,
+) {
+  const eventId = request.headers.get("svix-id");
+  const messageId = data?.email_id;
+  if (!eventId || !messageId) return NextResponse.json({ ignored: true });
+  const at = Date.parse(String(data?.click?.timestamp ?? ""));
+  const { error } = await createAdminClient()
+    .from("email_clicks")
+    .upsert(
+      {
+        clicked_at: Number.isFinite(at) ? new Date(at).toISOString() : new Date().toISOString(),
+        event_id: eventId,
+        link: data?.click?.link?.slice(0, 1000) ?? null,
+        provider_message_id: messageId,
+      },
+      { ignoreDuplicates: true, onConflict: "event_id" },
+    );
+  // A 500 makes Resend retry later instead of losing the click.
+  if (error) return NextResponse.json({ error: "Could not record click" }, { status: 500 });
+  return NextResponse.json({ recorded: true });
+}
+
 /** Delivery reports from Resend, recorded against email_log rows. */
 export async function POST(request: Request) {
   const body = await request.text();
@@ -51,9 +76,14 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
   }
   const event = JSON.parse(body) as {
-    data?: { bounce?: { message?: string }; email_id?: string };
+    data?: {
+      bounce?: { message?: string };
+      click?: { link?: string; timestamp?: string };
+      email_id?: string;
+    };
     type?: string;
   };
+  if (event.type === "email.clicked") return recordClick(request, event.data);
   const status = event.type ? EVENTS[event.type] : undefined;
   const messageId = event.data?.email_id;
   if (!status || !messageId) return NextResponse.json({ ignored: true });

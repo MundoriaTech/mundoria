@@ -63,3 +63,23 @@ test("reads the lifecycle email id from a delivery key", () => {
   assert.equal(lifecycleIdFromKey("lifecycle:customer.22:abc:def:send"), "customer.22");
   assert.equal(lifecycleIdFromKey("journey:abc:1"), null);
 });
+
+test("counts each person who clicked once per series", () => {
+  const snap = buildEmailEngagement({
+    bookings: [{ amount_total: 6000, created_at: "2026-12-03T10:00:00Z", customer_id: "p1", id: "b1", status: "confirmed" }],
+    clicked: new Set(["x1", "x2"]),
+    journeys: new Map([["e1", "signup_no_booking"]]),
+    leads: [lead("a", "p1"), lead("b", null)],
+    lifecycle: new Map(),
+    messages: [
+      msg("m1", "a", "2026-12-01T10:00:00Z", { enrollment_id: "e1", provider_id: "x1" }),
+      msg("m2", "a", "2026-12-02T10:00:00Z", { enrollment_id: "e1", provider_id: "x2" }),
+      msg("m3", "b", "2026-12-02T10:00:00Z", { enrollment_id: "e1", provider_id: "x3" }),
+    ],
+  });
+  const row = snap.byCampaign[0];
+  assert.equal(row.clicked, 1);
+  assert.equal(row.clickRate, 0.5);
+  assert.equal(snap.totals.clicked, 1);
+  assert.equal(snap.conversions[0].clicked, true);
+});

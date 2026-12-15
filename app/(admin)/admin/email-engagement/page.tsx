@@ -76,15 +76,17 @@ async function load(since: string | null) {
   const enrollmentIds = Array.from(new Set(rows.map((row) => row.enrollment_id).filter((id): id is string => Boolean(id))));
   const providerIds = Array.from(new Set(rows.map((row) => row.provider_id).filter((id): id is string => Boolean(id))));
 
-  const [leadPages, enrollmentPages, lifecyclePages] = await Promise.all([
+  const [leadPages, enrollmentPages, lifecyclePages, clickPages] = await Promise.all([
     Promise.all(chunks(leadIds).map((ids) =>
       admin.from("leads").select("id,first_name,last_name,email,profile_id,booked_at").in("id", ids))),
     Promise.all(chunks(enrollmentIds).map((ids) =>
       admin.from("outreach_enrollments").select("id,journey").in("id", ids))),
     Promise.all(chunks(providerIds).map((ids) =>
       admin.from("lifecycle_email_deliveries").select("event_key,provider_id").in("provider_id", ids))),
+    Promise.all(chunks(providerIds).map((ids) =>
+      admin.from("email_clicks").select("provider_message_id").in("provider_message_id", ids).limit(10000))),
   ]);
-  const failed = [...leadPages, ...enrollmentPages, ...lifecyclePages].find((page) => page.error);
+  const failed = [...leadPages, ...enrollmentPages, ...lifecyclePages, ...clickPages].find((page) => page.error);
   if (failed?.error) throw new Error(failed.error.message);
 
   const leads = leadPages.flatMap((page) => (page.data ?? []) as EngagementLead[]);
@@ -97,6 +99,8 @@ async function load(since: string | null) {
     }
   }
 
+  const clicked = new Set(clickPages.flatMap((page) => (page.data ?? []).map((row) => String(row.provider_message_id))));
+
   const profileIds = Array.from(new Set(leads.map((lead) => lead.profile_id).filter((id): id is string => Boolean(id))));
   const bookingPages = await Promise.all(chunks(profileIds).map((ids) => {
     let query = admin.from("bookings").select("id,customer_id,created_at,status,amount_total").in("customer_id", ids);
@@ -107,7 +111,7 @@ async function load(since: string | null) {
   if (bookingError?.error) throw new Error(bookingError.error.message);
   const bookings = bookingPages.flatMap((page) => (page.data ?? []) as EngagementBooking[]);
 
-  return buildEmailEngagement({ bookings, journeys, leads, lifecycle, messages: rows });
+  return buildEmailEngagement({ bookings, clicked, journeys, leads, lifecycle, messages: rows });
 }
 
 const card = "rounded-[1.25rem] border border-[#e8e0f4] bg-white p-4 shadow-[0_12px_28px_rgba(49,44,121,0.04)] sm:p-5";
@@ -136,7 +140,8 @@ export default async function AdminEmailEngagementPage({
           booked afterwards. A booking counts when it was made within{" "}
           {CONVERSION_WINDOW_DAYS} days of an email, and is credited to the
           latest email before it. Cancelled bookings are listed but not counted.
-          Zoho Campaigns sends are not included.
+          Clicks come from Resend link tracking and are counted once per
+          person. Zoho Campaigns sends are not included.
         </p>
         <LeadSourcesRangeFilter
           basePath="/admin/email-engagement"
@@ -150,10 +155,15 @@ export default async function AdminEmailEngagementPage({
         <p className="text-sm text-[#9a3412]">Email engagement could not be loaded. Refresh the page.</p>
       ) : (
         <>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
             {[
               { hint: "Emails that left Mundoria in these dates.", label: "Emails sent", value: String(snapshot.totals.sent) },
               { hint: "Different people who got at least one.", label: "People emailed", value: String(snapshot.totals.people) },
+              {
+                hint: "Clicked a link in at least one email.",
+                label: "Clicked",
+                value: `${snapshot.totals.clicked} · ${percent(snapshot.totals.clickRate)}`,
+              },
               {
                 hint: `Booked within ${CONVERSION_WINDOW_DAYS} days of an email.`,
                 label: "Converted",
@@ -176,12 +186,13 @@ export default async function AdminEmailEngagementPage({
             </p>
             {snapshot.byCampaign.length ? (
               <div className="mt-4 overflow-x-auto">
-                <table className="w-full min-w-[560px] text-sm">
+                <table className="w-full min-w-[640px] text-sm">
                   <thead className="text-left text-xs text-[#6f6a82]">
                     <tr>
                       <th className="pb-2 font-medium">Series</th>
                       <th className="pb-2 text-right font-medium">Sent</th>
                       <th className="pb-2 text-right font-medium">People</th>
+                      <th className="pb-2 text-right font-medium">Clicked</th>
                       <th className="pb-2 text-right font-medium">Booked</th>
                       <th className="pb-2 text-right font-medium">Rate</th>
                       <th className="pb-2 text-right font-medium">Value</th>
@@ -193,6 +204,9 @@ export default async function AdminEmailEngagementPage({
                         <td className="py-2.5 font-medium text-[#1c133b]">{row.label}</td>
                         <td className="py-2.5 text-right tabular-nums">{row.sent}</td>
                         <td className="py-2.5 text-right tabular-nums">{row.people}</td>
+                        <td className="py-2.5 text-right tabular-nums">
+                          {row.clicked} <span className="text-xs text-[#6f6a82]">({percent(row.clickRate)})</span>
+                        </td>
                         <td className="py-2.5 text-right font-semibold tabular-nums text-[#1c133b]">{row.converted}</td>
                         <td className="py-2.5 text-right tabular-nums">{percent(row.conversionRate)}</td>
                         <td className="py-2.5 text-right tabular-nums">{formatMoney(row.revenue)}</td>
@@ -222,6 +236,7 @@ export default async function AdminEmailEngagementPage({
                       <p className="text-xs leading-5 text-[#5a5470]">
                         {row.campaign}
                         {row.subject ? ` · “${row.subject}”` : ""}
+                        {row.clicked ? " · clicked the link" : ""}
                       </p>
                       <p className="text-xs leading-5 text-[#6f6a82]">
                         Emailed {dateFormat.format(new Date(row.emailedAt))} · booked {dateFormat.format(new Date(row.bookedAt))}

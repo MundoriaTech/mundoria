@@ -4,6 +4,8 @@
  * A booking counts as a conversion when the person made it within
  * CONVERSION_WINDOW_DAYS of being emailed. It is credited to the most recent
  * email before it (last touch), so one booking is never counted twice.
+ * Clicks come from Resend's click tracking (email_clicks), keyed by the
+ * provider message id; a person counts as clicked once per series.
  * Pure: the page loads the rows and passes them in.
  */
 
@@ -37,6 +39,8 @@ export type EngagementBooking = {
 };
 
 export type CampaignRow = {
+  clicked: number;
+  clickRate: number;
   conversionRate: number;
   converted: number;
   key: string;
@@ -52,6 +56,8 @@ export type ConversionRow = {
   bookingId: string | null;
   bookingStatus: string | null;
   campaign: string;
+  /** Whether they clicked a link in the credited email. */
+  clicked: boolean;
   emailedAt: string;
   leadId: string;
   name: string;
@@ -62,7 +68,7 @@ export type ConversionRow = {
 export type EmailEngagementSnapshot = {
   byCampaign: CampaignRow[];
   conversions: ConversionRow[];
-  totals: { conversionRate: number; converted: number; people: number; revenue: number; sent: number };
+  totals: { clicked: number; clickRate: number; conversionRate: number; converted: number; people: number; revenue: number; sent: number };
 };
 
 const JOURNEY_LABELS: Record<string, string> = {
@@ -105,6 +111,8 @@ function rate(converted: number, people: number) {
 
 export function buildEmailEngagement(input: {
   bookings: EngagementBooking[];
+  /** provider message ids that had at least one tracked click */
+  clicked?: Set<string>;
   /** enrollment id → journey id */
   journeys: Map<string, string>;
   leads: EngagementLead[];
@@ -134,11 +142,14 @@ export function buildEmailEngagement(input: {
     messagesByLead.set(message.lead_id, list);
   }
 
-  const campaigns = new Map<string, { converted: Set<string>; people: Set<string>; revenue: number; sent: number }>();
+  const clickedIds = input.clicked ?? new Set<string>();
+  const wasClicked = (message: EngagementMessage) => Boolean(message.provider_id && clickedIds.has(message.provider_id));
+  const clickedPeople = new Set<string>();
+  const campaigns = new Map<string, { clicked: Set<string>; converted: Set<string>; people: Set<string>; revenue: number; sent: number }>();
   const bucket = (key: string) => {
     let row = campaigns.get(key);
     if (!row) {
-      row = { converted: new Set(), people: new Set(), revenue: 0, sent: 0 };
+      row = { clicked: new Set(), converted: new Set(), people: new Set(), revenue: 0, sent: 0 };
       campaigns.set(key, row);
     }
     return row;
@@ -147,6 +158,10 @@ export function buildEmailEngagement(input: {
     const row = bucket(campaignOf(message));
     row.sent += 1;
     row.people.add(message.lead_id);
+    if (wasClicked(message)) {
+      row.clicked.add(message.lead_id);
+      clickedPeople.add(message.lead_id);
+    }
   }
 
   const conversions: ConversionRow[] = [];
@@ -182,6 +197,7 @@ export function buildEmailEngagement(input: {
         bookingId: event.booking?.id ?? null,
         bookingStatus: event.booking?.status ?? null,
         campaign: campaignLabel(key),
+        clicked: wasClicked(touch),
         emailedAt: touch.created_at,
         leadId,
         name: [lead.first_name, lead.last_name].filter(Boolean).join(" ") || lead.email || "Unknown",
@@ -193,6 +209,8 @@ export function buildEmailEngagement(input: {
 
   const byCampaign: CampaignRow[] = Array.from(campaigns.entries())
     .map(([key, row]) => ({
+      clickRate: rate(row.clicked.size, row.people.size),
+      clicked: row.clicked.size,
       conversionRate: rate(row.converted.size, row.people.size),
       converted: row.converted.size,
       key,
@@ -212,6 +230,8 @@ export function buildEmailEngagement(input: {
     byCampaign,
     conversions: conversions.sort((a, b) => Date.parse(b.bookedAt) - Date.parse(a.bookedAt)),
     totals: {
+      clicked: clickedPeople.size,
+      clickRate: rate(clickedPeople.size, people),
       conversionRate: rate(convertedPeople.size, people),
       converted: convertedPeople.size,
       people,
