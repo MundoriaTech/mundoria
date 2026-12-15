@@ -181,7 +181,7 @@ export async function getRecurringPlan(rootId: string) {
   const { data: root } = await admin
     .from("bookings")
     .select(
-      "id,customer_id,service_type,recurrence_pattern,pause_starts_on,pause_ends_on,prefer_same_cleaner,preferred_cleaner_id,scheduled_date,scheduled_start_time,status,payment_status,is_recurring,parent_booking_id,address:addresses(line1,postcode,city),customer:profiles!bookings_customer_id_fkey(id,full_name,email)",
+      "id,customer_id,service_type,recurrence_pattern,pause_starts_on,pause_ends_on,prefer_same_cleaner,preferred_cleaner_id,scheduled_date,scheduled_start_time,status,payment_status,is_recurring,parent_booking_id,address:addresses(address_line_1,postcode,city),customer:profiles!bookings_customer_id_fkey(id,full_name,email)",
     )
     .eq("id", rootId)
     .maybeSingle();
@@ -246,7 +246,7 @@ export async function getRecurringPlan(rootId: string) {
   const address = Array.isArray(root.address) ? root.address[0] : root.address;
 
   return {
-    addressLine: [address?.line1, address?.city, address?.postcode]
+    addressLine: [address?.address_line_1, address?.city, address?.postcode]
       .filter(Boolean)
       .join(", "),
     customerEmail: (customer?.email as string | null) ?? null,

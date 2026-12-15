@@ -1,5 +1,6 @@
 import type { BookingEditPanelProps } from "@/components/admin/booking-edit-panel";
 import { FULLY_EDITABLE_STATUSES, NOTES_ONLY_STATUSES } from "@/lib/admin/booking-edit";
+import { isStandardVisitCadence } from "@/lib/bookings/custom-visit-dates";
 import { SERVICE_ADD_ONS, serviceDefinition } from "@/lib/customer/services";
 
 type AddressRow = {
@@ -27,6 +28,9 @@ export type EditablePanelBooking = {
   customer_id: string;
   estimated_duration_hours?: number | string | null;
   id: string;
+  is_recurring?: boolean | null;
+  parent_booking_id?: string | null;
+  recurrence_pattern?: string | null;
   scheduled_date: string;
   scheduled_start_time: string | null;
   service_type: string;
@@ -90,5 +94,8 @@ export function bookingEditPanelProps(input: {
     },
     isOffice: booking.service_type === "office" && Boolean(booking.commercial_spaces),
     notesOnly,
+    recurringPlanId: booking.service_type === "regular" && booking.is_recurring &&
+      (booking.recurrence_pattern === "custom" || isStandardVisitCadence(booking.recurrence_pattern))
+      ? booking.parent_booking_id ?? booking.id : undefined,
   };
 }

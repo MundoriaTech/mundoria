@@ -449,13 +449,17 @@ export async function runMatchingEngine(
   );
 
   if (!winner) {
-    await admin
+    const { data: unassigned } = await admin
       .from("bookings")
       .update({
         cleaner_id: null,
         status: booking.status === "no_show" ? "no_show" : "pending_match",
       })
-      .eq("id", bookingId);
+      .eq("id", bookingId)
+      .neq("status", "cancelled")
+      .select("id")
+      .maybeSingle();
+    if (!unassigned) return { considered, matched: false as const };
     await alertAdmins(
       "matching_failed",
       "We could not find a cleaner for a booking",

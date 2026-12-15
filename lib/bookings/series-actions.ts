@@ -430,12 +430,13 @@ export async function changeFrequency({
     .from("bookings")
     .select("id")
     .eq("parent_booking_id", rootId)
+    .eq("recurrence_pattern", pattern)
     .gt("scheduled_date", today)
     .in("status", ["pending_match", "matched", "awaiting_payment"])
     .eq("payment_status", "unpaid");
   const ids = (queued ?? []).map((row) => row.id as string);
   if (ids.length) {
-    await admin
+    const { data: cancelled } = await admin
       .from("bookings")
       .update({
         ...cancellationWriteFields({
@@ -446,12 +447,16 @@ export async function changeFrequency({
           type: "frequency_change",
         }),
       })
-      .in("id", ids);
-    await admin
-      .from("cleaner_job_responses")
-      .update({ responded_at: new Date().toISOString() })
-      .in("booking_id", ids)
-      .is("responded_at", null);
+      .in("id", ids)
+      .eq("recurrence_pattern", pattern)
+      .select("id");
+    if (cancelled?.length) {
+      await admin
+        .from("cleaner_job_responses")
+        .update({ responded_at: new Date().toISOString() })
+        .in("booking_id", cancelled.map(row => row.id))
+        .is("responded_at", null);
+    }
   }
   await ensureFollowOnForParent(admin, rootId).catch(() => undefined);
   return { pattern, replanned: ids.length };

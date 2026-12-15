@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 
 import { RecurringPlanActions } from "@/components/admin/recurring-plan-actions";
 import { getRecurringPlan } from "@/lib/admin/recurring-plans";
+import { isStandardVisitCadence } from "@/lib/bookings/custom-visit-dates";
 import { bookingServiceName } from "@/lib/customer/services";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -28,8 +29,10 @@ const OPEN = new Set([
 
 export default async function AdminRecurringPlanPage({
   params,
+  searchParams,
 }: {
   params: { id: string };
+  searchParams: { edit?: string };
 }) {
   const plan = await getRecurringPlan(params.id);
   if (!plan) notFound();
@@ -168,6 +171,9 @@ export default async function AdminRecurringPlanPage({
 
         <RecurringPlanActions
           cleaners={cleanerOptions}
+          editCustomDates={plan.serviceType === "regular" &&
+            (plan.pattern === "custom" || isStandardVisitCadence(plan.pattern))
+            ? { startOpen: searchParams.edit === "dates" } : undefined}
           openVisits={openVisits}
           pattern={plan.pattern}
           pauseEndsOn={plan.pauseEndsOn}

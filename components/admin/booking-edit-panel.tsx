@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type React from "react";
 import { useState } from "react";
@@ -96,6 +97,7 @@ export type BookingEditPanelProps = {
   initial: BookingEditValues;
   isOffice: boolean;
   notesOnly: boolean;
+  recurringPlanId?: string;
 };
 
 export function BookingEditPanel({
@@ -107,6 +109,7 @@ export function BookingEditPanel({
   initial,
   isOffice,
   notesOnly,
+  recurringPlanId,
   onClose,
   startOpen = false,
 }: BookingEditPanelProps & {
@@ -409,6 +412,12 @@ export function BookingEditPanel({
                 ? "Office visits are priced from their spaces, so length and extras stay as booked."
                 : "Change what you need, then check the changes before saving."}
           </p>
+          {recurringPlanId ? (
+            <Link className="mt-2 inline-block text-sm font-medium text-primary underline underline-offset-2"
+              href={`/admin/recurring/${recurringPlanId}?edit=dates`}>
+              Edit recurring visit dates
+            </Link>
+          ) : null}
         </div>
         <Button onClick={close} size="sm" variant="ghost">
           Close

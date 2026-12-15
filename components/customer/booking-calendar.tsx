@@ -23,6 +23,8 @@ function initialViewMonth(earliest: string, seed: string) {
 export function BookingCalendar({
   className,
   disabled: calendarDisabled = false,
+  isDateUnavailable,
+  lockedDates = [],
   lockPrimaryDate = false,
   maxDate,
   maxSelections,
@@ -32,9 +34,12 @@ export function BookingCalendar({
   onChange,
   selectedDates,
   selectedDate,
+  showYearNavigation = false,
 }: {
   className?: string;
   disabled?: boolean;
+  isDateUnavailable?: (date: string) => boolean;
+  lockedDates?: string[];
   lockPrimaryDate?: boolean;
   maxDate?: string;
   maxSelections?: number;
@@ -47,6 +52,7 @@ export function BookingCalendar({
   selectedDates?: string[];
   /** Single selected date. Used when mode is single. */
   selectedDate?: string;
+  showYearNavigation?: boolean;
 }) {
   const today = new Date().toISOString().slice(0, 10);
   const earliest = minDate ?? today;
@@ -90,13 +96,14 @@ export function BookingCalendar({
 
   const earliestMonthStart = `${earliest.slice(0, 7)}-01`;
   const viewMonthStart = toIso(year, month, 1);
-  const latestMonthStart = maxDate ? `${maxDate.slice(0, 7)}-01` : null;
+  const latestMonthStart = maxDate ? `${maxDate.slice(0, 7)}-01` : "9999-12-01";
   const canGoPrev = viewMonthStart > earliestMonthStart;
-  const canGoNext = !latestMonthStart || viewMonthStart < latestMonthStart;
+  const canGoNext = viewMonthStart < latestMonthStart;
   const dateLabel = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 
   function dayDisabled(iso: string) {
     return calendarDisabled || iso < earliest || Boolean(maxDate && iso > maxDate) ||
+      lockedDates.includes(iso) || isDateUnavailable?.(iso) ||
       (lockPrimaryDate && iso === primaryDate) ||
       (maxSelections !== undefined && selected.size >= maxSelections && !selected.has(iso));
   }
@@ -104,7 +111,10 @@ export function BookingCalendar({
   function shiftMonth(delta: number) {
     const next = new Date(year, month + delta, 1);
     const monthStart = toIso(next.getFullYear(), next.getMonth(), 1);
-    if (monthStart < earliestMonthStart || (latestMonthStart && monthStart > latestMonthStart)) return;
+    if (monthStart < earliestMonthStart) return setViewMonth(monthDateFromIso(earliestMonthStart));
+    if (next.getFullYear() > 9999 || monthStart > latestMonthStart) {
+      return setViewMonth(monthDateFromIso(latestMonthStart));
+    }
     setViewMonth(next);
   }
 
@@ -129,6 +139,12 @@ export function BookingCalendar({
       )}
     >
       <div className="mb-4 flex items-center justify-between">
+        {showYearNavigation ? (
+          <button aria-label="Previous year" className="h-11 w-8 shrink-0 rounded-full text-lg disabled:opacity-30"
+            disabled={calendarDisabled || !canGoPrev} onClick={() => shiftMonth(-12)} type="button">
+            «
+          </button>
+        ) : null}
         <button
           aria-label="Previous month"
           className={cn(
@@ -141,7 +157,7 @@ export function BookingCalendar({
         >
           ‹
         </button>
-        <p className="font-semibold text-[#1c133b]">{monthLabel}</p>
+        <p aria-live={showYearNavigation ? "polite" : undefined} className="text-center font-semibold text-[#1c133b]">{monthLabel}</p>
         <button
           aria-label="Next month"
           className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-white text-lg text-[#1c133b] touch-manipulation disabled:opacity-30"
@@ -151,6 +167,12 @@ export function BookingCalendar({
         >
           ›
         </button>
+        {showYearNavigation ? (
+          <button aria-label="Next year" className="h-11 w-8 shrink-0 rounded-full text-lg disabled:opacity-30"
+            disabled={calendarDisabled || !canGoNext} onClick={() => shiftMonth(12)} type="button">
+            »
+          </button>
+        ) : null}
       </div>
       <div className="grid grid-cols-7 gap-1 text-center text-xs font-medium text-[#6f6a82]">
         {["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"].map((day) => (
@@ -164,15 +186,17 @@ export function BookingCalendar({
           const disabled = dayDisabled(iso);
           const isSelected = selected.has(iso);
           const isPrimary = isSelected && iso === primaryDate;
+          const isLocked = lockedDates.includes(iso);
           const label = dateLabel.format(new Date(year, month, day, 12));
           return (
             <button
-              aria-label={isPrimary ? `${label}, first visit` : isSelected && primaryDate ? `${label}, later visit` : label}
+              aria-label={isLocked ? `${label}, existing visit` : isPrimary ? `${label}, first visit` : isSelected && primaryDate ? `${label}, later visit` : label}
               aria-pressed={isSelected}
               className={cn(
                 "mx-auto flex aspect-square w-full max-w-11 items-center justify-center rounded-full text-[#1c133b] touch-manipulation",
                 isPrimary && "bg-[#c79c66] font-bold text-[#1c133b]",
-                isSelected && !isPrimary && "bg-[#6a45b8] font-bold text-white",
+                isLocked && "bg-[#eadff8] font-bold",
+                isSelected && !isPrimary && !isLocked && "bg-[#6a45b8] font-bold text-white",
                 disabled && !isSelected && "opacity-30",
                 !isSelected && !disabled && "hover:bg-[#f4effb]",
               )}

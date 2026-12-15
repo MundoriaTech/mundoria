@@ -216,7 +216,7 @@ async function followOnPricing(admin: AdminClient, parent: ParentBooking) {
   };
 }
 
-async function insertFollowOns(
+export async function prepareRecurringFollowOns(
   admin: AdminClient,
   parent: ParentBooking,
   dates: string[],
@@ -239,13 +239,23 @@ async function insertFollowOns(
     ...followOnRow(bookedParent, date, pattern),
     ...pricing.amountsFor(date),
   }));
+  return { addOns: pricing.addOns, rows };
+}
+
+async function insertFollowOns(
+  admin: AdminClient,
+  parent: ParentBooking,
+  dates: string[],
+  pattern: ParentBooking["recurrence_pattern"],
+) {
+  const { addOns, rows } = await prepareRecurringFollowOns(admin, parent, dates, pattern);
   const { data, error } = await admin.from("bookings").insert(rows).select("id");
   if (error) throw new Error(error.message);
   const ids = (data ?? []).map((row) => row.id as string);
-  if (ids.length && pricing.addOns.length) {
+  if (ids.length && addOns.length) {
     const { error: addOnError } = await admin.from("booking_add_ons").insert(
       ids.flatMap((booking_id) =>
-        pricing.addOns.map((row) => ({
+        addOns.map((row) => ({
           add_on_id: row.add_on_id,
           amount: row.amount,
           booking_id,

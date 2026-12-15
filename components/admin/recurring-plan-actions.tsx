@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { CustomSeriesDates } from "@/components/admin/custom-series-dates";
 import { ActionError } from "@/components/shared/action-error";
 import { useFeedback } from "@/components/shared/feedback-provider";
 import { Button } from "@/components/ui/button";
@@ -12,6 +13,7 @@ type CleanerOption = { id: string; name: string };
 
 export function RecurringPlanActions({
   cleaners,
+  editCustomDates,
   openVisits,
   pattern,
   pauseEndsOn,
@@ -21,6 +23,7 @@ export function RecurringPlanActions({
   rootId,
 }: {
   cleaners: CleanerOption[];
+  editCustomDates?: { startOpen: boolean };
   openVisits: Array<{ id: string; label: string }>;
   pattern: string | null;
   pauseEndsOn: string | null;
@@ -80,6 +83,8 @@ export function RecurringPlanActions({
       </div>
 
       {error ? <ActionError message={error} title="Couldn’t update series" /> : null}
+
+      {editCustomDates ? <CustomSeriesDates rootId={rootId} startOpen={editCustomDates.startOpen} /> : null}
 
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="space-y-1.5 text-sm">
@@ -178,7 +183,7 @@ export function RecurringPlanActions({
         </Button>
         {frequencyLocked ? (
           <p className="mt-2 text-xs text-[#5a5470]">
-            Custom-date routines cannot change frequency here.
+            This plan uses dates chosen on the calendar.
           </p>
         ) : null}
       </div>
