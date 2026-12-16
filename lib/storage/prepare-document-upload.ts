@@ -74,6 +74,12 @@ export async function prepareDocumentUpload(file: File): Promise<PreparedUpload>
     return { ok: false, message: "That file is empty. Choose the file again." };
   }
   if (isPdf(file)) {
+    // Some mobile pickers supply a generic MIME type, which storage rejects.
+    if (file.type !== "application/pdf" && (!file.type || file.type === "application/octet-stream")) {
+      const header = await file.slice(0, 5).text();
+      if (header !== "%PDF-") return { ok: false, message: "Choose a valid PDF file." };
+      file = new File([file], file.name, { type: "application/pdf", lastModified: file.lastModified });
+    }
     return file.size <= DOCUMENT_MAX_BYTES
       ? { ok: true, file }
       : { ok: false, message: "That PDF is over 10 MB. Upload a smaller PDF, or a photo of each page instead." };

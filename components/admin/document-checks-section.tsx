@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 
+import type { DocumentReceipts } from "@/lib/cleaner/document-receipts";
 import { DocumentViewerButton } from "@/components/admin/document-viewer";
 import { DocumentReviewControls } from "@/components/admin/document-review-controls";
 import type { CleanerDocumentKind } from "@/lib/cleaner/document-reviews";
@@ -28,12 +29,14 @@ type CheckItem = {
 export function DocumentChecksSection({
   cleanerId,
   draftUploads,
+  receipts,
   additionalFiles,
   items,
   meta,
   taxReferenceDetail,
 }: {
   cleanerId: string;
+  receipts?: DocumentReceipts;
   /** Undefined for submitted applications, null if draft storage was unavailable. */
   draftUploads?: Array<{ label: string; count: number }> | null;
   additionalFiles: DocFile[];
@@ -108,6 +111,7 @@ export function DocumentChecksSection({
                 cleanerId={cleanerId}
                 detail={item.detail}
                 documents={item.documents}
+                receipts={receipts?.[item.kind]}
                 facts={item.facts}
                 key={item.kind}
                 kind={item.kind}

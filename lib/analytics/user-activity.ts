@@ -1,3 +1,8 @@
+import {
+  CLEANER_DOCUMENT_LABELS,
+  isCleanerDocumentKind,
+} from "@/lib/cleaner/document-reviews";
+import { uploadActivitySchema } from "@/lib/cleaner/upload-activity";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 /** Server-side and client-allowed journey events after signup. */
@@ -11,6 +16,8 @@ export const USER_ACTIVITY_EVENTS = [
   "checkout_payment_started",
   "checkout_payment_failed",
   "cleaner_onboarding_submitted",
+  "cleaner_upload_activity",
+  "cleaner_document_submitted",
 ] as const;
 
 export type UserActivityEventName = (typeof USER_ACTIVITY_EVENTS)[number];
@@ -21,6 +28,8 @@ export const USER_ACTIVITY_LABELS: Record<UserActivityEventName, string> = {
   booking_step_viewed: "Viewed a booking step",
   checkout_payment_failed: "Payment step failed",
   checkout_payment_started: "Started paying",
+  cleaner_upload_activity: "Document upload activity",
+  cleaner_document_submitted: "Sent a document for review",
   cleaner_onboarding_submitted: "Submitted cleaner onboarding",
   email_confirmed: "Confirmed email",
   profile_completed: "Completed profile",
@@ -28,6 +37,7 @@ export const USER_ACTIVITY_LABELS: Record<UserActivityEventName, string> = {
 };
 
 const CLIENT_ALLOWED = new Set<UserActivityEventName>([
+  "cleaner_upload_activity",
   "booking_step_viewed",
   "checkout_payment_started",
   "checkout_payment_failed",
@@ -49,6 +59,33 @@ export function activityEventLabel(
   eventName: string,
   metadata?: Record<string, unknown> | null,
 ): string {
+  if (
+    eventName === "cleaner_document_submitted" &&
+    typeof metadata?.kind === "string" &&
+    isCleanerDocumentKind(metadata.kind)
+  ) {
+    return CLEANER_DOCUMENT_LABELS[metadata.kind] + " sent for review";
+  }
+  if (eventName === "cleaner_upload_activity") {
+    const parsed = uploadActivitySchema.safeParse(metadata);
+    if (parsed.success) {
+      const item = parsed.data;
+      const label =
+        item.kind === "training"
+          ? "Training certificate"
+          : CLEANER_DOCUMENT_LABELS[item.kind];
+      if (item.action === "selected")
+        return label + " selected, awaiting submission";
+      if (item.action === "cancelled") return label + " selection cancelled";
+      const stages = {
+        validation: "checking the file or details",
+        session: "checking sign-in",
+        storage: "transferring the file",
+        submission: "confirming submission",
+      };
+      return label + " upload failed while " + stages[item.stage];
+    }
+  }
   if (eventName === "booking_step_viewed") {
     const step = typeof metadata?.step === "string" ? metadata.step : null;
     if (step) {

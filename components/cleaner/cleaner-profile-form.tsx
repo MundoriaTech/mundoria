@@ -2,7 +2,10 @@
 
 import { CreditCard, LogOut, Plus, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { DocumentReceiptList } from "@/components/shared/document-receipts";
+import type { DocumentReceipts } from "@/lib/cleaner/document-receipts";
+import type { CleanerDocumentKind } from "@/lib/cleaner/document-reviews";
+import { useEffect, useState } from "react";
 
 import { ChangeEmailForm } from "@/components/auth/change-email-form";
 import { InfoRequestCard } from "@/components/cleaner/info-request-card";
@@ -96,12 +99,14 @@ export function CleanerProfileForm({
   cleaner: initialCleaner,
   profile: initialProfile,
   services: initialServices,
+  receipts,
 }: {
   areas: CleanerArea[];
   availability: CleanerAvailability[];
   cleaner: CleanerProfile;
   profile: Profile;
   services: CleanerService[];
+  receipts?: DocumentReceipts;
 }) {
   const router = useRouter();
   const { confirm, success } = useFeedback();
@@ -123,6 +128,18 @@ export function CleanerProfileForm({
     ),
   );
   const [prefix, setPrefix] = useState("");
+  const [pending, setPending] = useState<CleanerDocumentKind[]>([]);
+  const [sent, setSent] = useState<DocumentReceipts>({});
+  const hasPending = pending.length > 0;
+  useEffect(() => {
+    if (!hasPending) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [hasPending]);
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const hasUtrProof = hasAnyDocument(initialCleaner.utr_document_url);
@@ -130,6 +147,7 @@ export function CleanerProfileForm({
     cleanerTaxReferenceCheck(initialCleaner).status !== "complete";
 
   async function save() {
+    if (hasPending) return;
     const typedPhone = profile.phone?.trim() ?? "";
     if (!isValidUkPhone(typedPhone)) {
       setPhoneError("Enter a full UK phone number, like 07700 900123.");
@@ -574,6 +592,7 @@ export function CleanerProfileForm({
                         {cleanerFacingDocStatus(docStatus)}
                       </p>
                     </div>
+                    <DocumentReceiptList files={sent[kind] ?? receipts?.[kind]} />
                     {kind === "utr" && docStatus !== "verified" && docStatus !== "pending" ? (
                       <p className="m-0 mt-2 text-[13px] leading-5 text-[#6B6B70]">
                         Upload an HMRC document showing your name and Unique Taxpayer Reference (UTR).
@@ -604,6 +623,12 @@ export function CleanerProfileForm({
                       !docStatus ||
                       (docStatus === "verified" && documentRenewableEarly(kind, initialCleaner)) ? (
                       <ReplaceDocument
+                        onPending={(active) => setPending((current) =>
+                          active ? Array.from(new Set([...current, kind])) : current.filter(k => k !== kind),
+                        )}
+                        onSent={(files) => {
+                          if (files.length) setSent(current => ({ ...current, [kind]: files }));
+                        }}
                         initial={
                           kind === "right_to_work"
                             ? {
@@ -674,8 +699,18 @@ export function CleanerProfileForm({
             Save your changes
           </p>
           <p className="m-0 mt-0.5 text-[13px] text-[#6B6B70]">
-            Updates services, areas, availability and your profile details.
+            Updates services, areas, availability and your profile details. Send documents separately for review.
           </p>
+          {hasPending ? (
+            <p role="status" className="mt-2 text-sm font-medium text-amber-900">
+              Send or cancel your pending documents before saving your profile.{" "}
+              {pending.map(kind => (
+                <a key={kind} href={`#upload-${kind}`} className="mr-2 underline">
+                  {CLEANER_DOCUMENT_LABELS[kind]}
+                </a>
+              ))}
+            </p>
+          ) : null}
           {status ? (
             <p className="m-0 mt-2 rounded-[12px] bg-[#FEE9E9] px-3 py-2 text-sm text-[#C0272D]">
               {status}
@@ -685,9 +720,9 @@ export function CleanerProfileForm({
         <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
           <button
             className={`${pillPrimary} w-full sm:w-auto sm:min-w-[10.5rem]`}
-            disabled={saving}
+            disabled={saving || hasPending}
             onClick={() => void save()}
-            style={pillPrimaryStyle}
+            style={{ ...pillPrimaryStyle, opacity: hasPending ? 0.5 : 1 }}
             type="button"
           >
             {saving ? "Saving…" : "Save profile"}

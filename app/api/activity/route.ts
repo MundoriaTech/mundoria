@@ -5,6 +5,7 @@ import {
   isClientAllowedActivityEvent,
   trackUserActivity,
 } from "@/lib/analytics/user-activity";
+import { uploadActivitySchema } from "@/lib/cleaner/upload-activity";
 import { getRequestUser } from "@/lib/supabase/request-client";
 
 const bodySchema = z.object({
@@ -28,6 +29,14 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Event not allowed." }, { status: 400 });
   }
 
+  if (parsed.data.eventName === "cleaner_upload_activity") {
+    const upload = uploadActivitySchema.safeParse(parsed.data.metadata);
+    if (!upload.success) {
+      return NextResponse.json({ error: "Invalid upload details." }, { status: 400 });
+    }
+    parsed.data.path = upload.data.source === "profile" ? "/cleaner/profile" : "/cleaner/onboarding";
+    parsed.data.metadata = upload.data;
+  }
   await trackUserActivity({
     eventName: parsed.data.eventName,
     metadata: parsed.data.metadata,

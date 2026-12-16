@@ -4,6 +4,8 @@ import { ChevronDown, ExternalLink, FileText } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { DocumentReceiptList } from "@/components/shared/document-receipts";
+import type { DocumentReceipt } from "@/lib/cleaner/document-receipts";
 import { DocumentViewerButton } from "@/components/admin/document-viewer";
 import { ActionError } from "@/components/shared/action-error";
 import { useFeedback } from "@/components/shared/feedback-provider";
@@ -30,6 +32,7 @@ export function DocumentReviewControls({
   cleanerId,
   detail,
   documents,
+  receipts,
   facts,
   kind,
   note,
@@ -45,6 +48,7 @@ export function DocumentReviewControls({
   cleanerId: string;
   detail: string;
   documents: DocFile[];
+  receipts?: DocumentReceipt[];
   /** Labeled answers shown in the review panel (share code, dates). */
   facts?: Array<{ label: string; value: string }>;
   kind: CleanerDocumentKind;
@@ -186,6 +190,7 @@ export function DocumentReviewControls({
 
       {open && hasUpload ? (
         <div className="mt-3 rounded-lg border bg-muted/40 p-3">
+          <DocumentReceiptList files={receipts} />
           {facts && facts.length > 0 ? (
             <dl className="mb-3 grid gap-3 text-sm sm:grid-cols-2">
               {facts.map((fact) => (

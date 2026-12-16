@@ -109,7 +109,8 @@ export function sanitiseCleanerUploadFileName(
   const stemSource = lastDot >= 0 ? trimmed.slice(0, lastDot) : trimmed;
   const stem = stemSource
     .replace(/[^a-zA-Z0-9._-]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, maxStem) || "file";
+    .replace(/\.{2,}/g, ".")
+    .slice(0, maxStem)
+    .replace(/^[-.]+|[-.]+$/g, "") || "file";
   return ext ? `${stem}.${ext}` : stem;
 }

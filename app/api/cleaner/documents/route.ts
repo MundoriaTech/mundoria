@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
+import { trackUserActivity } from "@/lib/analytics/user-activity";
+import { readDocumentReceipts } from "@/lib/cleaner/document-receipts";
 import { CLEANER_DOCUMENT_LABELS, documentStatusColumn, documentVerifiedColumn } from "@/lib/cleaner/document-reviews";
 import { hasAnyDocument, MAX_DBS_DOCUMENT_PAGES, serializeDocumentList } from "@/lib/cleaner/document-urls";
 import { DBS_RENEWAL_YEARS, dbsRenewalDate, documentRenewableEarly } from "@/lib/cleaner/document-due";
@@ -200,8 +202,27 @@ export async function POST(request: Request) {
     );
   }
 
-  const { error } = await admin.from("cleaner_profiles").update(updates).eq("id", user.id);
-  if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+  const files = await readDocumentReceipts(
+    admin, user.id, input.kind === "headshot" ? "avatars" : "cleaner-documents", input.paths,
+  ).catch(() => null);
+  if (!files || files.size !== input.paths.length) {
+    return NextResponse.json(
+      { error: "We couldn’t confirm all the files. Please try sending them again." },
+      { status: files ? 400 : 503 },
+    );
+  }
+  const { data: saved, error } = await admin.from("cleaner_profiles")
+    .update(updates).eq("id", user.id).select("id").single();
+  if (error || !saved) {
+    return NextResponse.json({ error: "We couldn’t save this document. Please try again." }, { status: 500 });
+  }
+
+  await trackUserActivity({
+    eventName: "cleaner_document_submitted",
+    metadata: { kind: input.kind },
+    path: "/cleaner/profile",
+    userId: user.id,
+  });
 
   await alertAdmins(
     "cleaner_document_uploaded",
@@ -213,5 +234,5 @@ export async function POST(request: Request) {
     },
   ).catch(() => undefined);
 
-  return NextResponse.json({ success: true });
+  return NextResponse.json({ success: true, receipts: input.paths.map(path => files.get(path)) });
 }

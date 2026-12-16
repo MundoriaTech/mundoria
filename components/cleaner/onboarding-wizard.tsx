@@ -1,5 +1,6 @@
 "use client";
 
+import { reportUpload } from "@/lib/cleaner/upload-activity";
 import { prepareDocumentUpload } from "@/lib/storage/prepare-document-upload";
 import { NotificationBell } from "@/components/shared/notification-bell";
 import {
@@ -1121,6 +1122,9 @@ export function OnboardingWizard({
   }
 
   async function uploadDocument(kind: DocKind, file: File, side = 0) {
+    function recordFailure(stage: "validation" | "session" | "storage") {
+      if (!preview) reportUpload({ action: "failed", kind, source: "onboarding", stage });
+    }
     setNotice(null);
     setFieldIssue(null);
     const field = documentField(kind);
@@ -1131,6 +1135,7 @@ export function OnboardingWizard({
         ? (parseDocumentList(data[field])[side] ?? "")
         : (parseDocumentUrls(data[field])[side] ?? "");
     if (kind === "headshot" && !file.type.startsWith("image/")) {
+      recordFailure("validation");
       setNotice({
         message: "Choose a JPEG, PNG, or WebP.",
         title: "Couldn’t upload that file",
@@ -1140,6 +1145,7 @@ export function OnboardingWizard({
     // Phone photos (HEIC, or over 10 MB) become a readable JPEG first.
     const prepared = await prepareDocumentUpload(file);
     if (!prepared.ok || (kind === "headshot" && prepared.file.size > 5 * 1024 * 1024)) {
+      recordFailure("validation");
       setNotice({
         message: prepared.ok ? "Choose a smaller photo (5 MB or less)." : prepared.message,
         title: "Couldn’t upload that file",
@@ -1211,6 +1217,7 @@ export function OnboardingWizard({
       const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
       const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
       if (!user || !accessToken || !supabaseUrl || !anonKey) {
+        recordFailure("session");
         if (previous) await resolveDocPreview(kind, previous, side);
         else setDocPreview(slot, null);
         setNotice({
@@ -1238,6 +1245,7 @@ export function OnboardingWizard({
           supabaseUrl,
         });
       } catch (uploadError) {
+        recordFailure(uploadError instanceof Error && /row-level security|jwt|unauthorized/i.test(uploadError.message) ? "session" : "storage");
         if (previous) await resolveDocPreview(kind, previous, side);
         else setDocPreview(slot, null);
         const message =

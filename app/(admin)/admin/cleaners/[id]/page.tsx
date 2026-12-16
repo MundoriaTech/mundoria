@@ -18,6 +18,7 @@ import {
 } from "@/components/admin/cleaner-profile-tabs";
 import { CleanerPerformancePanel } from "@/components/admin/cleaner-performance-panel";
 import { CleanerReviewPanel } from "@/components/admin/cleaner-review-panel";
+import { loadDocumentReceipts } from "@/lib/cleaner/document-receipts";
 import { DocumentChecksSection } from "@/components/admin/document-checks-section";
 import { RemoveUserButton } from "@/components/admin/remove-user-button";
 import { PagedHistoryTable } from "@/components/admin/paged-history-table";
@@ -158,12 +159,15 @@ export default async function AdminCleanerPage({
     loadCleanerPerformance(params.id),
   ]);
   if (!profile || !cleaner) notFound();
-  const [draftUploads, docs, examAttempts] = await Promise.all([
+  const [draftUploads, docs, examAttempts, receipts] = await Promise.all([
     tab === "overview" && !cleaner.onboarding_complete
       ? loadDraftUploads(admin, params.id).catch(() => null)
       : undefined,
     loadCleanerDocuments(admin, params.id, tab === "overview" && cleaner.onboarding_complete ? cleaner : {}),
     listSkillsExamAttempts(admin, params.id).catch(() => []),
+    tab === "overview" && cleaner.onboarding_complete
+      ? loadDocumentReceipts(admin, params.id, cleaner)
+      : undefined,
   ]);
   const taxReference = cleanerTaxReferenceCheck(cleaner);
   const hasNi = Boolean(cleaner.national_insurance_number?.trim());
@@ -332,6 +336,7 @@ export default async function AdminCleanerPage({
       />
 
       <DocumentChecksSection
+        receipts={receipts}
         cleanerId={params.id}
         draftUploads={draftUploads}
         additionalFiles={[

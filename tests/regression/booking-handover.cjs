@@ -43,7 +43,12 @@ function makeDb(state) {
         return { data: { application_reference, interview_scheduled_at, submitted }, error: null };
       } };
     },
-    storage: { from: (bucket) => ({ getPublicUrl: (path) => ({ data: { publicUrl: `https://qa.invalid/storage/v1/object/public/${bucket}/${path}` } }) }) },
+    storage: { from: (bucket) => ({
+      list: async () => ({
+        data: (state.storedFiles ?? ['replacement.jpg']).map(name => ({ id: name, name, created_at: '2026-12-10T10:00:00Z' })),
+        error: null,
+      }),
+      getPublicUrl: (path) => ({ data: { publicUrl: `https://qa.invalid/storage/v1/object/public/${bucket}/${path}` } }) }) },
     auth: { admin: { createUser: async (payload) => {
       state.createdUsers.push(payload);
       return { data: { user: { id: U, user_metadata: payload.user_metadata } }, error: null };
@@ -539,6 +544,45 @@ await check('ONBOARD-TAX-04', 'An already submitted cleaner has a verified UTR f
   return { status: response.status, pass: response.ok && (await response.json()).application_reference === 'QA-LEGACY' &&
     !cleanerProfileWrite(context) && context.state.cleaner.utr_document_status === 'verified' &&
     context.state.cleaner.utr_document_url === U + '/legacy.pdf' && context.state.cleaner.national_insurance_number === null };
+});
+
+await check('ONBOARD-ID', 'Replace a pending ID with both sides', 'Confirm only stored pages and record submission without filenames', async () => {
+  const context = cleanerOnboardingContext();
+  Object.assign(context.state.cleaner, { onboarding_complete: true, id_document_url: U+'/old.pdf', id_document_status: 'pending' });
+  const { POST } = context.load('app/api/cleaner/documents/route.ts');
+  const names = ['id-replacement-1797000000000-1-front.jpg', 'id-replacement-1797000000000-2-back.jpg'];
+  const paths = names.map(name => U + '/' + name);
+  const send = () => POST(new Request('https://qa.invalid/api/cleaner/documents', {
+    method: 'POST', body: JSON.stringify({ kind: 'id', paths }),
+  }));
+  context.state.storedFiles = names.slice(0,1);
+  const missing = await send();
+  const unchanged = !cleanerProfileWrite(context);
+  context.state.storedFiles = names;
+  const response = await send();
+  const saved = cleanerProfileWrite(context);
+  const receipt = await response.json();
+  const event = context.state.writes.find(w => w.table === 'user_activity_events')?.value;
+  return { status: response.status, pass: missing.status === 400 && unchanged && response.ok &&
+    saved?.id_document_status === 'pending' && saved?.id_document_url === JSON.stringify(paths) &&
+    receipt.receipts.map(file=>file.name).join(',') === 'front.jpg,back.jpg' &&
+    event?.event_name === 'cleaner_document_submitted' && event.user_id === U && !JSON.stringify(event).includes('.jpg') };
+});
+
+await check('ONBOARD-LOG', 'Record a failed ID upload', 'Only accept safe details for the signed-in cleaner', async () => {
+  const context = cleanerOnboardingContext();
+  const { POST } = context.load('app/api/activity/route.ts');
+  const metadata = { kind: 'id', action: 'failed', stage: 'storage', source: 'profile' };
+  const send = (extra, eventName = 'cleaner_upload_activity') => POST(new Request('https://qa.invalid/api/activity', {
+    method: 'POST', body: JSON.stringify({ eventName, metadata: {...metadata, ...extra}, path: '/personal.pdf' }),
+  }));
+  const invalid = await send({name: 'personal.pdf'});
+  const forged = await send({}, 'cleaner_document_submitted');
+  const valid = await send({});
+  const events = context.state.writes.filter(w => w.table === 'user_activity_events');
+  return { status: valid.status, pass: invalid.status === 400 && forged.status === 400 && valid.ok &&
+    events.length === 1 && events[0].value.user_id === U && events[0].value.metadata.stage === 'storage' &&
+    events[0].value.path === '/cleaner/profile' && !JSON.stringify(events).includes('personal.pdf') };
 });
 
 await check('ONBOARD-09', 'The cleaner replaces a rejected headshot after submission', 'The replacement goes back to review and other checks keep their status', async () => {
