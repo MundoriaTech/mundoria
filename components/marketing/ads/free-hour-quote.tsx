@@ -54,13 +54,16 @@ export function FreeHourQuote() {
           ) : null}
           <FreeHourCode />
         </div>
-        <button
-          className="min-h-[3.25rem] rounded-full border border-white bg-transparent px-6 text-sm font-bold text-white transition hover:bg-white/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
-          onClick={startQuote}
-          type="button"
-        >
-          Get a quote
-        </button>
+        <div className="grid gap-1.5">
+          <button
+            className="min-h-[3.25rem] rounded-full border border-white bg-transparent px-6 text-sm font-bold text-white transition hover:bg-white/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
+            onClick={startQuote}
+            type="button"
+          >
+            Get a quote
+          </button>
+          <p className="text-center text-xs font-medium text-white/90">No commitment</p>
+        </div>
       </div>
       {error ? <p className="mt-2 text-sm text-[#ffdfad]" role="alert">Choose your full address from the suggestions.</p> : null}
     </div>
