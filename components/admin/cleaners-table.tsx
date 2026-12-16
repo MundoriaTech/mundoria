@@ -9,25 +9,19 @@ import {
   usePagedItems,
 } from "@/components/shared/pagination-controls";
 import { UserAvatar } from "@/components/shared/user-avatar";
-import { adminCleanerStatusLabel } from "@/lib/admin/cleaner-status";
+import { SimpleSelect } from "@/components/ui/select";
+import {
+  cleanerFilterLabels,
+  cleanerStatusFilter,
+  groupCleaners,
+  moreCleanerFilters,
+  primaryCleanerFilters,
+  type CleanerFilter,
+} from "@/lib/admin/cleaner-filters";
 import { onboardingCall } from "@/lib/admin/onboarding-calls";
 import { ukDate } from "@/lib/admin/format";
 import { PAGE_SIZES } from "@/lib/pagination";
 import type { AdminCleaner } from "@/types/admin";
-
-const STATUS_TABS = [
-  { value: "current", label: "Current" },
-  { value: "all", label: "All" },
-  { value: "pending", label: "Needs review" },
-  { value: "quiz_passed", label: "Quiz passed" },
-  { value: "not_applied", label: "Not applied yet" },
-  { value: "dormant", label: "Dormant applicants" },
-  { value: "in_training", label: "On hold" },
-  { value: "certified", label: "Approved" },
-  { value: "active", label: "Legacy" },
-  { value: "suspended", label: "Suspended" },
-  { value: "removed", label: "Banned" },
-] as const;
 
 const GRID = "minmax(220px,1.6fr) 160px minmax(180px,1.4fr) 80px 120px 90px";
 
@@ -130,32 +124,24 @@ export function CleanersTable({
   dormantIds: string[] | null;
   workingAreas: Record<string, string[]>;
 }) {
-  const [tab, setTab] = useState("current");
+  const [tab, setTab] = useState<CleanerFilter>("all");
   const [search, setSearch] = useState("");
   const [area, setArea] = useState("");
   const dormant = useMemo(() => new Set(dormantIds ?? []), [dormantIds]);
 
-  const filtered = useMemo(
-    () =>
-      cleaners.filter((cleaner) => {
-        const status = cleaner.cleaner_profiles?.status;
-        const areas = workingAreas[cleaner.id];
-        const isDormant = dormant.has(cleaner.id);
-        const matchesTab = tab === "all" ||
-          (tab === "quiz_passed" && cleaner.cleaner_profiles?.skills_exam_passed) || (isDormant
-          ? tab === "dormant"
-          : tab === "current" ||
-            (tab === "pending" && status === "pending" && cleaner.cleaner_profiles?.onboarding_complete !== false) ||
-            (tab === "not_applied" && status === "pending" && cleaner.cleaner_profiles?.onboarding_complete === false) ||
-            (tab !== "pending" && tab !== "not_applied" && status === tab));
-        return (
-          matchesTab &&
-          matchesCleanerSearch(cleaner, areas, search) &&
-          (!area || areas?.some((prefix) => prefix.startsWith(area.toUpperCase())))
-        );
-      }),
-    [area, cleaners, dormant, search, tab, workingAreas],
-  );
+  const groups = useMemo(() => {
+    const prefix = area.trim().toUpperCase();
+    const matches = cleaners.filter((cleaner) => {
+      const areas = workingAreas[cleaner.id];
+      return matchesCleanerSearch(cleaner, areas, search) &&
+        (!prefix || areas?.some((value) => value.toUpperCase().startsWith(prefix)));
+    });
+    return groupCleaners(matches, dormant);
+  }, [area, cleaners, dormant, search, workingAreas]);
+
+  const more = moreCleanerFilters.find((value) => value === tab);
+  const filtered = groups[tab];
+  const dormantUnavailable = tab === "dormant" && dormantIds === null;
   const filterKey = `${tab}|${search}|${area}`;
   const { page, pageItems, setPage, totalItems } = usePagedItems(filtered, PAGE_SIZES.admin, filterKey);
 
@@ -174,8 +160,8 @@ export function CleanersTable({
           <h2 className="m-0 text-[22.8px] font-semibold leading-none text-white" style={{ letterSpacing: "-0.01em" }}>
             {tab === "dormant" ? "Dormant applicants" : "Cleaners"}
           </h2>
-          <span className="text-[15px] text-white">
-            {filtered.length} cleaner{filtered.length !== 1 ? "s" : ""}
+          <span className="text-[15px] text-white" role="status">
+            {dormantUnavailable ? "Count unavailable" : `${filtered.length} cleaner${filtered.length !== 1 ? "s" : ""}`}
           </span>
         </div>
       </div>
@@ -183,54 +169,72 @@ export function CleanersTable({
       {/* Filters */}
       <div className="flex flex-wrap items-center gap-2.5">
         <label
-          className="flex h-[46px] min-w-0 w-full flex-1 sm:min-w-[220px] items-center gap-2.5 rounded-full bg-[#F3F4F6] px-4"
+          className="flex h-[46px] min-w-0 w-full sm:flex-1 sm:min-w-[220px] items-center gap-2.5 rounded-full bg-[#F3F4F6] px-4"
           style={{ boxSizing: "border-box" }}
         >
           <Search className="h-[18px] w-[18px] shrink-0 text-[#5F5F66] opacity-60" strokeWidth={2} />
           <input
             className="min-w-0 flex-1 border-none bg-transparent text-[15px] text-black outline-none placeholder:text-[#8A8A8A]"
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search name, email, phone, or area"
+            aria-label="Search cleaners"
+            placeholder="Name, email, phone or area"
             value={search}
           />
         </label>
 
-        <div className="flex h-[46px] min-w-0 max-w-full items-center gap-1 overflow-x-auto rounded-full bg-[#E7E7EF] px-[5px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          {STATUS_TABS.map((t) => (
-            <button
-              aria-pressed={tab === t.value}
-              className="whitespace-nowrap rounded-full text-[14.5px] font-semibold transition-colors"
-              key={t.value}
-              onClick={() => setTab(t.value)}
-              style={{
-                height: "36px", padding: "0 14px", border: "none", cursor: "pointer", fontFamily: "inherit",
-                background: tab === t.value ? "#524096" : "transparent",
-                color: tab === t.value ? "#FFFFFF" : "#524096",
-              }}
-              type="button"
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
-
         <label
-          className="flex h-[46px] shrink-0 items-center rounded-full bg-white px-[14px]"
-          style={{ width: "150px", border: "1.5px solid #E1E1EA" }}
+          className="flex h-[46px] w-full shrink-0 items-center rounded-full border-[1.5px] border-[#E1E1EA] bg-white px-[14px] sm:w-[180px]"
         >
           <input
             className="w-full border-none bg-transparent text-[14.5px] text-black outline-none placeholder:text-[#8A8A8A]"
             onChange={(e) => setArea(e.target.value)}
+            aria-label="Working area"
             placeholder="Working area"
             value={area}
           />
         </label>
       </div>
 
+      <div role="group" aria-label="Cleaner filters" className="flex flex-wrap items-center gap-2">
+        {primaryCleanerFilters.map((value) => (
+          <button
+            aria-pressed={tab === value}
+            className={`inline-flex min-h-10 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-sm font-semibold sm:gap-2 sm:px-3 transition-colors focus-visible:outline-offset-2 focus-visible:outline-[#524096] ${
+              tab === value ? "bg-[#524096] text-white" : "bg-[#F3F4F6] text-[#524096] hover:bg-[#E7E7EF]"
+            }`}
+            key={value}
+            onClick={() => setTab(value)}
+            type="button"
+          >
+            {cleanerFilterLabels[value]}
+            <span className={`rounded-full px-1.5 text-xs leading-5 tabular-nums ${tab === value ? "bg-white/20" : "bg-[#E7E7EF]"}`}>
+              {groups[value].length}
+            </span>
+          </button>
+        ))}
+        <SimpleSelect
+          aria-label="More cleaner filters"
+          className={`w-auto max-w-full gap-1.5 rounded-full border-0 px-3 font-semibold shadow-none ${
+            more ? "bg-[#524096] text-white" : "bg-[#F3F4F6] hover:bg-[#E7E7EF] data-[placeholder]:text-[#524096]"
+          }`}
+          onChange={(next) => {
+            const selected = moreCleanerFilters.find((value) => value === next);
+            if (selected) setTab(selected);
+          }}
+          options={moreCleanerFilters.map((value) => ({
+            value,
+            label: `${cleanerFilterLabels[value]} (${value === "dormant" && dormantIds === null ? "—" : groups[value].length})`,
+          }))}
+          placeholder="More"
+          size="sm"
+          value={more}
+        />
+      </div>
+
       {tab === "dormant" ? (
         <p className="px-1 text-sm text-muted-foreground" role={dormantIds === null ? "status" : undefined}>
           {dormantIds === null
-            ? "Dormant status is temporarily unavailable. Applicants are visible under Current."
+            ? "Dormant status is temporarily unavailable. You can still find applicants under All."
             : "Inactive for at least 60 days, with no skills test pass or documents on file."}
         </p>
       ) : null}
@@ -238,7 +242,7 @@ export function CleanersTable({
       {/* Mobile cards */}
       <div className="flex flex-col gap-3 md:hidden">
         {pageItems.map((cleaner) => {
-          const status = cleaner.cleaner_profiles?.status;
+          const status = cleanerStatusFilter(cleaner, dormant);
           const areas = workingAreas[cleaner.id];
           return (
             <Link
@@ -260,7 +264,7 @@ export function CleanersTable({
                     </p>
                   ) : null}
                   <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-xs text-[#5F5F66]">
-                    <span>{status ? adminCleanerStatusLabel(status) : "—"}</span>
+                    <span>{status ? cleanerFilterLabels[status] : "—"}</span>
                     {cleaner.cleaner_profiles?.skills_exam_passed ? <span className="font-semibold text-emerald-800">Quiz passed</span> : null}
                     <span>{cleaner.cleaner_profiles?.total_jobs ?? 0} jobs</span>
                   </div>
@@ -270,7 +274,7 @@ export function CleanersTable({
             </Link>
           );
         })}
-        {!filtered.length && (
+        {!filtered.length && !dormantUnavailable && (
           <div className="rounded-[14px] bg-[#F3F4F6] px-5 py-12 text-center">
             <p className="text-[17.4px] font-semibold">
               {cleaners.length ? "No cleaners match these filters." : "No cleaner accounts yet."}
@@ -290,7 +294,7 @@ export function CleanersTable({
 
           {pageItems.map((cleaner) => {
             const areas = workingAreas[cleaner.id];
-            const status = cleaner.cleaner_profiles?.status;
+            const status = cleanerStatusFilter(cleaner, dormant);
             return (
               <Link
                 className="mb-[2px] grid cursor-pointer items-center gap-3 rounded-[12px] px-3 py-3 transition-colors hover:bg-white"
@@ -323,12 +327,9 @@ export function CleanersTable({
                 </span>
                 <span className="text-[15px] text-[#3D335F]">{cleaner.cleaner_profiles?.total_jobs ?? 0}</span>
                 <span className="text-[14.5px] text-[#3D335F]">
-                  {status ? adminCleanerStatusLabel(status) : "—"}
+                  <span>{status ? cleanerFilterLabels[status] : "—"}</span>
                   {cleaner.cleaner_profiles?.skills_exam_passed ? (
                     <span className="mt-0.5 block text-xs font-medium text-emerald-800">Quiz passed</span>
-                  ) : null}
-                  {cleaner.cleaner_profiles?.onboarding_complete === false ? (
-                    <span className="mt-0.5 block text-xs text-[#5F5F66]">Onboarding incomplete</span>
                   ) : null}
                 </span>
                 <span className="text-[14.5px] text-[#5F5F66]">
@@ -341,7 +342,7 @@ export function CleanersTable({
             );
           })}
 
-          {!filtered.length && (
+          {!filtered.length && !dormantUnavailable && (
             <div className="px-5 py-12 text-center">
               <p className="text-[17.4px] font-semibold">
                 {cleaners.length ? "No cleaners match these filters." : "No cleaner accounts yet."}
