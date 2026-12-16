@@ -2,6 +2,8 @@ import { hasAnyDocument } from "@/lib/cleaner/document-urls";
 import { isValidNiNumber } from "@/lib/cleaner/onboarding-compliance";
 
 export type CleanerTaxReferenceFields = {
+  utr_number?: string | null;
+  utr_verified?: boolean | null;
   national_insurance_number?: string | null;
   utr_document_status?: string | null;
   utr_document_url?: string | null;
@@ -65,6 +67,11 @@ export function cleanerTaxReferenceCheck(
       return { status: "missing", detail: "UTR proof needs replacing" };
     }
     return { status: "pending", detail: "UTR proof awaiting review" };
+  }
+  // Accept a verified legacy number without a file, never an unverified entry.
+  if (row.utr_verified && row.utr_number?.trim() &&
+      (!row.utr_document_status || ["missing", "verified"].includes(row.utr_document_status))) {
+    return { status: "complete", detail: "UTR verified" };
   }
   return { status: "missing", detail: "National Insurance number or UTR proof needed" };
 }

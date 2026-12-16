@@ -140,7 +140,7 @@ export async function runMatchingEngine(
     admin
       .from("profiles")
       .select(
-        "id,email,full_name,notification_preferences,onesignal_player_id,cleaner_profiles!cleaner_profiles_id_fkey!inner(status,dbs_verified,insurance_status,insurance_expiry_date,right_to_work_status,right_to_work_expires_on,working_radius_km,location_tracking_consent_at,cancellation_count,cleaner_fault_cancel_count,specialist_review_required,skills_assessment_status,transport_mode,equipment_ownership,equipment_transport),cleaner_services!inner(service_type,is_active),cleaner_availability!inner(day_of_week,start_time,end_time,is_available),cleaner_working_areas(postcode_prefix,latitude,longitude)",
+        "id,email,full_name,notification_preferences,onesignal_player_id,cleaner_profiles!cleaner_profiles_id_fkey!inner(status,dbs_verified,right_to_work_status,right_to_work_expires_on,working_radius_km,location_tracking_consent_at,cancellation_count,cleaner_fault_cancel_count,specialist_review_required,skills_assessment_status,transport_mode,equipment_ownership,equipment_transport),cleaner_services!inner(service_type,is_active),cleaner_availability!inner(day_of_week,start_time,end_time,is_available),cleaner_working_areas(postcode_prefix,latitude,longitude)",
       )
       .eq("role", "cleaner")
       .in("cleaner_profiles.status", ["certified", "active"])
@@ -291,14 +291,6 @@ export async function runMatchingEngine(
         : Math.min(cleanerRadiusMetres, PLATFORM_CAP_METRES);
     const inRadius = Number.isFinite(distance) && distance <= radiusLimit;
     const consentOk = Boolean(cleanerProfile.location_tracking_consent_at);
-    const insuranceExpiry = cleanerProfile.insurance_expiry_date as
-      | string
-      | null;
-    const insuranceExpired =
-      cleanerProfile.insurance_status === "expired" ||
-      Boolean(
-        insuranceExpiry && insuranceExpiry < new Date().toISOString().slice(0, 10),
-      );
     // Permission to work in the UK must not have ended.
     const rtwExpiry = cleanerProfile.right_to_work_expires_on as string | null;
     const rightToWorkEnded =
@@ -347,7 +339,6 @@ export async function runMatchingEngine(
       !specialistBlocked &&
       !excluded.has(candidate.id) &&
       !absentCleaners.has(candidate.id) &&
-      !insuranceExpired &&
       !rightToWorkEnded &&
       slotAvailable &&
       !conflict &&
@@ -382,7 +373,6 @@ export async function runMatchingEngine(
           favourite: favouriteIds.has(candidate.id),
           in_radius: inRadius,
           equipment_gap: equipmentGap,
-          insurance_expired: insuranceExpired,
           maps_failed: false,
           right_to_work_ended: rightToWorkEnded,
           postcode_match: postcodeMatch,

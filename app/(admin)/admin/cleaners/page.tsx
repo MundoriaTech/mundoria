@@ -2,13 +2,14 @@ import Link from "next/link";
 
 import { CleanersTable } from "@/components/admin/cleaners-table";
 import { loadDormantApplicants } from "@/lib/admin/dormant-cleaners";
+import { loadQuizPassIds } from "@/lib/cleaner/skills-exam-attempts";
 import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { AdminCleaner } from "@/types/admin";
 
 export default async function AdminCleanersPage() {
   const admin = createAdminClient();
-  const [{ data: profiles }, { data: areas }] = await Promise.all([
+  const [{ data: profiles }, { data: areas }, quizPassIds] = await Promise.all([
     fetchAllRows((from, to) =>
       admin
         .from("profiles")
@@ -24,6 +25,7 @@ export default async function AdminCleanersPage() {
         .order("cleaner_id")
         .range(from, to),
     ),
+    loadQuizPassIds(admin).catch(() => null),
   ]);
   const workingAreas: Record<string, string[]> = {};
   (areas ?? []).forEach((area) => {
@@ -42,6 +44,7 @@ export default async function AdminCleanersPage() {
     cleaner_profiles: cleaner ? {
       info_accuracy_confirmed_at: cleaner.info_accuracy_confirmed_at,
       onboarding_complete: cleaner.onboarding_complete,
+      skills_exam_passed: Boolean(cleaner.skills_exam_passed || quizPassIds?.has(profile.id)),
       rating: cleaner.rating,
       status: cleaner.status,
       total_jobs: cleaner.total_jobs,
@@ -57,6 +60,9 @@ export default async function AdminCleanersPage() {
           Open pipeline board
         </Link>
       </div>
+      {!quizPassIds ? (
+        <p role="status" className="text-sm text-amber-800">Quiz history is unavailable. Only submitted quiz results are shown.</p>
+      ) : null}
       <CleanersTable cleaners={cleaners} dormantIds={dormantIds} workingAreas={workingAreas} />
     </div>
   );

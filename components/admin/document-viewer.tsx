@@ -37,6 +37,7 @@ export function DocumentViewerButton({
     ? files
     : [{ label: label ?? "Open", path: path ?? null, url: url ?? null }]
   ).filter((file) => Boolean(file.url));
+  const unavailable = files?.filter((file) => file.path && !file.url) ?? [];
   const [open, setOpen] = useState(false);
   const [index, setIndex] = useState(0);
   const titleId = useId();
@@ -45,7 +46,7 @@ export function DocumentViewerButton({
     if (files?.some((file) => file.path)) {
       return (
         <span className="inline-flex h-9 items-center px-2 text-xs text-muted-foreground">
-          On file
+          Preview unavailable. Reload to retry.
         </span>
       );
     }
@@ -72,6 +73,11 @@ export function DocumentViewerButton({
         <FileText className="mr-2 h-4 w-4" />
         {buttonLabel}
       </Button>
+      {unavailable.length > 0 ? (
+        <span className="text-xs text-amber-800">
+          Preview unavailable for {unavailable.map((file) => file.label).join(", ")}. Reload to retry.
+        </span>
+      ) : null}
       {open ? (
         <DocumentModal
           files={pages}

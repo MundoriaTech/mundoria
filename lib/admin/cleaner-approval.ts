@@ -20,7 +20,6 @@ export type CleanerApprovalRow = CleanerTaxReferenceFields & {
   right_to_work_route?: string | null;
   right_to_work_status?: string | null;
   skills_exam_passed?: boolean | null;
-  utr_number?: string | null;
 };
 
 function hasFile(value: string | null | undefined) {
@@ -34,7 +33,7 @@ function hasFile(value: string | null | undefined) {
  *
  * Cleaners can submit while checks are outstanding. Approval checks their
  * interview, training, ID, headshot, tax reference, DBS and right to work.
- * Any insurance on file must still be verified.
+ * Historical public liability certificates are retained for reference only.
  */
 export function cleanerApprovalBlockers(
   row: CleanerApprovalRow | null | undefined,
@@ -42,7 +41,7 @@ export function cleanerApprovalBlockers(
 ): string[] {
   if (!row) return ["Cleaner profile not found"];
   const blockers: string[] = [];
-  if (row.onboarding_complete === false) blockers.push("Application submission");
+  if (row.onboarding_complete !== true) blockers.push("Application submission");
   if (row.interview_status !== "completed") blockers.push("Onboarding call");
   // Training / induction = online skills exam + charter (ADM-09.01).
   if (!row.skills_exam_passed) blockers.push("Training / induction");
@@ -59,13 +58,6 @@ export function cleanerApprovalBlockers(
   if (!hasFile(row.dbs_document_url)) blockers.push("DBS (not uploaded)");
   else if (row.dbs_document_status !== "verified" || !row.dbs_verified) {
     blockers.push("DBS");
-  }
-
-  if (hasFile(row.insurance_certificate_url)) {
-    if (row.insurance_status !== "verified") blockers.push("Insurance");
-    else if (row.insurance_expiry_date && row.insurance_expiry_date < today) {
-      blockers.push("Insurance (expired: ask for the renewed certificate)");
-    }
   }
 
   if (!row.right_to_work_route) {

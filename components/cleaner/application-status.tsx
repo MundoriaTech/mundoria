@@ -10,7 +10,7 @@ import type { CleanerProfile } from "@/types/cleaner";
 
 type Check = { detail: string; done: boolean; label: string; needsYou: boolean };
 
-function check(label: string, status: string | null | undefined, path?: string | null, kind?: "dbs" | "insurance"): Check {
+function check(label: string, status: string | null | undefined, path?: string | null, kind?: "dbs"): Check {
   const detail = verificationLifecycleLabel(status, path, kind ? { kind } : undefined);
   return {
     detail:
@@ -47,7 +47,6 @@ export function ApplicationStatus({ cleaner, firstName }: { cleaner: CleanerProf
       needsYou: taxReference.status === "missing",
     },
     check("DBS certificate", str("dbs_document_status"), str("dbs_path"), "dbs"),
-    check("Insurance", str("insurance_status"), str("insurance_path"), "insurance"),
   ];
   const interviewStatus = str("interview_status");
   const interviewAt = str("interview_scheduled_at");

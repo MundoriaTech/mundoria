@@ -13,7 +13,7 @@ import {
  *
  * runMatchingEngine quietly drops ineligible cleaners, but the admin Assign
  * action used to trust the picker — so a suspended cleaner, or one with an
- * expired DBS, insurance or right-to-work, could be assigned by hand. This
+ * expired DBS or right-to-work, could be assigned by hand. This
  * check mirrors the engine's hard rules (lib/matching/engine.ts) for one
  * cleaner and one booking, and explains every block in plain language.
  *
@@ -58,7 +58,7 @@ export async function checkManualAssignment(
   const { data: profile } = await admin
     .from("profiles")
     .select(
-      "id,full_name,role,cleaner_profiles!cleaner_profiles_id_fkey!inner(status,dbs_verified,insurance_status,insurance_expiry_date,right_to_work_status,right_to_work_expires_on,specialist_review_required,skills_assessment_status)",
+      "id,full_name,role,cleaner_profiles!cleaner_profiles_id_fkey!inner(status,dbs_verified,right_to_work_status,right_to_work_expires_on,specialist_review_required,skills_assessment_status)",
     )
     .eq("id", cleanerId)
     .maybeSingle();
@@ -110,21 +110,6 @@ export async function checkManualAssignment(
   }
   if (!cleanerProfile.dbs_verified) {
     blockers.push({ message: "DBS check isn't verified", scope: "always" });
-  }
-  if (
-    cleanerProfile.insurance_status === "expired" ||
-    (cleanerProfile.insurance_expiry_date &&
-      String(cleanerProfile.insurance_expiry_date) < today)
-  ) {
-    blockers.push({ message: "insurance has expired", scope: "always" });
-  } else if (
-    cleanerProfile.insurance_expiry_date &&
-    String(cleanerProfile.insurance_expiry_date) < booking.scheduled_date
-  ) {
-    blockers.push({
-      message: `insurance expires on ${cleanerProfile.insurance_expiry_date}, before this visit`,
-      scope: "visit",
-    });
   }
   if (
     cleanerProfile.right_to_work_status === "expired" ||

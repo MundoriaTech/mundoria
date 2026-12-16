@@ -1,15 +1,7 @@
 /** Cleaner onboarding compliance content + helpers (UTR, DBS, insurance, etc.). */
 
-export const MIN_PUBLIC_LIABILITY_COVER = "1m" as const;
-
-/**
- * Product lock: cleaners must arrange their own Public Liability cover.
- * Mundoria does not currently extend platform PL to individual cleaners.
- */
-export const INSURANCE_COVER_MODEL = "cleaner_provided" as const;
-
 export const INSURANCE_COVER_MODEL_COPY =
-  "Mundoria requires you to arrange your own Public Liability Insurance (minimum £1 million for standard domestic cleaning).";
+  "You do not need to upload a public liability insurance certificate to complete your application.";
 
 /** Minimum upload size before we flag a document as possibly unreadable. */
 export const MIN_PROOF_BYTES = 8 * 1024; // 8 KB, tiny files are usually blank/corrupt
@@ -134,33 +126,6 @@ export const DBS_FAQS = [
   {
     a: "Yes, but you’ll need to complete DBS verification before your cleaner profile can be fully activated.",
     q: "Can I complete onboarding without my certificate?",
-  },
-] as const;
-
-export const INSURANCE_FAQS = [
-  {
-    a: "It can help cover certain legal costs and compensation if your work causes injury or property damage, subject to the policy terms.",
-    q: "What is Public Liability Insurance?",
-  },
-  {
-    a: "It isn’t generally a legal requirement for self-employed domestic cleaners in the UK. Mundoria can require it before you accept bookings.",
-    q: "Is Public Liability Insurance compulsory?",
-  },
-  {
-    a: "Price depends on insurer, cover level and risk. Compare quotes for suitable protection.",
-    q: "How much does it cost?",
-  },
-  {
-    a: "Yes, if the policy covers your cleaning work and meets Mundoria’s requirements (minimum £1 million Public Liability for standard domestic cleaning).",
-    q: "Can I use insurance I already have?",
-  },
-  {
-    a: "Public Liability can help if you accidentally damage a customer’s belongings while working, subject to your policy wording, exclusions and excess. It is not a guarantee for every claim, always read your certificate.",
-    q: "Does PL cover broken belongings?",
-  },
-  {
-    a: "Yes. You can finish other sections while arranging cover, but Mundoria must verify insurance before activation.",
-    q: "Can I continue onboarding without insurance?",
   },
 ] as const;
 
@@ -569,7 +534,7 @@ export function applicationLifecycleLabel(cleaner: {
   status?: string | null;
   utr_document_status?: string | null;
   dbs_document_status?: string | null;
-  insurance_status?: string | null;
+  national_insurance_number?: string | null;
   id_document_status?: string | null;
   headshot_status?: string | null;
 }) {
@@ -580,9 +545,8 @@ export function applicationLifecycleLabel(cleaner: {
   if (cleaner.status === "certified") return "Approved";
 
   const docsNeedAction = [
-    cleaner.utr_document_status,
+    cleaner.national_insurance_number?.trim() ? null : cleaner.utr_document_status,
     cleaner.dbs_document_status,
-    cleaner.insurance_status,
     cleaner.id_document_status,
     cleaner.headshot_status,
   ].some((status) => status === "rejected" || status === "expired");

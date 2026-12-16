@@ -8,6 +8,7 @@ import {
   pipelineStageEnteredAt,
   type PipelineStage,
 } from "@/lib/admin/cleaner-pipeline";
+import { loadQuizPassIds } from "@/lib/cleaner/skills-exam-attempts";
 import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -25,23 +26,26 @@ type PipelineCard = {
 
 export default async function CleanerPipelinePage() {
   const admin = createAdminClient();
-  const { data: profiles } = await fetchAllRows((from, to) =>
-    admin
-      .from("profiles")
-      .select(
-        "id,full_name,email,created_at,cleaner_profiles!cleaner_profiles_id_fkey(*)",
-      )
-      .eq("role", "cleaner")
-      .order("created_at", { ascending: false })
-      .range(from, to),
-  );
-
+  const [{ data: profiles }, quizPassIds] = await Promise.all([
+    fetchAllRows((from, to) =>
+      admin
+        .from("profiles")
+        .select(
+          "id,full_name,email,created_at,cleaner_profiles!cleaner_profiles_id_fkey(*)",
+        )
+        .eq("role", "cleaner")
+        .order("created_at", { ascending: false })
+        .range(from, to),
+    ),
+    loadQuizPassIds(admin).catch(() => null),
+  ]);
   const cards: PipelineCard[] = (profiles ?? []).map((profile) => {
     const cleaner = Array.isArray(profile.cleaner_profiles)
       ? profile.cleaner_profiles[0]
       : profile.cleaner_profiles;
     const row = {
       ...(cleaner ?? {}),
+      skills_exam_passed: Boolean(cleaner?.skills_exam_passed || quizPassIds?.has(profile.id)),
       created_at: profile.created_at,
     };
     const stage = cleanerPipelineStage(row);
@@ -81,6 +85,9 @@ export default async function CleanerPipelinePage() {
         </Link>
       </div>
 
+      {!quizPassIds ? (
+        <p role="status" className="text-sm text-amber-800">Quiz history is unavailable. Only submitted quiz results are shown.</p>
+      ) : null}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {PIPELINE_STAGES.map((stage) => (
           <div

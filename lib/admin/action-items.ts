@@ -417,7 +417,7 @@ async function documentSignals(): Promise<ActionItemSignal[]> {
   const admin = createAdminClient();
   const { data } = await admin
     .from("cleaner_profiles")
-    .select("id, insurance_expiry_date, right_to_work_expires_on, dbs_issued_on")
+    .select("id, right_to_work_expires_on, dbs_issued_on")
     .in("status", ["certified", "active"])
     .limit(1000);
   const now = Date.now();
@@ -427,13 +427,6 @@ async function documentSignals(): Promise<ActionItemSignal[]> {
 
   for (const cleaner of data ?? []) {
     const documents: Array<{ expires: string | null; kind: string; label: string }> = [
-      {
-        expires: cleaner.insurance_expiry_date
-          ? String(cleaner.insurance_expiry_date).slice(0, 10)
-          : null,
-        kind: "insurance",
-        label: "Insurance",
-      },
       {
         expires: cleaner.right_to_work_expires_on
           ? String(cleaner.right_to_work_expires_on).slice(0, 10)
@@ -497,12 +490,6 @@ async function documentSignals(): Promise<ActionItemSignal[]> {
       if (!cleaner) continue;
       const visitDay = String(booking.scheduled_date).slice(0, 10);
       const docs: Array<{ expires: string | null; label: string }> = [
-        {
-          expires: cleaner.insurance_expiry_date
-            ? String(cleaner.insurance_expiry_date).slice(0, 10)
-            : null,
-          label: "Insurance",
-        },
         {
           expires: cleaner.right_to_work_expires_on
             ? String(cleaner.right_to_work_expires_on).slice(0, 10)

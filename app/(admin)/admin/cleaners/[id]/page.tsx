@@ -36,7 +36,7 @@ import {
   cleanerPipelineStage,
   PIPELINE_STAGE_LABELS,
 } from "@/lib/admin/cleaner-pipeline";
-import { coverAmount, ukDate } from "@/lib/admin/format";
+import { ukDate } from "@/lib/admin/format";
 import {
   adminVisibleVerificationFlags,
   documentReviewNoteFor,
@@ -46,7 +46,7 @@ import { readInfoRequest } from "@/lib/cleaner/info-request";
 import { listSkillsExamAttempts, weakTopics } from "@/lib/cleaner/skills-exam-attempts";
 import { scoreSkillsExam } from "@/lib/cleaner/skills-exam-key";
 import { cleanerTaxReferenceCheck } from "@/lib/cleaner/tax-reference";
-import { parseDocumentList } from "@/lib/cleaner/document-urls";
+import { loadCleanerDocuments, loadDraftUploads } from "@/lib/admin/cleaner-documents";
 import {
   DBS_CHECK_URL,
   verificationLifecycleLabel,
@@ -158,99 +158,23 @@ export default async function AdminCleanerPage({
     loadCleanerPerformance(params.id),
   ]);
   if (!profile || !cleaner) notFound();
-  let draftUploadCount: number | null | undefined;
-  if (tab === "overview" && !cleaner.onboarding_complete) {
-    const { data: files, error } = await admin.storage
-      .from("cleaner-documents")
-      .list(profile.id, { limit: 100 });
-    // Show that the supporting files arrived without treating them as
-    // submitted documents or exposing their filenames in the draft summary.
-    draftUploadCount = error ? null : (files ?? []).filter((file) => file.id).length;
-  }
-  const pipelineStage = cleanerPipelineStage({
-    ...cleaner,
-    created_at: profile.created_at,
-  });
+  const [draftUploads, docs, examAttempts] = await Promise.all([
+    tab === "overview" && !cleaner.onboarding_complete
+      ? loadDraftUploads(admin, params.id).catch(() => null)
+      : undefined,
+    loadCleanerDocuments(admin, params.id, tab === "overview" && cleaner.onboarding_complete ? cleaner : {}),
+    listSkillsExamAttempts(admin, params.id).catch(() => []),
+  ]);
   const taxReference = cleanerTaxReferenceCheck(cleaner);
-  const dbsSlots = parseDocumentList(cleaner.dbs_document_url);
-  const idSlots = parseDocumentList(cleaner.id_document_url);
-  const dbsFilled = dbsSlots;
-  const idFilled = idSlots;
-  // One entry per uploaded file ("UTR proof page 2"…), or a placeholder.
-  const listEntries = (
-    label: string,
-    stored: string | null | undefined,
-  ): Array<[string, string | null, "storage" | "public"]> => {
-    const paths = parseDocumentList(stored);
-    if (!paths.length) return [[label, null, "storage"]];
-    return paths.map((path, index) => [
-      paths.length > 1 ? `${label} page ${index + 1}` : label,
-      path,
-      "storage",
-    ]);
-  };
-  const documentEntries: Array<[string, string | null, "storage" | "public"]> =
-    [
-      ...(dbsFilled.length
-        ? dbsSlots.flatMap(
-            (
-              path,
-              index,
-            ): Array<[string, string | null, "storage" | "public"]> =>
-              path
-                ? [
-                    [
-                      dbsSlots.length > 1
-                        ? `DBS page ${index + 1}`
-                        : "DBS certificate",
-                      path,
-                      "storage",
-                    ],
-                  ]
-                : [],
-          )
-        : ([
-            ["DBS certificate", null, "storage"],
-          ] as Array<[string, string | null, "storage" | "public"]>)),
-      ...(idFilled.length
-        ? idSlots.flatMap(
-            (
-              path,
-              index,
-            ): Array<[string, string | null, "storage" | "public"]> =>
-              path
-                ? [
-                    [
-                      idSlots.length === 2
-                        ? `ID ${index === 0 ? "front" : "back"}`
-                        : idSlots.length > 1
-                          ? `ID page ${index + 1}`
-                          : "Government ID",
-                      path,
-                      "storage",
-                    ],
-                  ]
-                : [],
-          )
-        : ([
-            ["Government ID", null, "storage"],
-          ] as Array<[string, string | null, "storage" | "public"]>)),
-      ...parseDocumentList(cleaner.right_to_work_document_url).map(
-        (path, index, all): [string, string | null, "storage" | "public"] => [
-          all.length > 1 ? `Right to work page ${index + 1}` : "Right to work",
-          path,
-          "storage",
-        ],
-      ),
-      ...listEntries("UTR proof", cleaner.utr_document_url),
-      ...listEntries("Insurance certificate", cleaner.insurance_certificate_url),
-      ["Headshot", cleaner.headshot_url ?? null, "public"],
-    ];
-
+  const hasNi = Boolean(cleaner.national_insurance_number?.trim());
+  const showUtrCheck = !hasNi && (docs.utr.length > 0 || taxReference.status !== "complete");
   const reviewLabel = verificationLifecycleLabel;
-  // Quiz history for the Decide panel: attempts and topics to go over.
-  const examAttempts = await listSkillsExamAttempts(admin, params.id).catch(() => []);
   const passIndex = examAttempts.findIndex((attempt) => attempt.passed);
+  const skillsExamPassed = Boolean(cleaner.skills_exam_passed || passIndex >= 0);
+  const skillsExamScore = examAttempts[passIndex]?.score ?? cleaner.skills_exam_score ?? null;
+  const approvalRow = { ...cleaner, skills_exam_passed: skillsExamPassed };
+  const pipelineStage = cleanerPipelineStage({ ...approvalRow, created_at: profile.created_at });
+  const blockers = cleanerApprovalBlockers(approvalRow);
   const examHistory = examAttempts.length
     ? {
         attempts: examAttempts.length,
@@ -263,33 +187,6 @@ export default async function AdminCleanerPage({
   const verificationFlags =
     (cleaner.verification_flags ?? {}) as Record<string, unknown>;
   const verificationFlagList = adminVisibleVerificationFlags(verificationFlags);
-  const signed = await Promise.all(
-    documentEntries.map(async ([label, path, kind]) => {
-      if (!path)
-        return {
-          label,
-          path: null as string | null,
-          url: null as string | null,
-        };
-      if (kind === "public" || path.startsWith("http")) {
-        return { label, path, url: path };
-      }
-      const { data } = await admin.storage
-        .from("cleaner-documents")
-        .createSignedUrl(path, 60 * 30);
-      return { label, path, url: data?.signedUrl ?? null };
-    }),
-  );
-
-  const docsByPrefix = {
-    dbs: signed.filter((doc) => doc.label.startsWith("DBS")),
-    headshot: signed.filter((doc) => doc.label === "Headshot"),
-    id: signed.filter((doc) => doc.label.startsWith("ID") || doc.label === "Government ID"),
-    insurance: signed.filter((doc) => doc.label.startsWith("Insurance")),
-    rightToWork: signed.filter((doc) => doc.label.startsWith("Right to work")),
-    utr: signed.filter((doc) => doc.label.startsWith("UTR")),
-  };
-
   return (
     <div className="space-y-5 sm:space-y-6">
       <div className="flex items-start gap-3 sm:gap-4">
@@ -365,7 +262,7 @@ export default async function AdminCleanerPage({
         <>
       <CleanerPerformancePanel snapshot={performance} />
       <CleanerReviewPanel
-        approvalBlockers={cleanerApprovalBlockers(cleaner)}
+        approvalBlockers={blockers}
         infoRequest={readInfoRequest(cleaner.verification_flags)}
         bio={cleaner.bio}
         cleanerId={params.id}
@@ -377,21 +274,19 @@ export default async function AdminCleanerPage({
             detail: taxReference.detail,
           },
           {
-            // Checklist shows real progress. Optional uploads that were never
-            // started stay amber ("Not started"), not a green tick.
-            done: cleaner.dbs_document_status === "verified",
+            done: docs.dbs.length > 0 && cleaner.dbs_document_status === "verified" && Boolean(cleaner.dbs_verified),
             label: "DBS",
             detail: reviewLabel(cleaner.dbs_document_status, cleaner.dbs_path, {
               kind: "dbs",
             }),
           },
           {
-            done: cleaner.id_document_status === "verified",
+            done: docs.id.length > 0 && cleaner.id_document_status === "verified",
             label: "Government ID",
             detail: reviewLabel(cleaner.id_document_status),
           },
           {
-            done: cleaner.headshot_status === "verified",
+            done: docs.headshot.length > 0 && cleaner.headshot_status === "verified",
             label: "Headshot",
             detail: reviewLabel(cleaner.headshot_status),
           },
@@ -399,6 +294,8 @@ export default async function AdminCleanerPage({
             // Same rule as the server: a share code also needs the GOV.UK
             // result (restricted / non-restricted work) recorded.
             done:
+              Boolean(cleaner.right_to_work_route) &&
+              (!cleaner.right_to_work_expires_on || cleaner.right_to_work_expires_on >= new Date().toISOString().slice(0, 10)) &&
               cleaner.right_to_work_status === "verified" &&
               (cleaner.right_to_work_route !== "share_code" ||
                 cleaner.right_to_work_restriction === "restricted" ||
@@ -426,8 +323,8 @@ export default async function AdminCleanerPage({
         skillsAssessmentStatus={
           (cleaner.skills_assessment_status as string | null) ?? null
         }
-        skillsExamPassed={Boolean(cleaner.skills_exam_passed)}
-        skillsExamScore={cleaner.skills_exam_score ?? null}
+        skillsExamPassed={skillsExamPassed}
+        skillsExamScore={skillsExamScore}
         skillsExamHistory={examHistory}
         specialistReviewRequired={Boolean(cleaner.specialist_review_required)}
         totalJobs={cleaner.total_jobs}
@@ -436,10 +333,15 @@ export default async function AdminCleanerPage({
 
       <DocumentChecksSection
         cleanerId={params.id}
-        draftUploadCount={draftUploadCount}
+        draftUploads={draftUploads}
+        additionalFiles={[
+          ...(hasNi ? docs.utr : []),
+          ...docs.training,
+          ...docs.insurance,
+        ]}
         taxReferenceDetail={taxReference.detail}
         items={[
-          {
+          ...(showUtrCheck ? [{
             detail: [
               cleaner.utr_number,
               reviewLabel(cleaner.utr_document_status, cleaner.utr_path, {
@@ -448,11 +350,11 @@ export default async function AdminCleanerPage({
             ]
               .filter(Boolean)
               .join(" · "),
-            documents: docsByPrefix.utr,
-            kind: "utr",
+            documents: docs.utr,
+            kind: "utr" as const,
             note: documentReviewNoteFor(verificationFlags, "utr")?.note,
             status: cleaner.utr_document_status,
-          },
+          }] : []),
           {
             checkLink: {
               href: DBS_CHECK_URL,
@@ -466,7 +368,7 @@ export default async function AdminCleanerPage({
             ]
               .filter(Boolean)
               .join(" · "),
-            documents: docsByPrefix.dbs,
+            documents: docs.dbs,
             facts: [
               ...(cleaner.dbs_certificate_number
                 ? [
@@ -490,37 +392,17 @@ export default async function AdminCleanerPage({
             status: cleaner.dbs_document_status,
           },
           {
-            detail: [
-              reviewLabel(cleaner.insurance_status, cleaner.insurance_path, {
-                kind: "insurance",
-              }),
-              cleaner.insurance_provider,
-              cleaner.insurance_cover_amount
-                ? coverAmount(cleaner.insurance_cover_amount)
-                : null,
-              cleaner.insurance_expiry_date
-                ? `expires ${ukDate(cleaner.insurance_expiry_date)}`
-                : null,
-            ]
-              .filter(Boolean)
-              .join(" · "),
-            documents: docsByPrefix.insurance,
-            kind: "insurance",
-            note: documentReviewNoteFor(verificationFlags, "insurance")?.note,
-            status: cleaner.insurance_status,
-          },
-          {
-            detail: idFilled.length
-              ? `${idFilled.length} file${idFilled.length === 1 ? "" : "s"} on file`
+            detail: docs.id.length
+              ? `${docs.id.length} file${docs.id.length === 1 ? "" : "s"} on file`
               : "Not uploaded",
-            documents: docsByPrefix.id,
+            documents: docs.id,
             kind: "id",
             note: documentReviewNoteFor(verificationFlags, "id")?.note,
             status: cleaner.id_document_status,
           },
           {
             detail: cleaner.headshot_url ? "Uploaded" : "Missing",
-            documents: docsByPrefix.headshot,
+            documents: docs.headshot,
             kind: "headshot",
             note: documentReviewNoteFor(verificationFlags, "headshot")?.note,
             status: cleaner.headshot_status,
@@ -552,9 +434,9 @@ export default async function AdminCleanerPage({
             // Their own right-to-work uploads, plus the ID for British/Irish
             // cleaners (a UK or Irish passport proves it on its own).
             documents: [
-              ...docsByPrefix.rightToWork,
+              ...docs.rightToWork,
               ...(cleaner.right_to_work_route === "british_irish"
-                ? docsByPrefix.id
+                ? docs.id.filter((page) => !docs.rightToWork.some((doc) => doc.path === page.path))
                 : []),
             ],
             facts: cleaner.right_to_work_route
@@ -744,7 +626,7 @@ export default async function AdminCleanerPage({
         skillsExamAnswers={
           (cleaner.skills_exam_answers as Record<string, number | number[]> | null) ?? null
         }
-        skillsExamScore={cleaner.skills_exam_score}
+        skillsExamScore={skillsExamScore}
         skillsExamWrongIds={
           cleaner.skills_exam_answers
             ? scoreSkillsExam(

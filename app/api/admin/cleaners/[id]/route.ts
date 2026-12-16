@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { logAdminAction, requireAdmin } from "@/lib/admin/auth";
+import { getRecordedSkillsPass } from "@/lib/cleaner/skills-exam-attempts";
 import { cleanerApprovalBlockers } from "@/lib/admin/cleaner-approval";
 import {
   readInfoRequest,
@@ -118,7 +119,7 @@ export async function POST(
   const { data: current } = await auth.admin
     .from("cleaner_profiles")
     .select(
-      "onboarding_complete,interview_status,skills_exam_passed,status,headshot_url,headshot_status,national_insurance_number,utr_number,utr_document_url,utr_document_status,dbs_verified,dbs_document_url,dbs_document_status,id_document_url,id_document_status,insurance_certificate_url,insurance_status,right_to_work_route,right_to_work_status,right_to_work_restriction,right_to_work_expires_on,verification_flags,insurance_expiry_date",
+      "onboarding_complete,interview_status,skills_exam_passed,status,headshot_url,headshot_status,national_insurance_number,utr_number,utr_verified,utr_document_url,utr_document_status,dbs_verified,dbs_document_url,dbs_document_status,id_document_url,id_document_status,right_to_work_route,right_to_work_status,right_to_work_restriction,right_to_work_expires_on,verification_flags",
     )
     .eq("id", params.id)
     .single();
@@ -130,6 +131,9 @@ export async function POST(
         { status: 400 },
       );
     }
+    if (document_kind === "insurance" || (document_kind === "utr" && current?.national_insurance_number?.trim())) {
+      return NextResponse.json({ error: "This file is for reference only." }, { status: 400 });
+    }
     if (!document_decision) {
       return NextResponse.json(
         { error: "Choose approve or reject for this document." },
@@ -138,9 +142,24 @@ export async function POST(
     }
   }
 
+  const updates: Record<string, unknown> = {};
   if (action === "approve") {
-    // Same checklist the admin page shows next to the button.
-    const blockers = cleanerApprovalBlockers(current);
+    if (!current) return NextResponse.json({ error: "Cleaner profile unavailable." }, { status: 404 });
+    if (!current.skills_exam_passed) {
+      const pass = await getRecordedSkillsPass(auth.admin, params.id).catch(() => undefined);
+      if (pass === undefined) {
+        return NextResponse.json({ error: "Could not check the quiz result. Try again." }, { status: 503 });
+      }
+      if (pass) {
+        updates.skills_exam_passed = true;
+        updates.skills_exam_score = pass.score;
+        updates.skills_exam_completed_at = pass.created_at;
+      }
+    }
+    const blockers = cleanerApprovalBlockers({
+      ...current,
+      skills_exam_passed: current.skills_exam_passed || updates.skills_exam_passed === true,
+    });
     if (blockers.length > 0) {
       return NextResponse.json(
         { error: `Before going live, finish: ${blockers.join(", ")}.` },
@@ -159,7 +178,6 @@ export async function POST(
           : action === "remove"
             ? "removed"
             : undefined;
-  const updates: Record<string, unknown> = {};
   if (status) updates.status = status;
 
   if (action === "complete_interview") {

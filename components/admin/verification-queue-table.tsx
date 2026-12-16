@@ -20,9 +20,8 @@ const CHECKS = [
   { column: "id_document_status", label: "ID" },
   { column: "right_to_work_status", label: "Right to work" },
   { column: "headshot_status", label: "Headshot" },
-  { column: "utr_document_status", label: "UTR" },
+  { column: "utr_document_status", label: "Tax reference" },
   { column: "dbs_document_status", label: "DBS" },
-  { column: "insurance_status", label: "Insurance" },
 ] as const;
 
 export type VerificationQueueRow = {
@@ -31,8 +30,6 @@ export type VerificationQueueRow = {
   id: string;
   id_document_status: string | null;
   right_to_work_status: string | null;
-  insurance_expiry_date: string | null;
-  insurance_status: string | null;
   profile:
     | { email: string | null; full_name: string | null }
     | { email: string | null; full_name: string | null }[]
@@ -96,7 +93,7 @@ export function VerificationQueueTable({
                       className={cn(
                         "rounded-full px-2 py-0.5 text-xs font-semibold capitalize",
                         value === "pending" && "bg-amber-100 text-amber-900",
-                        value === "verified" &&
+                        (value === "verified" || value === "NI on file") &&
                           "bg-emerald-100 text-emerald-900",
                         (value === "rejected" || value === "expired") &&
                           "bg-red-100 text-red-800",

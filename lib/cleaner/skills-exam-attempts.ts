@@ -6,6 +6,7 @@ import {
 } from "@/lib/cleaner/skills-exam";
 import { scoreSkillsExam } from "@/lib/cleaner/skills-exam-key";
 import type { createAdminClient } from "@/lib/supabase/admin";
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
 
 type Admin = ReturnType<typeof createAdminClient>;
 
@@ -36,6 +37,16 @@ export async function getRecordedSkillsPass(admin: Admin, cleanerId: string) {
     .maybeSingle();
   if (error) throw error;
   return data as RecordedSkillsPass | null;
+}
+
+/** A pass can predate the final application submission and its profile flag. */
+export async function loadQuizPassIds(admin: Admin) {
+  const { data, error } = await fetchAllRows((from, to) =>
+    admin.from("skills_exam_attempts").select("cleaner_id").eq("passed", true)
+      .order("cleaner_id").order("id").range(from, to),
+  );
+  if (error) throw error;
+  return new Set(data.map((attempt) => attempt.cleaner_id as string));
 }
 
 export async function listSkillsExamAttempts(admin: Admin, cleanerId: string) {

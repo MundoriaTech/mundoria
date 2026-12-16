@@ -127,7 +127,8 @@ function resolveTemplate(
               "To finish your onboarding, please complete these steps.",
               [
                 "• Complete your profile and add a photo.",
-                "• Provide photo ID, proof of your right to work, a DBS check and proof of at least £1 million in public liability insurance.",
+                "• Provide photo ID, proof of your right to work and a DBS check.",
+                "• Add your National Insurance number or upload proof of your UTR.",
                 "• Choose the services you offer.",
                 "• Set your working areas and availability.",
                 "• Attend a 30-minute onboarding call with our team.",
@@ -850,7 +851,7 @@ function resolveTemplate(
       };
     case "admin.cleaner_application_submitted":
       return {
-        body: `${string(data.cleanerName) || "Someone"} has applied to clean with Mundoria and booked a 30-minute onboarding call. Please look at their documents before the call so you know if anything is missing (photo ID, DBS, insurance).`,
+        body: `${string(data.cleanerName) || "Someone"} has applied to clean with Mundoria and booked a 30-minute onboarding call. Please look at their documents before the call so you know if anything is missing (photo ID, right to work, DBS and tax reference).`,
         buttonHref: string(data.cleanerUrl) || `${appUrl}/admin/cleaners`,
         buttonLabel: "Open their application",
         cards: [

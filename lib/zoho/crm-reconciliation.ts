@@ -1,3 +1,4 @@
+import { cleanerTaxReferenceCheck } from "@/lib/cleaner/tax-reference";
 import { createHash } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { bookingServiceName } from "@/lib/customer/services";
@@ -98,11 +99,15 @@ async function syncEntity(entityType:CrmEntity,entityId:string):Promise<{id?:str
     const consent=lead?check(await db.from('lead_consents').select('granted,basis,captured_at').eq('lead_id',lead.id).eq('channel','email').in('basis',['opt_in','withdrawn']).order('captured_at',{ascending:false}).limit(1).maybeSingle(),'CONSENT'):null;
     const bookings=await allRows('bookings','id,created_at,status,payment_status,amount_total,scheduled_date,actual_end_time,cleaner_id',p.role==='cleaner'?'cleaner_id':'customer_id',p.id);
     bookings.sort((a,b)=>a.created_at.localeCompare(b.created_at));
-    const cleaner=p.role==='cleaner'?check(await db.from('cleaner_profiles').select('status,onboarding_complete,id_document_status,right_to_work_status,dbs_document_status,insurance_status,utr_document_status,headshot_status,interview_status,skills_exam_passed,dbs_verified,insurance_expiry_date,right_to_work_expires_on,application_reference').eq('id',p.id).maybeSingle(),'CLEANER'):null;
+    const cleaner=p.role==='cleaner'?check(await db.from('cleaner_profiles').select('status,onboarding_complete,id_document_status,right_to_work_status,dbs_document_status,national_insurance_number,utr_verified,utr_number,utr_document_url,utr_document_status,headshot_status,interview_status,skills_exam_passed,dbs_verified,right_to_work_expires_on,application_reference').eq('id',p.id).maybeSingle(),'CLEANER'):null;
     const areas=p.role==='cleaner'?await allRows('cleaner_working_areas','id,postcode_prefix','cleaner_id',p.id):[];
     const address=check(await db.from('addresses').select('postcode,city').eq('customer_id',p.id).order('is_default',{ascending:false}).limit(1).maybeSingle(),'ADDRESS');
     const complaints=check(await db.from('support_cases').select('id').eq(p.role==='cleaner'?'cleaner_id':'customer_id',p.id).in('status',['open','pending_customer','pending_internal']).limit(1),'COMPLAINTS');
-    const docStates=cleaner?['id_document_status','right_to_work_status','headshot_status','utr_document_status','dbs_document_status','insurance_status'].map(k=>(cleaner as SourceRow)[k]):[];
+    const docStates=cleaner?['id_document_status','right_to_work_status','headshot_status','dbs_document_status'].map(k=>(cleaner as SourceRow)[k]):[];
+    if (cleaner) {
+      const tax = cleanerTaxReferenceCheck(cleaner);
+      docStates.push(tax.status === "complete" ? "verified" : cleaner.utr_document_status === "rejected" ? "rejected" : "pending");
+    }
     const accepted = p.role === 'cleaner' ? await allRows('cleaner_job_responses','id,response,responded_at','cleaner_id',p.id) : [];
     const approvedResponses = accepted.filter(r => r.response === 'accepted').sort((a,b) => a.responded_at.localeCompare(b.responded_at));
     const payouts = p.role === 'cleaner' ? await allRows('payouts','id,status,amount,created_at','cleaner_id',p.id) : [];
@@ -111,7 +116,7 @@ async function syncEntity(entityType:CrmEntity,entityId:string):Promise<{id?:str
     const latest = bookings.at(-1);
     const latestAcceptance = latest?.cleaner_id ? check(await db.from('cleaner_job_responses').select('responded_at').eq('booking_id',latest.id).eq('cleaner_id',latest.cleaner_id).eq('response','accepted').maybeSingle(),'LATEST_ACCEPTANCE') : null;
     const today = ukDate(new Date().toISOString());
-    const documentsCurrent = ![cleaner?.insurance_expiry_date,cleaner?.right_to_work_expires_on].some(date => date && date < today);
+    const documentsCurrent = !cleaner?.right_to_work_expires_on || cleaner.right_to_work_expires_on >= today;
     const documentsApproved = docStates.length > 0 && docStates.every(v => v === 'verified') && cleaner?.dbs_verified === true && documentsCurrent;
     const latestDraft = p.role === 'customer' ? check(await db.from('booking_drafts').select('id,updated_at,completed_booking_id').eq('user_id',p.id).is('completed_booking_id',null).order('updated_at',{ascending:false}).limit(1).maybeSingle(),'LATEST_DRAFT') : null;
     const abandoned = latestDraft && Date.now()-Date.parse(latestDraft.updated_at)>24*60*60_000 && (!latest || latest.created_at < latestDraft.updated_at);

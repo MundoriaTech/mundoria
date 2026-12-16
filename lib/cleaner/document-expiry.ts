@@ -8,7 +8,6 @@ import {
   dbsRenewalDate,
   DOCUMENT_REMINDER_DAYS,
   EXPIRING_SOON_DAYS,
-  INSURANCE_REMINDER_DAYS,
   type ExpiringKind,
 } from "@/lib/cleaner/document-due";
 import { sendBrandedEmail } from "@/lib/email/send-email";
@@ -17,8 +16,6 @@ import { createAdminClient } from "@/lib/supabase/admin";
 type Admin = ReturnType<typeof createAdminClient>;
 
 export { DOCUMENT_REMINDER_DAYS };
-/** Admin heads-up before insurance runs out (same cadence as cleaner). */
-const INSURANCE_ADMIN_DAYS = INSURANCE_REMINDER_DAYS;
 
 function isoDay(date: Date) {
   return date.toISOString().slice(0, 10);
@@ -130,7 +127,6 @@ const LIVE_OR_APPLYING = ["pending", "in_training", "certified", "active"];
 /**
  * Daily: remind cleaners before their right to work or DBS runs out, take
  * them off new jobs once it has, and tell admins (email + push) at each step.
- * Also gives admins a heads-up before insurance runs out.
  */
 export async function runDocumentExpiryChecks(appUrl: string) {
   const admin = createAdminClient();
@@ -273,26 +269,6 @@ export async function runDocumentExpiryChecks(appUrl: string) {
     }
   }
 
-  // Insurance: admin heads-up (cleaner reminders and expiry run elsewhere).
-  for (const days of INSURANCE_ADMIN_DAYS) {
-    const due = addDaysIso(today, days);
-    const { data } = await admin
-      .from("cleaner_profiles")
-      .select("id")
-      .eq("insurance_status", "verified")
-      .eq("insurance_expiry_date", due)
-      .in("status", LIVE_OR_APPLYING);
-    for (const row of data ?? []) {
-      await alertAdminsOnce(admin, {
-        body: `their insurance runs out on ${ukDate(due)} (${days} days). They've been asked to upload the renewed certificate.`,
-        cleanerId: row.id as string,
-        due,
-        key: `insurance_${days}`,
-        title: `A cleaner's insurance runs out in ${days} days`,
-      });
-    }
-  }
-
   return result;
 }
 
@@ -315,11 +291,11 @@ export async function listExpiringDocuments(): Promise<ExpiringItem[]> {
   const { data } = await admin
     .from("cleaner_profiles")
     .select(
-      "id,status,insurance_expiry_date,insurance_status,right_to_work_expires_on,right_to_work_status,dbs_issued_on,dbs_document_status,profile:profiles!cleaner_profiles_id_fkey(full_name,email)",
+      "id,status,right_to_work_expires_on,right_to_work_status,dbs_issued_on,dbs_document_status,profile:profiles!cleaner_profiles_id_fkey(full_name,email)",
     )
     .in("status", LIVE_OR_APPLYING)
     .or(
-      `insurance_expiry_date.lte.${horizon},right_to_work_expires_on.lte.${horizon},dbs_issued_on.lte.${dbsHorizon}`,
+      `right_to_work_expires_on.lte.${horizon},dbs_issued_on.lte.${dbsHorizon}`,
     );
 
   const items: ExpiringItem[] = [];
@@ -338,7 +314,6 @@ export async function listExpiringDocuments(): Promise<ExpiringItem[]> {
       if (!["verified", "pending", "expired"].includes(String(status))) return;
       items.push({ ...base, daysLeft: daysUntil(due, today), due, kind, status: String(status) });
     };
-    consider("insurance", row.insurance_expiry_date as string | null, row.insurance_status as string);
     consider(
       "right_to_work",
       row.right_to_work_expires_on as string | null,

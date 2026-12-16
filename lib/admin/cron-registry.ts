@@ -88,13 +88,13 @@ export const CRON_JOBS: Record<CronJobId, CronJobDefinition> = {
     auditAction: "insurance_expiry_run",
     schedule: "0 1 * * *",
     staleAfterMs: 2 * DAY + 2 * HOUR,
-    title: "Insurance expiry",
+    title: "Insurance expiry (retired)",
   },
   "insurance-reminders": {
     auditAction: "insurance_reminders_run",
     schedule: "0 2 * * *",
     staleAfterMs: 2 * DAY + 2 * HOUR,
-    title: "Insurance reminders",
+    title: "Document reminders and finance checks",
   },
   "recurring-payments": {
     auditAction: "recurring_payments_run",

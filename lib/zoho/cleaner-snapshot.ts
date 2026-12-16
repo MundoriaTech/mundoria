@@ -1,3 +1,4 @@
+import { cleanerTaxReferenceCheck } from "@/lib/cleaner/tax-reference";
 import { readDocumentReviews, type CleanerDocumentKind } from "@/lib/cleaner/document-reviews";
 import { parseDocumentUrls } from "@/lib/cleaner/document-urls";
 import { formatServiceName } from "@/lib/customer/services";
@@ -68,14 +69,14 @@ function documents(row: Row): DocState[] {
     { kind: "id", status: str("id_document_status") ?? "missing", uploaded: parseDocumentUrls(str("id_document_url")).some(Boolean) },
     { kind: "right_to_work", status: str("right_to_work_status") ?? "missing", uploaded: Boolean(str("right_to_work_route")) },
     { kind: "headshot", status: str("headshot_status") ?? "missing", uploaded: Boolean(str("headshot_url")) },
-    { kind: "dbs", status: str("dbs_document_status") ?? "missing", uploaded: Boolean(str("dbs_document_url") || str("dbs_path")) },
-    { kind: "insurance", status: str("insurance_status") ?? "missing", uploaded: Boolean(str("insurance_certificate_url") || str("insurance_path")) },
-    { kind: "utr", status: str("utr_document_status") ?? "missing", uploaded: Boolean(str("utr_document_url") || str("utr_path")) },
+    { kind: "dbs", status: str("dbs_document_status") ?? "missing", uploaded: parseDocumentUrls(str("dbs_document_url")).some(Boolean) },
+    { kind: "insurance", status: str("insurance_status") ?? "missing", uploaded: parseDocumentUrls(str("insurance_certificate_url")).some(Boolean) },
+    { kind: "utr", status: str("utr_document_status") ?? "missing", uploaded: parseDocumentUrls(str("utr_document_url")).some(Boolean) },
   ];
 }
 
-/** Photo ID, right to work and photo are always needed; others once uploaded. */
-const ALWAYS_REQUIRED = new Set<CleanerDocumentKind>(["id", "right_to_work", "headshot"]);
+/** Photo ID, right to work, DBS and photo are always needed; others once uploaded. */
+const ALWAYS_REQUIRED = new Set<CleanerDocumentKind>(["id", "right_to_work", "headshot", "dbs"]);
 
 export function buildCleanerSnapshot(input: {
   areas: string[];
@@ -89,14 +90,22 @@ export function buildCleanerSnapshot(input: {
   const docs = documents(cleaner);
   const reviews = readDocumentReviews(cleaner.verification_flags as Row | null);
 
-  const needsReplacing = docs.filter((doc) => doc.status === "rejected" || doc.status === "expired");
-  const underReview = docs.filter((doc) => doc.uploaded && doc.status === "pending");
-  const missing = docs.filter((doc) => ALWAYS_REQUIRED.has(doc.kind) && !doc.uploaded);
-  const hasUtr = Boolean(text(cleaner.utr_number)) || docs.find((doc) => doc.kind === "utr")?.status === "verified";
+  const taxReference = cleanerTaxReferenceCheck({
+    national_insurance_number: text(cleaner.national_insurance_number),
+    utr_number: text(cleaner.utr_number),
+    utr_verified: cleaner.utr_verified === true,
+    utr_document_url: text(cleaner.utr_document_url),
+    utr_document_status: text(cleaner.utr_document_status),
+  });
+  const required = docs.filter((doc) => doc.kind !== "insurance" &&
+    (doc.kind !== "utr" || taxReference.status !== "complete"));
+  const needsReplacing = required.filter((doc) => doc.status === "rejected" || doc.status === "expired");
+  const underReview = required.filter((doc) => doc.uploaded && doc.status === "pending");
+  const missing = required.filter((doc) => ALWAYS_REQUIRED.has(doc.kind) && !doc.uploaded);
   const allApproved =
     !missing.length &&
-    docs.every((doc) => (ALWAYS_REQUIRED.has(doc.kind) || doc.uploaded ? doc.status === "verified" : true)) &&
-    hasUtr;
+    required.every((doc) => (ALWAYS_REQUIRED.has(doc.kind) || doc.uploaded ? doc.status === "verified" : true)) &&
+    taxReference.status === "complete";
   const callDone = interview === "completed";
   const onboardingComplete = cleaner.onboarding_complete === true;
   const started = Boolean(text(cleaner.application_reference)) || docs.some((doc) => doc.uploaded);
@@ -109,7 +118,7 @@ export function buildCleanerSnapshot(input: {
   else if (needsReplacing.length) stage = RECRUIT_LIFECYCLE.documentsPending;
   else if (callDone && allApproved) stage = RECRUIT_LIFECYCLE.onboardingCompleted;
   else if (underReview.length) stage = RECRUIT_LIFECYCLE.documentsUnderReview;
-  else if (missing.length || !hasUtr) stage = RECRUIT_LIFECYCLE.documentsPending;
+  else if (missing.length || taxReference.status !== "complete") stage = RECRUIT_LIFECYCLE.documentsPending;
   else if (allApproved && !callDone) stage = RECRUIT_LIFECYCLE.onboardingCall;
   else stage = RECRUIT_LIFECYCLE.applicationSubmitted;
 
@@ -148,7 +157,7 @@ export function buildCleanerSnapshot(input: {
   const outstanding = [
     ...needsReplacing.map((doc) => `${DOC_LABELS[doc.kind]} (${doc.status === "expired" ? "expired" : "rejected"})`),
     ...missing.map((doc) => `${DOC_LABELS[doc.kind]} (not uploaded)`),
-    ...(hasUtr ? [] : ["UTR (not provided)"]),
+    ...(taxReference.status === "missing" && !needsReplacing.some((doc) => doc.kind === "utr") ? [taxReference.detail] : []),
   ];
   const instructions = needsReplacing
     .map((doc) => {
@@ -224,7 +233,9 @@ export function buildCleanerSnapshot(input: {
     DBS_Status: documentStatus(docs[3]),
     Insurance_Status: documentStatus(docs[4]),
     // A UTR typed in (no document) counts as provided, not as checked.
-    UTR_Status: hasUtr && !docs[5].uploaded ? RECRUIT_DOCUMENT_STATUS.uploaded : documentStatus(docs[5]),
+    UTR_Status: text(cleaner.utr_number) && !docs[5].uploaded
+      ? cleaner.utr_verified ? RECRUIT_DOCUMENT_STATUS.approved : RECRUIT_DOCUMENT_STATUS.uploaded
+      : documentStatus(docs[5]),
     Document_Replacement_Instructions: instructions || null,
     Secure_Cleaner_Record: `${appUrl()}/admin/cleaners/${String(cleaner.id)}`,
   };

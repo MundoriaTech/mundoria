@@ -1,6 +1,7 @@
 import { parseDocumentUrls } from "@/lib/cleaner/document-urls";
 import { ukDateTime } from "@/lib/admin/format";
-import { cleanerTaxReferenceCheck, type CleanerTaxReferenceFields } from "@/lib/cleaner/tax-reference";
+import { cleanerApprovalBlockers, type CleanerApprovalRow } from "@/lib/admin/cleaner-approval";
+import { cleanerTaxReferenceCheck } from "@/lib/cleaner/tax-reference";
 
 /** Admin pipeline stages (ADM-09.01). Derived from existing fields — board never writes status. */
 export const PIPELINE_STAGES = [
@@ -33,22 +34,9 @@ export const PIPELINE_STAGE_LABELS: Record<PipelineStage, string> = {
   training_needed: "Training / induction",
 };
 
-type PipelineRow = CleanerTaxReferenceFields & {
+type PipelineRow = CleanerApprovalRow & {
   application_reference?: string | null;
   created_at?: string | null;
-  dbs_document_status?: string | null;
-  dbs_document_url?: string | null;
-  headshot_status?: string | null;
-  headshot_url?: string | null;
-  id_document_status?: string | null;
-  id_document_url?: string | null;
-  insurance_certificate_url?: string | null;
-  insurance_status?: string | null;
-  interview_status?: string | null;
-  onboarding_complete?: boolean | null;
-  right_to_work_route?: string | null;
-  right_to_work_status?: string | null;
-  skills_exam_passed?: boolean | null;
   status?: string | null;
   updated_at?: string | null;
 };
@@ -79,6 +67,7 @@ export function cleanerPipelineStage(row: PipelineRow): PipelineStage {
   const onboardingComplete = row.onboarding_complete === true;
   const started =
     Boolean(row.application_reference) ||
+    Boolean(row.skills_exam_passed) ||
     hasFile(row.id_document_url) ||
     Boolean(row.headshot_url);
 
@@ -90,37 +79,16 @@ export function cleanerPipelineStage(row: PipelineRow): PipelineStage {
   const id = docState(hasFile(row.id_document_url), row.id_document_status);
   const rtw = docState(Boolean(row.right_to_work_route), row.right_to_work_status);
   const taxReference = cleanerTaxReferenceCheck(row);
-  const insurance = row.insurance_certificate_url
-    ? docState(true, row.insurance_status)
-    : null;
-  const dbs = hasFile(row.dbs_document_url)
-    ? docState(true, row.dbs_document_status)
-    : null;
-
-  const required = [headshot, id, rtw];
-  const needsReplacing =
-    required.some((state) => state === "rejected") ||
-    insurance === "rejected" ||
-    dbs === "rejected";
-  const underReview =
-    required.some((state) => state === "pending") ||
-    insurance === "pending" || dbs === "pending" || taxReference.status === "pending";
-  const missingRequired =
-    required.some((state) => state === "missing") || taxReference.status === "missing";
-  const allRequiredVerified =
-    required.every((state) => state === "verified") &&
-    taxReference.status === "complete" &&
-    (insurance === null || insurance === "verified") &&
-    (dbs === null || dbs === "verified");
-  const callDone = interview === "completed";
-  const inductionDone = row.skills_exam_passed === true;
-
-  if (needsReplacing || missingRequired) return "documents_pending";
-  if (underReview) return "documents_under_review";
-  if (allRequiredVerified && !callDone) return "onboarding_call";
-  if (allRequiredVerified && callDone && !inductionDone) return "training_needed";
-  if (allRequiredVerified && callDone && inductionDone) return "ready_to_activate";
-  return "application_submitted";
+  const dbs = docState(hasFile(row.dbs_document_url), row.dbs_document_status);
+  const required = [headshot, id, rtw, dbs];
+  if (required.some((state) => state === "missing" || state === "rejected") || taxReference.status === "missing") {
+    return "documents_pending";
+  }
+  if (required.includes("pending") || taxReference.status === "pending") return "documents_under_review";
+  if (interview !== "completed") return "onboarding_call";
+  if (!row.skills_exam_passed) return "training_needed";
+  if (cleanerApprovalBlockers(row).length) return "documents_pending";
+  return "ready_to_activate";
 }
 
 /** Best-effort “entered stage” proxy from timestamps already on the row. */

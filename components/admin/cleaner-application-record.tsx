@@ -269,7 +269,7 @@ export function CleanerApplicationRecord({
         fact("Issued on", formatUkDate(dbsIssuedOn)),
       ],
     },
-    ...(insurancePath || insuranceProvider
+    ...(insurancePath === "have" || insuranceProvider
       ? [
           {
             title: "Insurance (legacy)",
@@ -329,7 +329,7 @@ export function CleanerApplicationRecord({
                 .map((question) => question.prompt)
                 .join(" · ") || "None"
             : skillsExamScore != null
-              ? "Not recorded (took the quiz before answers were saved)"
+              ? "Individual answers unavailable"
               : null,
         ),
       ],

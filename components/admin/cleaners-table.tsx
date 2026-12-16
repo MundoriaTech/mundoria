@@ -18,6 +18,7 @@ const STATUS_TABS = [
   { value: "current", label: "Current" },
   { value: "all", label: "All" },
   { value: "pending", label: "Needs review" },
+  { value: "quiz_passed", label: "Quiz passed" },
   { value: "not_applied", label: "Not applied yet" },
   { value: "dormant", label: "Dormant applicants" },
   { value: "in_training", label: "On hold" },
@@ -129,7 +130,8 @@ export function CleanersTable({
         const status = cleaner.cleaner_profiles?.status;
         const areas = workingAreas[cleaner.id];
         const isDormant = dormant.has(cleaner.id);
-        const matchesTab = tab === "all" || (isDormant
+        const matchesTab = tab === "all" ||
+          (tab === "quiz_passed" && cleaner.cleaner_profiles?.skills_exam_passed) || (isDormant
           ? tab === "dormant"
           : tab === "current" ||
             (tab === "pending" && status === "pending" && cleaner.cleaner_profiles?.onboarding_complete !== false) ||
@@ -247,6 +249,7 @@ export function CleanersTable({
                   ) : null}
                   <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-xs text-[#5F5F66]">
                     <span>{status ? adminCleanerStatusLabel(status) : "—"}</span>
+                    {cleaner.cleaner_profiles?.skills_exam_passed ? <span className="font-semibold text-emerald-800">Quiz passed</span> : null}
                     <span>{cleaner.cleaner_profiles?.total_jobs ?? 0} jobs</span>
                   </div>
                 </div>
@@ -308,6 +311,9 @@ export function CleanersTable({
                 <span className="text-[15px] text-[#3D335F]">{cleaner.cleaner_profiles?.total_jobs ?? 0}</span>
                 <span className="text-[14.5px] text-[#3D335F]">
                   {status ? adminCleanerStatusLabel(status) : "—"}
+                  {cleaner.cleaner_profiles?.skills_exam_passed ? (
+                    <span className="mt-0.5 block text-xs font-medium text-emerald-800">Quiz passed</span>
+                  ) : null}
                   {cleaner.cleaner_profiles?.onboarding_complete === false ? (
                     <span className="mt-0.5 block text-xs text-[#5F5F66]">Onboarding incomplete</span>
                   ) : null}

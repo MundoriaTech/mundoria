@@ -21,11 +21,7 @@ import {
   CLEANER_AGREEMENT_DOCS,
   digitsOnly,
   generateApplicationReference,
-  isAcceptableInsuranceCover,
-  isPastDateIso,
   isValidUtr,
-  namesLikelyMatch,
-  normalizeInsuranceCoverAmount,
   normaliseNiNumber,
   parseTransportModes,
 } from "@/lib/cleaner/onboarding-compliance";
@@ -158,14 +154,8 @@ const schema = z
     home_base_lng: z.number().finite().nullable(),
     id_document_url: requiredString("Government-issued ID"),
     insurance_certificate_url: z.string().trim().optional().default(""),
-    insurance_activity_confirmed: z.boolean().optional().default(false),
-    insurance_cover_amount: z.string().trim().optional().default(""),
-    insurance_insured_name: z.string().trim().optional().default(""),
-    insurance_expiry_date: z.string().trim().optional().default(""),
     // No longer collected in onboarding; kept optional for older drafts.
     insurance_path: z.enum(["have", "none", "unsure"]).optional().default("none"),
-    insurance_policy_number: z.string().trim().optional().default(""),
-    insurance_provider: z.string().trim().optional().default(""),
     national_insurance_number: z.string().trim().optional().default(""),
     tax_reference_method: z.enum(CLEANER_TAX_REFERENCE_METHODS).nullish(),
     interview_scheduled_at: z
@@ -283,71 +273,6 @@ const schema = z
           code: z.ZodIssueCode.custom,
           message: "Upload at least one page of your DBS certificate",
           path: ["dbs_document_url"],
-        });
-      }
-    }
-
-    if (value.insurance_path === "have") {
-      if (!value.insurance_provider) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: "Enter your insurance provider",
-          path: ["insurance_provider"],
-        });
-      }
-      if (!value.insurance_policy_number) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: "Enter your policy number",
-          path: ["insurance_policy_number"],
-        });
-      }
-      if (!isAcceptableInsuranceCover(value.insurance_cover_amount ?? "")) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message:
-            value.insurance_cover_amount === "other" ||
-            !value.insurance_cover_amount
-              ? "Enter your cover amount (minimum £1 million)"
-              : "Cover must be at least £1 million Public Liability",
-          path: ["insurance_cover_amount"],
-        });
-      }
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(value.insurance_expiry_date ?? "")) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: "Enter the policy expiry date",
-          path: ["insurance_expiry_date"],
-        });
-      } else if (isPastDateIso(value.insurance_expiry_date ?? "")) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: "Insurance expiry must be today or in the future",
-          path: ["insurance_expiry_date"],
-        });
-      }
-      if (!value.insurance_certificate_url) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: "Upload your insurance certificate",
-          path: ["insurance_certificate_url"],
-        });
-      }
-    }
-
-    if (value.insurance_path === "have") {
-      if (!value.insurance_insured_name) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: "Enter the name on your insurance policy",
-          path: ["insurance_insured_name"],
-        });
-      }
-      if (!value.insurance_activity_confirmed) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: "Confirm your policy covers professional cleaning",
-          path: ["insurance_activity_confirmed"],
         });
       }
     }
@@ -617,9 +542,6 @@ export async function POST(request: Request) {
 
   const dbsSubmitted =
     value.dbs_path === "have" && hasAnyDocument(value.dbs_document_url);
-  const insuranceSubmitted =
-    value.insurance_path === "have" && Boolean(value.insurance_certificate_url);
-
   const verificationFlags: Record<string, unknown> = {
     ...((existingProfile?.verification_flags as Record<string, unknown> | null) ??
       {}),
@@ -649,13 +571,6 @@ export async function POST(request: Request) {
     if ((duplicateUtr ?? []).length > 0) {
       verificationFlags.duplicate_utr = true;
     }
-  }
-  if (
-    value.insurance_path === "have" &&
-    value.insurance_insured_name &&
-    !namesLikelyMatch(value.full_name, value.insurance_insured_name)
-  ) {
-    verificationFlags.name_mismatch = true;
   }
   if (!usesUtr && verificationFlags.unreadable_doc_kind === "utr") {
     delete verificationFlags.unreadable_doc;
@@ -740,34 +655,11 @@ export async function POST(request: Request) {
           : null,
       right_to_work_restriction: null,
       right_to_work_document_url: rightToWorkDocument,
-      insurance_activity_confirmed:
-        value.insurance_path === "have"
-          ? value.insurance_activity_confirmed
-          : null,
-      insurance_certificate_url:
-        value.insurance_path === "have"
-          ? value.insurance_certificate_url || null
-          : null,
-      insurance_cover_amount:
-        value.insurance_path === "have"
-          ? normalizeInsuranceCoverAmount(value.insurance_cover_amount ?? "")
-          : null,
-      insurance_expiry_date:
-        value.insurance_path === "have" && value.insurance_expiry_date
-          ? value.insurance_expiry_date
-          : null,
-      insurance_insured_name:
-        value.insurance_path === "have"
-          ? value.insurance_insured_name || null
-          : null,
-      insurance_path: value.insurance_path,
-      insurance_policy_number:
-        value.insurance_path === "have"
-          ? value.insurance_policy_number || null
-          : null,
-      insurance_provider:
-        value.insurance_path === "have" ? value.insurance_provider || null : null,
-      insurance_status: reviewStatusForSubmitted(insuranceSubmitted),
+      // Accept files from old drafts without requiring policy data. Leave
+      // previously submitted certificates untouched on newer submissions.
+      ...(value.insurance_path === "have" && hasAnyDocument(value.insurance_certificate_url)
+        ? { insurance_certificate_url: value.insurance_certificate_url, insurance_path: "have" }
+        : {}),
       interview_scheduled_at: value.interview_scheduled_at,
       interview_status: "awaiting",
       location_tracking_consent_at: now,

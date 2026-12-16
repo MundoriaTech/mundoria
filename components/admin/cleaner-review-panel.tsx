@@ -207,7 +207,7 @@ export function CleanerReviewPanel({
       label: "Application submitted",
       detail: onboardingComplete
         ? undefined
-        : "Documents and answers are not on this page yet.",
+        : "Uploads stay in draft until the cleaner submits the application.",
     },
     {
       done: interviewDone,
@@ -219,7 +219,7 @@ export function CleanerReviewPanel({
     {
       done: skillsExamPassed,
       label: "Training / induction",
-      detail: skillsExamHistory
+      detail: skillsExamHistory && (!skillsExamPassed || skillsExamHistory.passedOnAttempt)
         ? skillsExamHistory.passedOnAttempt
           ? `Passed on attempt ${skillsExamHistory.passedOnAttempt} of ${skillsExamHistory.attempts}${skillsExamScore != null ? ` (${skillsExamScore}/${skillsExamHistory.total})` : ""}`
           : `Not passed yet: ${skillsExamHistory.attempts} attempt${skillsExamHistory.attempts === 1 ? "" : "s"}, best ${skillsExamHistory.best}/${skillsExamHistory.total}`
@@ -227,7 +227,7 @@ export function CleanerReviewPanel({
           ? `Passed${skillsExamScore != null ? ` (${skillsExamScore})` : ""}`
           : "Not passed",
     },
-    ...documentChecks.map((check) => ({
+    ...(onboardingComplete ? documentChecks : []).map((check) => ({
       done: check.done,
       label: check.label,
       detail: check.detail,
@@ -290,7 +290,7 @@ export function CleanerReviewPanel({
             ? "This cleaner is live. Use follow up or restrict if something needs to change."
             : wasOffLive
               ? `This cleaner is ${isRemoved ? "banned" : "suspended"}. Reinstate them once the issue is resolved.`
-              : "Complete the onboarding call, then go live once every uploaded document is approved. Notes are only needed when telling the cleaner something went wrong."}
+              : "Approve once the required checks and onboarding call are complete. A National Insurance number or verified UTR proof satisfies the tax check."}
         </p>
 
         {showInterviewActions ? (
@@ -386,7 +386,11 @@ export function CleanerReviewPanel({
               {wasOffLive ? "Reinstate for live jobs" : "Approve for live jobs"}
             </Button>
           ) : null}
-          {!isCertified && approvalBlockers.length > 0 ? (
+          {!isCertified && !onboardingComplete ? (
+            <p className="rounded-lg bg-muted px-3 py-2.5 text-sm">
+              Waiting for the cleaner to submit. Check draft upload counts below.
+            </p>
+          ) : !isCertified && approvalBlockers.length > 0 ? (
             <div className="rounded-lg bg-muted px-3 py-2.5 text-xs leading-5">
               <p className="font-medium text-foreground">Still to do</p>
               <ul className="mt-1 list-disc space-y-0.5 pl-4 text-muted-foreground">

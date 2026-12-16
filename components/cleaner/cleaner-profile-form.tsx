@@ -540,6 +540,8 @@ export function CleanerProfileForm({
             </p>
             <div className="grid gap-3">
               {CLEANER_DOCUMENT_KINDS.map((kind) => {
+                if (kind === "insurance") return null;
+                if (kind === "utr" && initialCleaner.national_insurance_number?.trim()) return null;
                 if (kind === "utr" && !hasUtrProof && !needsTaxReference) return null;
                 const docStatus = kind === "utr" && !hasUtrProof
                   ? "missing"
@@ -572,7 +574,7 @@ export function CleanerProfileForm({
                         {cleanerFacingDocStatus(docStatus)}
                       </p>
                     </div>
-                    {kind === "utr" && docStatus !== "verified" ? (
+                    {kind === "utr" && docStatus !== "verified" && docStatus !== "pending" ? (
                       <p className="m-0 mt-2 text-[13px] leading-5 text-[#6B6B70]">
                         Upload an HMRC document showing your name and Unique Taxpayer Reference (UTR).
                       </p>
