@@ -8,6 +8,7 @@ import {
   pipelineStageEnteredAt,
   type PipelineStage,
 } from "@/lib/admin/cleaner-pipeline";
+import { onboardingCall } from "@/lib/admin/onboarding-calls";
 import { loadQuizPassIds } from "@/lib/cleaner/skills-exam-attempts";
 import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -16,6 +17,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Cleaner pipeline" };
 
 type PipelineCard = {
+  call: ReturnType<typeof onboardingCall>;
   email: string | null;
   enteredAt: string | null;
   fullName: string;
@@ -50,6 +52,7 @@ export default async function CleanerPipelinePage() {
     };
     const stage = cleanerPipelineStage(row);
     return {
+      call: onboardingCall(cleaner),
       email: (profile.email as string | null) ?? null,
       enteredAt: pipelineStageEnteredAt(stage, row),
       fullName: (profile.full_name as string) || "Cleaner",
@@ -132,6 +135,11 @@ export default async function CleanerPipelinePage() {
                       <p className="truncate text-xs text-muted-foreground">
                         {card.email || card.id.slice(0, 8)}
                       </p>
+                      {card.call ? (
+                        <p className="mt-1 text-xs font-medium text-[#524096]">
+                          Call · {card.call.label} · <time dateTime={card.call.startsAt}>{card.call.when}</time>
+                        </p>
+                      ) : null}
                       <p className="mt-1 text-xs text-[#6f6a82]">
                         In stage {formatTimeInStage(card.enteredAt)}
                       </p>

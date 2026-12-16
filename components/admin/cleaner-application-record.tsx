@@ -8,7 +8,7 @@ import {
   TRANSPORT_MODE_OPTIONS,
   parseTransportModes,
 } from "@/lib/cleaner/onboarding-compliance";
-import { formatInterviewSlot } from "@/lib/cleaner/interview-slots";
+import { ukDateTime } from "@/lib/admin/format";
 import {
   SKILLS_EXAM_QUESTIONS,
   type SkillsExamAnswer,
@@ -85,6 +85,7 @@ export function CleanerApplicationRecord({
   insurancePolicyNumber,
   insuranceProvider,
   interviewScheduledAt,
+  draftAppointment,
   locationConsentAt,
   marketingConsentAt,
   phone,
@@ -136,6 +137,7 @@ export function CleanerApplicationRecord({
   insurancePolicyNumber: string | null;
   insuranceProvider: string | null;
   interviewScheduledAt: string | null;
+  draftAppointment: boolean;
   locationConsentAt: string | null;
   marketingConsentAt: string | null;
   phone: string | null;
@@ -351,9 +353,9 @@ export function CleanerApplicationRecord({
       title: "Appointment",
       facts: [
         fact(
-          "Onboarding call",
+          draftAppointment ? "Draft call choice" : "Onboarding call",
           interviewScheduledAt
-            ? formatInterviewSlot(interviewScheduledAt)
+            ? ukDateTime(interviewScheduledAt) + " UK"
             : null,
         ),
       ],

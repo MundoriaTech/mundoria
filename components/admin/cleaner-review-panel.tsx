@@ -12,6 +12,7 @@ import {
   adminCleanerStatusLabel,
 } from "@/lib/admin/cleaner-status";
 import type { InfoRequest } from "@/lib/cleaner/info-request";
+import { onboardingCall } from "@/lib/admin/onboarding-calls";
 import { formatInterviewSlot } from "@/lib/cleaner/interview-slots";
 import { cn } from "@/lib/utils";
 import type { InterviewStatus } from "@/types/cleaner";
@@ -200,6 +201,12 @@ export function CleanerReviewPanel({
   const isSuspended = status === "suspended";
   const isRemoved = status === "removed";
   const wasOffLive = isSuspended || isRemoved;
+  const call = onboardingCall({
+    interview_scheduled_at: interviewScheduledAt,
+    interview_status: interview,
+    onboarding_complete: onboardingComplete,
+  });
+  const callDetail = call ? `${call.label} · ${call.when}` : ADMIN_INTERVIEW_STATUS_LABEL[interview];
   const interviewDone = interview === "completed";
   const readiness: ReadinessItem[] = [
     {
@@ -212,9 +219,7 @@ export function CleanerReviewPanel({
     {
       done: interviewDone,
       label: "Onboarding call",
-      detail: interviewScheduledAt
-        ? `${ADMIN_INTERVIEW_STATUS_LABEL[interview]} · ${formatInterviewSlot(interviewScheduledAt)}`
-        : ADMIN_INTERVIEW_STATUS_LABEL[interview],
+      detail: callDetail,
     },
     {
       done: skillsExamPassed,
@@ -293,13 +298,17 @@ export function CleanerReviewPanel({
               : "Approve once the required checks and onboarding call are complete. A National Insurance number or verified UTR proof satisfies the tax check."}
         </p>
 
-        {showInterviewActions ? (
+        {call?.draft ? (
+          <DecisionPhase step="1" title="Onboarding call" hint={callDetail}>
+            <p className="text-sm text-muted-foreground">The cleaner must submit their application to book this time.</p>
+          </DecisionPhase>
+        ) : showInterviewActions ? (
           <DecisionPhase
             step="1"
             title="Onboarding call"
             hint={
-              interviewScheduledAt
-                ? `Booked for ${formatInterviewSlot(interviewScheduledAt)}`
+              call
+                ? callDetail
                 : "No call booked yet. Mark the outcome after you’ve spoken to them."
             }
           >
@@ -351,7 +360,7 @@ export function CleanerReviewPanel({
           <DecisionPhase
             step="1"
             title="Onboarding call"
-            hint={ADMIN_INTERVIEW_STATUS_LABEL[interview]}
+            hint={callDetail}
           >
             {!isCertified ? (
               <Button

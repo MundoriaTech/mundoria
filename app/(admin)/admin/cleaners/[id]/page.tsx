@@ -576,6 +576,7 @@ export default async function AdminCleanerPage({
       />
 
       <CleanerApplicationRecord
+        draftAppointment={!cleaner.onboarding_complete && cleaner.interview_status === "not_started"}
         agreements={
           Array.isArray(cleaner.agreement_acceptances)
             ? cleaner.agreement_acceptances

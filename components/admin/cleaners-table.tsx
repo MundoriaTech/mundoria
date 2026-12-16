@@ -10,6 +10,7 @@ import {
 } from "@/components/shared/pagination-controls";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { adminCleanerStatusLabel } from "@/lib/admin/cleaner-status";
+import { onboardingCall } from "@/lib/admin/onboarding-calls";
 import { ukDate } from "@/lib/admin/format";
 import { PAGE_SIZES } from "@/lib/pagination";
 import type { AdminCleaner } from "@/types/admin";
@@ -29,6 +30,16 @@ const STATUS_TABS = [
 ] as const;
 
 const GRID = "minmax(220px,1.6fr) 160px minmax(180px,1.4fr) 80px 120px 90px";
+
+function CallTime({ cleaner }: { cleaner: AdminCleaner }) {
+  const call = onboardingCall(cleaner.cleaner_profiles);
+  if (!call) return null;
+  return (
+    <span className="mt-1 block text-xs font-medium text-[#524096]">
+      Call · {call.label} · <time dateTime={call.startsAt}>{call.when}</time>
+    </span>
+  );
+}
 
 function digitsOnly(value: string) {
   return value.replace(/\D/g, "");
@@ -242,6 +253,7 @@ export function CleanersTable({
                     <p className="truncate font-semibold">{cleaner.full_name}</p>
                   </div>
                   <p className="mt-0.5 truncate text-[13.5px] text-[#5F5F66]">{cleaner.email}</p>
+                  <CallTime cleaner={cleaner} />
                   {areas?.length ? (
                     <p className="mt-2 text-xs text-[#5F5F66]">
                       Areas: <AreasSummary areas={areas} />
@@ -298,6 +310,7 @@ export function CleanersTable({
                   <span className="min-w-0">
                     <span className="block truncate text-[15px] font-semibold text-black">{cleaner.full_name}</span>
                     <span className="block truncate text-[12.3px] text-[#5F5F66]">{cleaner.email}</span>
+                    <CallTime cleaner={cleaner} />
                   </span>
                 </span>
                 <span className="text-[15px] text-[#3D335F]">{cleaner.phone || "—"}</span>

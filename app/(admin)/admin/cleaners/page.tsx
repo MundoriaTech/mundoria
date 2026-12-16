@@ -42,6 +42,8 @@ export default async function AdminCleanersPage() {
   const cleaners: AdminCleaner[] = applicants.map(({ cleaner_profiles: cleaner, ...profile }) => ({
     ...profile,
     cleaner_profiles: cleaner ? {
+      interview_scheduled_at: cleaner.interview_scheduled_at,
+      interview_status: cleaner.interview_status,
       info_accuracy_confirmed_at: cleaner.info_accuracy_confirmed_at,
       onboarding_complete: cleaner.onboarding_complete,
       skills_exam_passed: Boolean(cleaner.skills_exam_passed || quizPassIds?.has(profile.id)),
@@ -52,7 +54,10 @@ export default async function AdminCleanersPage() {
   }));
   return (
     <div className="min-w-0 space-y-4">
-      <div className="flex justify-end">
+      <div className="flex flex-wrap justify-end gap-x-5 gap-y-2">
+        <Link className="text-sm font-semibold text-[#524096] hover:underline" href="/admin/cleaners/calls">
+          Onboarding calls
+        </Link>
         <Link
           className="text-sm font-semibold text-[#524096] hover:underline"
           href="/admin/cleaners/pipeline"

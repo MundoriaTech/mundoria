@@ -140,7 +140,7 @@ export function buildCleanerSnapshot(input: {
           ? RECRUIT_ONBOARDING.inProgress
           : RECRUIT_ONBOARDING.notStarted;
 
-  const scheduledAt = text(cleaner.interview_scheduled_at);
+  const scheduledAt = onboardingComplete ? text(cleaner.interview_scheduled_at) : null;
   const callStatus =
     interview === "completed" || interview === "failed"
       ? RECRUIT_CALL_STATUS.completed

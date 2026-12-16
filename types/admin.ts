@@ -1,5 +1,5 @@
 import type { Booking, BookingStatus, ServiceType } from "@/types/customer";
-import type { CleanerStatus } from "@/types/cleaner";
+import type { CleanerStatus, InterviewStatus } from "@/types/cleaner";
 
 export interface AdminBooking extends Booking {
   customer?: { full_name: string; email?: string } | null;
@@ -18,6 +18,8 @@ export interface AdminCleaner {
     total_jobs: number;
     status: CleanerStatus;
     onboarding_complete: boolean;
+    interview_scheduled_at?: string | null;
+    interview_status?: InterviewStatus;
     info_accuracy_confirmed_at?: string | null;
     skills_exam_passed?: boolean;
     certification_score?: number | null;

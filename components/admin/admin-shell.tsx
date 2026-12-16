@@ -199,9 +199,10 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
         label: "Cleaners",
         match: (p) =>
           p === "/admin/cleaners" ||
-          p.startsWith("/admin/cleaners/") ||
+          (p.startsWith("/admin/cleaners/") && p !== "/admin/cleaners/calls") ||
           p.startsWith("/admin/cleaner/"),
       },
+      { href: "/admin/cleaners/calls", label: "Onboarding calls", icon: CalendarRange },
       {
         href: "/admin/customers",
         icon: UserRound,
@@ -296,6 +297,7 @@ const PAGE_SUBTITLES: Record<string, string> = {
   "/admin/incidents": "Manage in-session incidents and reports.",
   "/admin/feedback": "Collected ratings and written feedback.",
   "/admin/cleaners": "Review, approve, and manage cleaning professionals.",
+  "/admin/cleaners/calls": "Cleaner appointments, draft choices and call outcomes.",
   "/admin/cleaners/pipeline": "Recruitment stages for every cleaner, with counts and time in stage.",
   "/admin/customers": "Browse and manage customer accounts.",
   "/admin/verification": "Review identity and right-to-work documents.",

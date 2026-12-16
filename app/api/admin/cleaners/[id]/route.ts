@@ -119,10 +119,17 @@ export async function POST(
   const { data: current } = await auth.admin
     .from("cleaner_profiles")
     .select(
-      "onboarding_complete,interview_status,skills_exam_passed,status,headshot_url,headshot_status,national_insurance_number,utr_number,utr_verified,utr_document_url,utr_document_status,dbs_verified,dbs_document_url,dbs_document_status,id_document_url,id_document_status,right_to_work_route,right_to_work_status,right_to_work_restriction,right_to_work_expires_on,verification_flags",
+      "onboarding_complete,interview_status,interview_scheduled_at,skills_exam_passed,status,headshot_url,headshot_status,national_insurance_number,utr_number,utr_verified,utr_document_url,utr_document_status,dbs_verified,dbs_document_url,dbs_document_status,id_document_url,id_document_status,right_to_work_route,right_to_work_status,right_to_work_restriction,right_to_work_expires_on,verification_flags",
     )
     .eq("id", params.id)
     .single();
+
+  if (
+    ["complete_interview", "reopen_interview", "fail_interview"].includes(action) &&
+    current?.interview_scheduled_at && !current.onboarding_complete && current.interview_status === "not_started"
+  ) {
+    return NextResponse.json({ error: "This call time is still a draft. Wait for the cleaner to submit." }, { status: 409 });
+  }
 
   if (action === "review_document") {
     if (!document_kind || !isCleanerDocumentKind(document_kind)) {
@@ -486,6 +493,8 @@ export async function POST(
   revalidatePath(`/admin/cleaners/${params.id}`);
   revalidatePath(`/admin/cleaner/${params.id}`);
   revalidatePath("/admin/cleaners");
+  revalidatePath("/admin/cleaners/calls");
+  revalidatePath("/admin/cleaners/pipeline");
   revalidatePath("/admin/dashboard");
   revalidatePath("/cleaner/profile");
   revalidatePath("/cleaner/dashboard");

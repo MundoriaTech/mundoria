@@ -664,6 +664,12 @@ export function OnboardingWizard({
   const [submitted, setSubmitted] = useState(false);
   const [draftRestored, setDraftRestored] = useState(false);
   const [draftSaveFailed, setDraftSaveFailed] = useState(false);
+  const [callSaveError, setCallSaveError] = useState<string | null>(null);
+  const [callRetry, setCallRetry] = useState(0);
+  const lastChoice = useRef<string | null | undefined>(
+    toIso(cleaner.interview_scheduled_at),
+  );
+  const pendingCallSave = useRef(Promise.resolve());
   const [replacingAppointment, setReplacingAppointment] = useState(false);
   const [uploadingSlot, setUploadingSlot] = useState<DocSlotKey | null>(null);
   const [uploadProgress, setUploadProgress] = useState(0);
@@ -712,7 +718,10 @@ export function OnboardingWizard({
     training_certificate_url: cleaner.training_certificate_url ?? "",
     training_completed: cleaner.training_completed ?? [],
     training_path: cleaner.training_path ?? "",
-    interview_scheduled_at: cleaner.interview_scheduled_at ?? null,
+    interview_scheduled_at:
+      cleaner.interview_scheduled_at && isBookableInterviewSlot(cleaner.interview_scheduled_at)
+        ? toIso(cleaner.interview_scheduled_at)
+        : null,
     agreement_keys: (cleaner.agreement_acceptances ?? []).map(
       (item) => item.key,
     ),
@@ -823,6 +832,10 @@ export function OnboardingWizard({
             const restored = sanitizeOnboardingData({
               ...current,
               ...draft,
+              // Prefer a newer choice saved on another device. Older local
+              // drafts without a server choice sync when the wizard reopens.
+              interview_scheduled_at:
+                current.interview_scheduled_at ?? draft.interview_scheduled_at ?? null,
               skills_exam_passed_check: initialSkillsExamPass || current.skills_exam_passed_check,
             });
             return restored.interview_scheduled_at &&
@@ -839,6 +852,40 @@ export function OnboardingWizard({
     }
     setDraftRestored(true);
   }, [draftKey, initialSkillsExamPass]);
+
+  const selectedCall = data.interview_scheduled_at;
+  useEffect(() => {
+    if (!draftRestored || submitted || preview || selectedCall === lastChoice.current) return;
+    lastChoice.current = selectedCall;
+    setCallSaveError(null);
+    // Serialise rapid changes so a slower earlier save cannot win. The API
+    // separately guards against a late request arriving after submission.
+    pendingCallSave.current = pendingCallSave.current.then(async () => {
+      if (lastChoice.current !== selectedCall) return;
+      try {
+        const result = await fetch("/api/cleaner/onboarding/call", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ startsAt: selectedCall }),
+          keepalive: true,
+        });
+        if (result.ok || lastChoice.current !== selectedCall) return;
+        const body = await result.json();
+        if (lastChoice.current !== selectedCall) return;
+        if (body.code === "slot_unavailable") {
+          setData((current) => current.interview_scheduled_at === selectedCall
+            ? { ...current, interview_scheduled_at: null } : current);
+          setNotice({ title: "Choose another call time", message: body.error });
+          return;
+        }
+        throw new Error("Could not save");
+      } catch {
+        if (lastChoice.current === selectedCall) {
+          setCallSaveError("Your call choice hasn’t synced with Mundoria yet. You can still submit your application.");
+        }
+      }
+    });
+  }, [draftRestored, submitted, preview, selectedCall, callRetry]);
 
   // Retry the lookup in the browser if no pass was loaded with the page.
   useEffect(() => {
@@ -1996,6 +2043,15 @@ export function OnboardingWizard({
                 <ActionError message={notice.message} title={notice.title} />
               </div>
             ) : null}
+            {callSaveError ? (
+              <div role="status" className="mt-4 text-sm text-amber-900">
+                {callSaveError}{" "}
+                <button type="button" className="font-semibold underline" onClick={() => {
+                  lastChoice.current = undefined;
+                  setCallRetry((count) => count + 1);
+                }}>Retry</button>
+              </div>
+            ) : null}
             {draftSaveFailed && !preview ? (
               <p className="mt-4 text-sm font-medium text-[#5a5470]" role="status">
                 This browser couldn’t save your draft. Keep this page open until you submit.
@@ -2977,7 +3033,9 @@ function AppointmentPicker({
               </span>
             </p>
             <p className="text-xs text-[#6f6a82]">
-              Your call is booked when you submit your application.
+              {preview
+                ? "Preview only. No time will be saved."
+                : "We share your preferred time with the team. Your call is booked when you submit your application."}
             </p>
           </div>
         ) : null}
