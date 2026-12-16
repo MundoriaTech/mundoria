@@ -93,7 +93,6 @@ function ReviewStars({ score }: { score: number | null | undefined }) {
   );
 }
 
-/** Where a review came from: a verified Mundoria booking or Google. */
 function SourceBadge({ review }: { review: LandingReview }) {
   if (review.source === "trustpilot") {
     return <span className="inline-flex items-center gap-1.5 rounded-full border border-[#e8eaed] bg-white px-2.5 py-1 text-xs"><TrustpilotMark /></span>;
@@ -102,7 +101,7 @@ function SourceBadge({ review }: { review: LandingReview }) {
     return (
       <span className="inline-flex items-center gap-1.5 rounded-full border border-[#e8eaed] bg-white px-2.5 py-1 text-xs font-medium text-[#3c4043]">
         <GoogleMark className="h-3.5 w-3.5" />
-        Google review
+        Google Maps
       </span>
     );
   }
@@ -139,9 +138,9 @@ function ReviewOriginalLink({ review }: { review: LandingReview }) {
   return review.reviewUrl ? <a className="mt-2 inline-block text-xs underline text-[#5a5470]" href={review.reviewUrl} rel="noopener noreferrer" target="_blank">View on {review.source === "google" ? "Google Maps" : "Trustpilot"}</a> : null;
 }
 
-function FeaturedReview({ review }: { review: LandingReview }) {
+export function FeaturedReview({ className, review }: { className?: string; review: LandingReview }) {
   return (
-    <div className="max-w-xl">
+    <div className={className ?? "max-w-xl"}>
       <QuoteMark className="h-10 w-14 sm:h-12 sm:w-[4.25rem]" />
       <div className="mt-5 flex flex-wrap items-center gap-3">
         <ReviewStars score={review.rating} />
@@ -267,15 +266,7 @@ function ReviewWindow({
   );
 }
 
-export function ReviewsSection({
-  description,
-  heading = "Cleaning reviews in Birmingham",
-  reviews: ownReviews = [],
-}: {
-  description?: string;
-  heading?: string;
-  reviews?: LandingReview[];
-}) {
+export function useLandingReviewSources(ownReviews: LandingReview[]) {
   // Alternate sources without filtering by star rating.
   // Google reviews are shown word for word and credited to their author.
   const { data: google } = useGoogleReviews();
@@ -309,6 +300,19 @@ export function ReviewsSection({
     if (fromGoogle[i]) reviews.push(fromGoogle[i]);
     if (fromTrustpilot[i]) reviews.push(fromTrustpilot[i]);
   }
+  return { fromBookings, google, reviews: uniqueReviews(reviews), trustpilot };
+}
+
+export function ReviewsSection({
+  description,
+  heading = "Cleaning reviews in Birmingham",
+  reviews: ownReviews = [],
+}: {
+  description?: string;
+  heading?: string;
+  reviews?: LandingReview[];
+}) {
+  const { fromBookings, google, reviews, trustpilot } = useLandingReviewSources(ownReviews);
   // Our own score, kept separate from Google's (never merged into one figure).
   const rated = fromBookings.filter((review) => (review.rating ?? 0) > 0);
   const ownAverage = rated.length
@@ -317,7 +321,7 @@ export function ReviewsSection({
 
   const filterId = useId();
   const [ratingFilter, setRatingFilter] = useState("all");
-  const unique = uniqueReviews(reviews).filter((review) => ratingFilter === "all" || (ratingFilter === "4-5" ? review.rating === 4 || review.rating === 5 : review.rating === Number(ratingFilter)));
+  const unique = reviews.filter((review) => ratingFilter === "all" || (ratingFilter === "4-5" ? review.rating === 4 || review.rating === 5 : review.rating === Number(ratingFilter)));
   const canRotate = unique.length > 1;
 
   const [offset, setOffset] = useState(0);

@@ -90,6 +90,7 @@ import {
 } from "@/lib/analytics/gtm";
 import { trackClientActivity } from "@/lib/analytics/track-client";
 import { createBrowserClient } from "@/lib/supabase/client";
+import { readQuoteAddress } from "@/lib/customer/quote-address";
 import {
   composeBookingNotes,
   SPECIAL_INSTRUCTIONS_MAX,
@@ -400,6 +401,7 @@ export function BookingWizard({
   fresh = false,
   initialAddresses,
   initialDraft,
+  initialPostcode = null,
   knownCleaners = [],
   previousCleaner = null,
   profileNeedsPhone = false,
@@ -422,6 +424,7 @@ export function BookingWizard({
   fresh?: boolean;
   initialAddresses: Address[];
   initialDraft?: Partial<BookingDraft>;
+  initialPostcode?: string | null;
   knownCleaners?: KnownCleaner[];
   previousCleaner?: CleanerPublicProfile | null;
   /** Google OAuth often has no phone yet, collect it in checkout, not /complete-profile. */
@@ -782,9 +785,17 @@ export function BookingWizard({
       return;
     }
     try {
-      if (fresh) {
-        const keptAddress = readStoredAddressFields();
+      // A postcode quote starts on the address screen. Keep the address the
+      // customer picks in this quote when they return to a later step.
+      const quoteParams = new URLSearchParams(window.location.search);
+      const quoteEntry = Boolean(initialPostcode && !quoteParams.has("step"));
+      if (fresh || quoteEntry) {
+        const keptAddress = quoteEntry ? { addressId: null, guestAddress: null } : readStoredAddressFields();
+        const quoteAddress = quoteEntry && initialPostcode && quoteParams.get("quoteAddress") === "1"
+          ? readQuoteAddress(initialPostcode)
+          : null;
         clearBookingStorage(keptAddress);
+        if (quoteEntry) window.localStorage.removeItem(BOOKING_DRAFT_KEY);
         allowBookingPersist = true;
         persistBookingRef.current = true;
         setDraft({
@@ -793,7 +804,7 @@ export function BookingWizard({
           addressId:
             initialDraft?.addressId ?? keptAddress.addressId ?? null,
           guestAddress:
-            initialDraft?.guestAddress ?? keptAddress.guestAddress ?? null,
+            quoteAddress ?? initialDraft?.guestAddress ?? keptAddress.guestAddress ?? null,
           alternateTimes: initialDraft?.alternateTimes ?? [],
           preferSameCleaner: initialDraft?.preferSameCleaner ?? false,
           preferredCleanerId: initialDraft?.preferredCleanerId ?? null,
@@ -831,7 +842,7 @@ export function BookingWizard({
       }
 
       clearBookingAuthReturn();
-      const keptAddress = readStoredAddressFields();
+      const keptAddress = initialPostcode ? { addressId: null, guestAddress: null } : readStoredAddressFields();
       const stored = window.localStorage.getItem(BOOKING_DRAFT_KEY);
       const storedStepRaw = window.localStorage.getItem(BOOKING_STEP_KEY) ?? "";
       const urlParams = new URLSearchParams(window.location.search);
@@ -1069,7 +1080,7 @@ export function BookingWizard({
         );
       }
     } catch {
-      const keptAddress = readStoredAddressFields();
+      const keptAddress = initialPostcode ? { addressId: null, guestAddress: null } : readStoredAddressFields();
       clearBookingStorage(keptAddress);
       allowBookingPersist = true;
       persistBookingRef.current = true;
@@ -1251,6 +1262,7 @@ export function BookingWizard({
     // Don't overwrite a guest address just entered with a saved default after sign-in.
     if (
       !hydrated ||
+      initialPostcode ||
       draft.addressId ||
       draft.guestAddress ||
       addresses.length === 0
@@ -1265,7 +1277,7 @@ export function BookingWizard({
         ? current
         : { ...current, addressId: preferred.id },
     );
-  }, [addresses, draft.addressId, draft.guestAddress, hydrated]);
+  }, [addresses, draft.addressId, draft.guestAddress, hydrated, initialPostcode]);
 
   useEffect(() => {
     if (!hydrated || !allowBookingPersist || !persistBookingRef.current) return;
@@ -2256,6 +2268,8 @@ export function BookingWizard({
           }
           durationHours={draft.estimatedDurationHours}
           focusServices={focusServices}
+          initialPostcode={draft.guestAddress ? null : initialPostcode}
+          quoteAddress={initialPostcode && selectedAddress?.id === "guest-draft" ? selectedAddress : null}
           localOnly={!userId}
           lockedCategory={
             entryLock === "category" ? draft.serviceCategory : null
@@ -2274,8 +2288,9 @@ export function BookingWizard({
           update={update}
           onSelect={(addressId) => {
             update("addressId", addressId);
-            if (!addressId) return;
+            if (!addressId && !initialPostcode) return;
             update("guestAddress", null);
+            if (!addressId) return;
             const saved = addresses.find((item) => item.id === addressId);
             if (saved) {
               if (draft.numBedrooms == null) {
@@ -3115,6 +3130,7 @@ function AddressStep({
   duration = null,
   durationHours = null,
   focusServices,
+  initialPostcode,
   localOnly,
   lockedCategory = null,
   onBathrooms,
@@ -3125,6 +3141,7 @@ function AddressStep({
   onSelectService,
   pricing = DEFAULT_SERVICE_PRICING,
   proName,
+  quoteAddress,
   selectedCategory = null,
   selectedId,
   selectedService = null,
@@ -3138,6 +3155,7 @@ function AddressStep({
   duration?: NonNullable<ReturnType<typeof durationSummary>> | null;
   durationHours?: number | null;
   focusServices?: ServiceType[];
+  initialPostcode?: string | null;
   localOnly: boolean;
   lockedCategory?: ServiceCategory | null;
   onBathrooms: (value: number) => void;
@@ -3148,6 +3166,7 @@ function AddressStep({
   onSelectService?: (service: ServiceType) => void;
   pricing?: ServicePricingConfig;
   proName?: string | null;
+  quoteAddress?: Address | null;
   selectedCategory?: ServiceCategory | null;
   selectedId: string | null;
   selectedService?: ServiceType | null;
@@ -3260,9 +3279,10 @@ function AddressStep({
 
         <div className="relative z-20 mt-8">
           <AddressForm
-            address={selectedSaved}
+            address={selectedSaved ?? quoteAddress}
             compact
-            localOnly={localOnly}
+            initialPostcode={initialPostcode ?? undefined}
+            localOnly={localOnly || Boolean(quoteAddress)}
             onClearSelection={() => onSelect(null)}
             onSaved={(address) => {
               onSaved(address);

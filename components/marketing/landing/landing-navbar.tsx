@@ -78,17 +78,21 @@ const NAV_LINK_CLASS =
 export function LandingNavbar({
   accountMenuItems,
   customerHref,
+  decoration,
   faqNav,
   headerExtra,
   loginHref: loginHrefProp,
+  quoteHref,
   viewer: initialViewer = null,
 }: {
   accountMenuItems?: AccountMenuItem[];
   customerHref: string;
+  decoration?: React.ReactNode;
   /** When set, centre nav shows FAQ category dropdowns instead of service menus. */
   faqNav?: FaqNavMenu[];
   headerExtra?: React.ReactNode;
   loginHref?: string;
+  quoteHref?: string;
   viewer?: MarketingViewer;
 }) {
   const configured = hasSupabasePublicConfig();
@@ -160,11 +164,12 @@ export function LandingNavbar({
     >
       <div
         className={cn(
-          "pointer-events-auto relative mx-auto flex w-full max-w-[1040px] -translate-y-0.5 items-center justify-between gap-3 shadow-[0_18px_48px_rgba(28,19,59,0.28)] sm:gap-6",
+          "pointer-events-auto relative mx-auto flex w-full -translate-y-0.5 items-center justify-between gap-3 shadow-[0_18px_48px_rgba(28,19,59,0.28)] sm:gap-6",
+          quoteHref ? "max-w-[1184px]" : "max-w-[1040px]",
           hidden && "pointer-events-none",
         )}
         style={{
-          backgroundColor: "#e8e0f9",
+          backgroundColor: quoteHref ? "#f4eefb" : "#e8e0f9",
           borderRadius: LANDING_NAV_PILL_RADIUS,
           height: LANDING_NAV_PILL_H,
           paddingLeft: "1.25rem",
@@ -173,6 +178,7 @@ export function LandingNavbar({
           paddingBottom: "0.5rem",
         }}
       >
+        {decoration}
         <LandingLogo
           className="h-6 w-auto shrink-0 min-[380px]:h-7 sm:h-8"
           href="/"
@@ -231,7 +237,14 @@ export function LandingNavbar({
               profile={viewer}
             />
           ) : null}
-          {showForCleanersCta ? (
+          {quoteHref ? (
+            <>
+              <Link className={cn(NAV_LINK_CLASS, "px-3 py-2")} href="/help">Need help?</Link>
+              <Link className="inline-flex h-10 items-center justify-center rounded-full bg-[#1c133b] px-6 text-sm font-semibold text-white hover:bg-[#382552]" href={quoteHref}>
+                Book a clean
+              </Link>
+            </>
+          ) : showForCleanersCta ? (
             <Link
               className="inline-flex h-9 items-center justify-center rounded-full bg-[#1c133b] px-4 text-[12px] font-semibold text-white transition hover:bg-[#1c133b]/90"
               href="/for-cleaners"
@@ -239,7 +252,7 @@ export function LandingNavbar({
               For cleaners
             </Link>
           ) : null}
-          {!viewer ? (
+          {!viewer && !quoteHref ? (
             <Link
               className="inline-flex h-9 items-center justify-center rounded-full bg-[#c79c66] px-4 text-[12px] font-semibold text-[#1c133b] transition hover:bg-[#c79c66]/90"
               href={loginHref}
