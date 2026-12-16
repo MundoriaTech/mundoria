@@ -124,7 +124,16 @@ function resolveTemplate(
             body: [
               "We’re happy to have you join our growing community of independent cleaning professionals.",
               "Once you’re approved, you’ll receive job offers that match your services, working areas and availability. You choose the ones that suit you, manage them from your dashboard, message customers through Mundoria, and track your earnings and payouts.",
-              "First, finish your onboarding: your profile and photo, your documents (photo ID, right to work, a DBS check and at least £1 million public liability insurance), the services you offer, your working areas and availability, a 30-minute onboarding call with our team, and connecting Stripe for your payouts. Our team then reviews everything.",
+              "To finish your onboarding, please complete these steps.",
+              [
+                "• Complete your profile and add a photo.",
+                "• Provide photo ID, proof of your right to work, a DBS check and proof of at least £1 million in public liability insurance.",
+                "• Choose the services you offer.",
+                "• Set your working areas and availability.",
+                "• Attend a 30-minute onboarding call with our team.",
+                "• Connect Stripe for your payouts.",
+              ].join("\n"),
+              "Our team then reviews everything.",
               "Questions at any point? Reach us at hello@mundoria.co.uk or call 0121 798 9039.",
             ].join("\n\n"),
             buttonHref: string(data.actionUrl) || dashboardUrl,
@@ -138,7 +147,13 @@ function resolveTemplate(
         : {
             body: [
               "We created Mundoria because finding someone reliable to help with cleaning shouldn’t be another thing to worry about.",
-              "With your account you can book the cleaning you need, manage your bookings from your dashboard, follow updates on each visit, message your cleaner, and reach our team whenever you need help.",
+              "Here’s what you can do with your account.",
+              [
+                "• Book a clean and manage your bookings from your dashboard.",
+                "• Follow updates on each visit.",
+                "• Message your cleaner.",
+                "• Reach our team whenever you need help.",
+              ].join("\n"),
               "And you’re not left to figure everything out on your own. There’s a real team behind Mundoria, ready to help.",
             ].join("\n\n"),
             buttonHref: string(data.actionUrl) || dashboardUrl,
@@ -773,8 +788,10 @@ function resolveTemplate(
       return {
         body: [
           "Thanks for accepting. This job is now yours, and we’ve attached a calendar invite.",
-          "Before the day, read the address, access notes and the customer’s instructions in the job, and make sure you have the right supplies and equipment.",
-          "On the day, keep the job status up to date in the app: on your way, arrived, and finished. If something needs attention, contact the Mundoria team.",
+          "Before the visit, please check the following.",
+          "• The address and access notes\n• The customer’s instructions\n• The supplies and equipment you’ll need",
+          "On the day, update your status in the app when you’re on your way, when you arrive and when you finish.",
+          "If something needs attention, contact the Mundoria team.",
         ].join("\n\n"),
         buttonHref: string(data.jobUrl),
         buttonLabel: "View job details",
@@ -919,13 +936,13 @@ function resolveTemplate(
     case "system.generic":
     default:
       return {
-        body: string(data.body) || rowsToSentence(data),
+        body: string(data.body) || "You have a new Mundoria notification.",
         buttonHref: string(data.actionUrl),
         buttonLabel: string(data.actionLabel) || "Open Mundoria",
         cards: Object.entries(data)
           .filter(
             ([key]) =>
-              !["body", "actionUrl", "actionLabel", "subject", "title", "tone"].includes(
+              !["body", "actionUrl", "actionLabel", "appUrl", "preview", "securityNote", "subject", "title", "tone"].includes(
                 key,
               ),
           )
@@ -1044,24 +1061,16 @@ function renderBase(context: TemplateContext, data: Record<string, unknown>): Re
     <table role="presentation" class="email-page" width="100%" cellspacing="0" cellpadding="0" bgcolor="#ffffff" style="background:#ffffff;">
       <tr>
         <td align="center" style="padding:0;">
-          <table role="presentation" class="email-shell" width="100%" cellspacing="0" cellpadding="0" bgcolor="#ffffff" style="max-width:560px;background:#ffffff;">
+          <table role="presentation" class="email-shell" width="100%" cellspacing="0" cellpadding="0" bgcolor="#ffffff" style="max-width:560px;table-layout:fixed;background:#ffffff;">
             <tr>
               <td align="center" style="padding:40px 28px 24px;">
                 <img class="email-logo" alt="Mundoria" height="40" src="${escapeAttribute(logoUrl)}" style="display:block;border:0;outline:none;text-decoration:none;height:40px;width:198px;" width="198" />
               </td>
             </tr>
             <tr>
-              <td style="padding:4px 28px 0;text-align:left;">
+              <td style="padding:4px 28px 0;text-align:left;word-wrap:break-word;overflow-wrap:anywhere;">
                 ${lead}
-                ${context.body
-                  .split(/\n\s*\n/)
-                  .map((paragraph) => paragraph.trim())
-                  .filter(Boolean)
-                  .map(
-                    (paragraph, index) =>
-                      `<p class="email-copy" style="margin:${index ? "14px" : "0"} 0 0;font-size:16px;line-height:1.7;color:#4a4460;">${escapeHtml(paragraph)}</p>`,
-                  )
-                  .join("")}
+                ${renderEmailCopy(context.body)}
                 ${cards.length ? renderCards(cards) : ""}
                 ${
                   context.buttonHref
@@ -1095,19 +1104,71 @@ function renderBase(context: TemplateContext, data: Record<string, unknown>): Re
     html,
     preview: context.preview,
     subject: context.subject,
-    text: renderText(context, cards, supportEmail, appUrl),
+    text: renderText(context, cards, supportEmail, appUrl, string(data.securityNote)),
   };
+}
+
+// Keep authored line breaks in both formats. Only line-leading markers create
+// lists, so punctuation in ordinary sentences, dates and prices stays intact.
+function renderEmailCopy(body: string, detail = false) {
+  const blocks: { tag: "p" | "ul" | "ol"; lines: string[]; start?: number }[] = [];
+  let current: (typeof blocks)[number] | undefined;
+  for (const raw of body.split(/\r\n?|\n/)) {
+    const line = raw.trim();
+    if (!line) {
+      current = undefined;
+      continue;
+    }
+    const marker = /^(?:[•*-]|(\d{1,3})[.)])\s+(.+)$/.exec(line);
+    const number = marker?.[1] ? Number(marker[1]) : undefined;
+    const tag = !marker ? "p" : number === undefined ? "ul" : "ol";
+    if (
+      !current ||
+      current.tag !== tag ||
+      (number !== undefined && number !== (current.start ?? 1) + current.lines.length)
+    ) {
+      current = { tag, lines: [], start: number };
+      blocks.push(current);
+    }
+    current.lines.push(marker ? marker[2] : line);
+  }
+
+  const typography = detail
+    ? "font-size:15px;line-height:1.5;color:#1c133b;"
+    : "font-size:16px;line-height:1.6;color:#4a4460;";
+  return blocks.map(({ tag, lines, start }, index) => {
+    const margin = index ? "14px" : "0";
+    if (tag === "p") {
+      const copy = lines.map((line) => {
+        const field = /^([A-Za-z][A-Za-z ’'-]{0,34}:)\s+(.+)$/.exec(line);
+        return field ? `<strong>${escapeHtml(field[1])}</strong> ${escapeHtml(field[2])}` : escapeHtml(line);
+      }).join("<br>");
+      return `<p class="email-copy" style="margin:${margin} 0 0;${typography}">${copy}</p>`;
+    }
+    const numbering = start !== undefined && start !== 1 ? ` start="${start}"` : "";
+    const items = lines.map((line, i) =>
+      `<li style="margin:0 0 ${i === lines.length - 1 ? 0 : 8}px;padding-left:4px;">${escapeHtml(line)}</li>`,
+    ).join("");
+    return `<${tag}${numbering} class="email-copy" style="margin:${margin} 0 0 24px;padding:0;list-style-position:outside;${typography}">${items}</${tag}>`;
+  }).join("");
+}
+
+function renderCardValue(value: string) {
+  if (/[\r\n]/.test(value)) {
+    return `<div style="margin-top:4px;">${renderEmailCopy(value, true)}</div>`;
+  }
+  return `<span class="email-row-value" style="color:#1c133b;font-weight:600;"> ${escapeHtml(value)}</span>`;
 }
 
 function renderCards(cards: Array<{ label: string; value?: unknown }>) {
   // Soft detail list, spacing only, no boxed rows or heavy rules.
-  return `<table role="presentation" class="email-details" width="100%" cellspacing="0" cellpadding="0" style="margin-top:22px;">
+  return `<table role="presentation" class="email-details" width="100%" cellspacing="0" cellpadding="0" style="margin-top:22px;table-layout:fixed;">
     ${cards
       .map(
         (card) => `<tr>
           <td class="email-detail-line" style="padding:0 0 10px;font-size:15px;line-height:1.5;color:#4a4460;">
             <span class="email-row-label" style="color:#8a8498;">${escapeHtml(card.label)}:</span>
-            <span class="email-row-value" style="color:#1c133b;font-weight:600;"> ${escapeHtml(formatValue(card.value))}</span>
+            ${renderCardValue(formatValue(card.value))}
           </td>
         </tr>`,
       )
@@ -1187,7 +1248,7 @@ function renderButton(href: string, label: string, showExpiry = false) {
 
 function renderSecurityNote(data: Record<string, unknown>) {
   if (!data.securityNote) return "";
-  return `<p class="email-note" style="margin:18px 0 0;font-size:13px;line-height:1.55;color:#6b6588;">${escapeHtml(String(data.securityNote))}</p>`;
+  return `<p class="email-note" style="margin:18px 0 0;font-size:13px;line-height:1.55;color:#6b6588;">${escapeHtml(String(data.securityNote)).replace(/\r\n?|\n/g, "<br>")}</p>`;
 }
 
 function renderRelatedLinks(
@@ -1199,8 +1260,8 @@ function renderRelatedLinks(
       (link) =>
         `<a href="${escapeAttribute(link.href)}" style="color:#b8894e;font-weight:600;text-decoration:underline;">${escapeHtml(link.label)}</a>`,
     )
-    .join(" · ");
-  return `<p class="email-help" style="margin:16px 0 0;font-size:13px;line-height:1.55;color:#6b6588;">More detail: ${items}</p>`;
+    .join("<br>");
+  return `<p class="email-help" style="margin:16px 0 0;font-size:13px;line-height:1.55;color:#6b6588;">More detail<br>${items}</p>`;
 }
 
 function renderText(
@@ -1208,13 +1269,18 @@ function renderText(
   cards: Array<{ label: string; value?: unknown }>,
   supportEmail: string,
   appUrl: string,
+  securityNote: string,
 ) {
   const isAdmin = context.tone === "admin";
   return [
     "Mundoria",
-    context.intro || context.title,
-    context.body,
-    ...cards.map((card) => `${card.label}: ${formatValue(card.value)}`),
+    context.intro,
+    isAdmin || !context.intro ? context.title : "",
+    context.body.replace(/\r\n?/g, "\n"),
+    ...cards.map((card) => {
+      const value = formatValue(card.value);
+      return `${card.label}:${/[\r\n]/.test(value) ? "\n" : " "}${value}`;
+    }),
     context.buttonHref
       ? `${context.buttonLabel ?? "Open Mundoria"}: ${context.buttonHref}`
       : "",
@@ -1224,6 +1290,7 @@ function renderText(
     ...(context.relatedLinks ?? []).map(
       (link) => `${link.label}: ${link.href}`,
     ),
+    securityNote,
     isAdmin
       ? "Thank you, the Mundoria desk"
       : (context.signoff ?? "Here’s to cleaning you can count on,\nThe Mundoria Team"),
@@ -1281,13 +1348,6 @@ function adminCards(data: Record<string, unknown>) {
 
 function firstNameFrom(value: string) {
   return value.trim().split(/\s+/)[0] ?? "";
-}
-
-function rowsToSentence(data: Record<string, unknown>) {
-  const values = Object.entries(data)
-    .filter(([, value]) => value !== undefined && value !== null && String(value).trim())
-    .map(([key, value]) => `${humanize(key)}: ${formatValue(value)}`);
-  return values.length ? values.join(". ") : "You have a new Mundoria notification.";
 }
 
 function humanize(value: string) {

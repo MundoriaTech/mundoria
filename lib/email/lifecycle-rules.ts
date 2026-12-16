@@ -134,9 +134,9 @@ export function cleanerActionsDue(cleanerId: string, state: CleanerState, sent: 
 /** Server-known steps still open for an unsubmitted application (email 05). */
 export function outstandingSteps(input: { examPassed: boolean }) {
   const steps = [];
-  if (!input.examPassed) steps.push("• Complete the Getting started guide and pass its quiz");
-  steps.push("• Finish the remaining application steps (such as your profile picture, identity and right to work, DBS and final agreements)");
-  steps.push("• Press Submit at the end of your checklist");
+  if (!input.examPassed) steps.push("• Complete the Getting started guide and pass its quiz.");
+  steps.push("• Finish any remaining steps, such as your profile photo, identity and right-to-work checks, DBS check and final agreements.");
+  steps.push("• Press Submit at the end of your checklist.");
   return steps.join("\n");
 }
 
