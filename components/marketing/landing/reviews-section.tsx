@@ -94,6 +94,13 @@ function ReviewStars({ score }: { score: number | null | undefined }) {
 }
 
 function SourceBadge({ review }: { review: LandingReview }) {
+  if (review.source === "customer") {
+    return (
+      <span className="rounded-full bg-[#f3eef8] px-2.5 py-1 text-xs font-medium text-[#524096]">
+        Mundoria customer
+      </span>
+    );
+  }
   if (review.source === "trustpilot") {
     return <span className="inline-flex items-center gap-1.5 rounded-full border border-[#e8eaed] bg-white px-2.5 py-1 text-xs"><TrustpilotMark /></span>;
   }

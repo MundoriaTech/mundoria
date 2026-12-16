@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { FeaturedReview, useLandingReviewSources } from "@/components/marketing/landing/reviews-section";
+import { freeHourReviews } from "@/lib/marketing/free-hour-reviews";
 import type { LandingReview } from "@/lib/marketing/landing-reviews";
 
 const ROTATION_DELAY_MS = 4500;
@@ -15,7 +16,12 @@ export function PromoReviewCarousel({
   reviews: LandingReview[];
 }) {
   const { reviews: publishedReviews } = useLandingReviewSources(ownReviews);
-  const reviews = publishedReviews;
+  // Keep the supplied reviews in order and alternate with the existing feeds.
+  const reviews: LandingReview[] = [];
+  for (let i = 0; i < Math.max(freeHourReviews.length, publishedReviews.length); i += 1) {
+    if (freeHourReviews[i]) reviews.push(freeHourReviews[i]);
+    if (publishedReviews[i]) reviews.push(publishedReviews[i]);
+  }
   const track = useRef<HTMLDivElement>(null);
   const trackId = useId();
   const [index, setIndex] = useState(0);
