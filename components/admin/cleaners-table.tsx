@@ -124,7 +124,7 @@ export function CleanersTable({
   dormantIds: string[] | null;
   workingAreas: Record<string, string[]>;
 }) {
-  const [tab, setTab] = useState<CleanerFilter>("all");
+  const [tab, setTab] = useState<CleanerFilter>("quiz_passed");
   const [search, setSearch] = useState("");
   const [area, setArea] = useState("");
   const dormant = useMemo(() => new Set(dormantIds ?? []), [dormantIds]);
