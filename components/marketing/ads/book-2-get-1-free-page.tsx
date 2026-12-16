@@ -12,16 +12,14 @@ import { AuthPhoneField } from "@/components/auth/auth-phone-field";
 import { FormField } from "@/components/auth/form-field";
 import { GoogleMark } from "@/components/marketing/google-reviews-drawer";
 import { LANDING_NAV_BLOCK } from "@/components/marketing/landing/nav-metrics";
-import { ReviewsSection } from "@/components/marketing/landing/reviews-section";
 import { FieldError } from "@/components/shared/action-error";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { getAttribution } from "@/lib/analytics/attribution";
-import type { LandingReview } from "@/lib/marketing/landing-reviews";
 import { FREE_HOUR_PROMO_CODE } from "@/lib/bookings/first-visit-offer";
 
 const HERO_IMAGE = "/images/marketing/landing/residential-hero.jpg";
-const FREE_HOUR_HERO_IMAGE = "/images/marketing/free-hour-christmas-gifts.jpg";
+const FREE_HOUR_HERO_IMAGE = "/images/marketing/free-hour-living-room.webp";
 const BOOK_HREF = "/booking/new?category=residential";
 const FORM_ID = "callback-lead-form";
 const MOBILE_MAX = "(max-width: 767px)";
@@ -59,8 +57,8 @@ const BOOK_2_GET_1_FREE: CallbackOfferCopy = {
   title: "Book 2 hours. Get 1 hour FREE.",
 };
 
-export function Book2Get1FreePage({ reviews = [] }: { reviews?: LandingReview[] }) {
-  return <CallbackOfferPage copy={BOOK_2_GET_1_FREE} freeHour reviews={reviews} />;
+export function Book2Get1FreePage() {
+  return <CallbackOfferPage copy={BOOK_2_GET_1_FREE} freeHour />;
 }
 
 function FreeHourReviews() {
@@ -214,15 +212,7 @@ function CallbackContactField({
 }
 
 /** Ads landing page with a callback form that unlocks an offer. */
-export function CallbackOfferPage({
-  copy,
-  freeHour = false,
-  reviews = [],
-}: {
-  copy: CallbackOfferCopy;
-  freeHour?: boolean;
-  reviews?: LandingReview[];
-}) {
+export function CallbackOfferPage({ copy, freeHour = false }: { copy: CallbackOfferCopy; freeHour?: boolean }) {
   const searchParams = useSearchParams();
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -527,8 +517,6 @@ export function CallbackOfferPage({
           <div aria-hidden className="h-[4.75rem] md:hidden" />
         ) : null}
       </section>
-
-      {freeHour ? <ReviewsSection heading="What our customers say" reviews={reviews} /> : null}
 
       {!submitted && !freeHour && mounted && mobile
         ? createPortal(

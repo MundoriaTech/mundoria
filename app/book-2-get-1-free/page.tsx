@@ -3,7 +3,6 @@ import { Suspense } from "react";
 
 import { Book2Get1FreePage } from "@/components/marketing/ads/book-2-get-1-free-page";
 import { MarketingShell } from "@/components/marketing/marketing-shell";
-import { loadPageDirectoryContent } from "@/lib/marketing/page-directory";
 import { buildPageMetadata } from "@/lib/seo/site";
 
 export const metadata: Metadata = buildPageMetadata({
@@ -14,14 +13,11 @@ export const metadata: Metadata = buildPageMetadata({
   title: "Book 2 Hours, Get 1 Free | Mundoria",
 });
 
-export const revalidate = 300;
-
-export default async function Book2Get1FreeRoute() {
-  const { reviews } = await loadPageDirectoryContent({ reviewLimit: 40 });
+export default function Book2Get1FreeRoute() {
   return (
     <MarketingShell>
       <Suspense fallback={null}>
-        <Book2Get1FreePage reviews={reviews} />
+        <Book2Get1FreePage />
       </Suspense>
     </MarketingShell>
   );
