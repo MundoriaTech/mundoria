@@ -7,13 +7,22 @@ import 'widgets.dart';
 /// Bookings need 48 hours' notice (BOOKING_MIN_LEAD_HOURS on the API).
 const leadHours = 48;
 
-bool slotAllowed(DateTime date, String time) {
+/// Cleans must finish by 23:00 (DAY_WINDOW_END_MINUTES on the website).
+const dayEndMinutes = 23 * 60;
+
+/// A start time is offered when it is far enough ahead and a clean of
+/// [hours] still finishes by 23:00.
+bool slotAllowed(DateTime date, String time, {double hours = 0}) {
   final parts = time.split(':');
-  final start = DateTime(date.year, date.month, date.day, int.parse(parts[0]), int.parse(parts[1]));
+  final hour = int.parse(parts[0]);
+  final minute = int.parse(parts[1]);
+  if (hour * 60 + minute + (hours * 60).round() > dayEndMinutes) return false;
+  final start = DateTime(date.year, date.month, date.day, hour, minute);
   return start.difference(DateTime.now()).inMinutes >= leadHours * 60;
 }
 
-bool dayAllowed(DateTime date) => arrivalWindows.any((w) => w.times.any((t) => slotAllowed(date, t)));
+bool dayAllowed(DateTime date, {double hours = 0}) =>
+    arrivalWindows.any((w) => w.times.any((t) => slotAllowed(date, t, hours: hours)));
 
 /// "Scheduling / Calendar day" month grid with prev/next month.
 class MonthCalendar extends StatefulWidget {
@@ -120,8 +129,11 @@ class ArrivalPicker extends StatefulWidget {
     required this.onDate,
     required this.onToggleTime,
     this.multi = true,
+    this.hours = 0,
   });
 
+  /// Length of the clean, so only starts that finish by 23:00 are offered.
+  final double hours;
   final DateTime? date;
   final List<String> times;
   final ValueChanged<DateTime> onDate;
@@ -142,7 +154,7 @@ class _ArrivalPickerState extends State<ArrivalPicker> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        MonthCalendar(selected: date, onSelect: widget.onDate),
+        MonthCalendar(selected: date, onSelect: widget.onDate, isEnabled: (day) => dayAllowed(day, hours: widget.hours)),
         const SizedBox(height: 12),
         const Text('Preferred arrival times', style: MT.sectionTitle),
         Text(widget.multi ? 'Select more than one if you’re flexible.' : 'Choose your arrival time.', style: MT.bodyMuted),
@@ -173,7 +185,7 @@ class _ArrivalPickerState extends State<ArrivalPicker> {
             runSpacing: 8,
             children: [
               for (final time in window.times)
-                if (slotAllowed(date, time))
+                if (slotAllowed(date, time, hours: widget.hours))
                   MPill(label: time, selected: widget.times.contains(time), onTap: () => widget.onToggleTime(time)),
             ],
           ),

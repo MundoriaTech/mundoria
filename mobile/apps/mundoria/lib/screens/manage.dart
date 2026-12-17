@@ -248,9 +248,10 @@ class _RescheduleScreenState extends State<RescheduleScreen> {
           date: _date,
           times: _times,
           multi: false,
+          hours: d.hours,
           onDate: (date) => setState(() {
             _date = date;
-            _times.removeWhere((t) => !slotAllowed(date, t));
+            _times.removeWhere((t) => !slotAllowed(date, t, hours: d.hours));
           }),
           onToggleTime: (time) => setState(() {
             _times

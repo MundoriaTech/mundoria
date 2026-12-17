@@ -745,9 +745,10 @@ class _WhenStepState extends State<_WhenStep> {
         ArrivalPicker(
           date: draft.date,
           times: draft.times,
+          hours: draft.hours ?? draft.recommendedHours,
           onDate: (date) => setState(() {
             draft.date = date;
-            draft.times.removeWhere((t) => !slotAllowed(date, t));
+            draft.times.removeWhere((t) => !slotAllowed(date, t, hours: draft.hours ?? draft.recommendedHours));
           }),
           onToggleTime: (time) => setState(() {
             if (draft.times.contains(time)) {
