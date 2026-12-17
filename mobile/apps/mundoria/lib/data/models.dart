@@ -230,6 +230,8 @@ class BookingDetail {
   bool get canChangeCleaner => _can['changeCleaner'] == true;
   bool get canRate => _can['rate'] == true;
   bool get canReport => _can['reportIssue'] == true;
+  /// Cancelled because the card hold failed, and still restorable online.
+  bool get canRestore => _can['restore'] == true;
   bool get rated => json['rated'] == true;
   int get openCases => asInt(json['openCases']);
 

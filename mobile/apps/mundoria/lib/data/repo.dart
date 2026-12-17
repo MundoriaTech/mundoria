@@ -131,6 +131,15 @@ class CustomerRepo {
     await api.post('/api/bookings/$id/confirm-payment');
   }
 
+  /// Brings back a booking cancelled because the card hold failed: the
+  /// customer approves a new hold in the Stripe sheet, then the server
+  /// reinstates the visit (same flow as the website's restore page).
+  Future<void> restoreBooking(String id) async {
+    final started = asMap(await api.post('/api/bookings/$id/restore', <String, dynamic>{}));
+    final intentId = await confirmApiPayment(started);
+    await api.post('/api/bookings/$id/restore/complete', {'intentId': intentId});
+  }
+
   // -------------------------------------------------------------------------
   // New bookings
   // -------------------------------------------------------------------------

@@ -297,6 +297,13 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
             title: d.stage == Stage.noShow ? 'This visit was missed.' : 'Booking cancelled.',
             body: d.cancellationReason,
           ),
+          if (d.canRestore)
+            const MInfoBox(
+              tone: MInfoTone.warning,
+              title: 'Your card couldn’t be checked',
+              text: 'You can still keep this clean. Add or confirm a card and we’ll restore your booking. '
+                  'We only place a hold now; you’re charged after the clean.',
+            ),
           _SummaryCard(detail: d),
           MDetailRow(
             icon: Icons.receipt_long_outlined,
@@ -501,6 +508,16 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
         if (d.canRate) return MButton('Rate your clean', onPressed: () => _push(RateScreen(repo: widget.repo, detail: d)));
         return MButton.secondary('Book this clean again', onPressed: () => _push(RebookFromDetail(repo: widget.repo, detail: d)));
       case Stage.cancelled:
+        if (d.canRestore) {
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              MButton('Pay and restore booking', busy: _busy, onPressed: () => _run(() => widget.repo.restoreBooking(d.id), done: 'Your booking is back on.')),
+              const SizedBox(height: 8),
+              MButton.secondary('Rebook a different time', onPressed: _busy ? null : () => _push(RebookFromDetail(repo: widget.repo, detail: d))),
+            ],
+          );
+        }
         return MButton.secondary('Rebook', onPressed: () => _push(RebookFromDetail(repo: widget.repo, detail: d)));
       case Stage.confirmed:
       case Stage.onTheWay:

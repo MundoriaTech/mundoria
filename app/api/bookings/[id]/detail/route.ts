@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { agreedExtraTimeChargePence } from "@/lib/bookings/extra-time-totals";
 import { isRescheduleTestCustomer, RESCHEDULE_CUTOFF_HOURS } from "@/lib/bookings/lead-time";
 import { canCustomerChangeSchedule, canCustomerReschedule } from "@/lib/bookings/schedule";
+import { assessCustomerRestore, loadRetryBooking } from "@/lib/bookings/payment-retry";
 import { pendingProposal } from "@/lib/bookings/time-proposals";
 import { bookingServiceName } from "@/lib/customer/services";
 import { shortName } from "@/lib/customer/short-name";
@@ -112,6 +113,12 @@ export async function GET(request: Request, { params }: { params: { id: string }
     };
   }
 
+  // Cancelled because the card hold failed: the customer can pay and bring it back.
+  const restore =
+    booking.status === "cancelled"
+      ? await assessCustomerRestore(admin, await loadRetryBooking(admin, booking.id), user.id).catch(() => null)
+      : null;
+
   const scheduleInput = {
     actualStartTime: booking.actual_start_time,
     checkinVerified: booking.checkin_verified,
@@ -176,6 +183,7 @@ export async function GET(request: Request, { params }: { params: { id: string }
         ["completed", "awaiting_customer_confirmation"].includes(booking.status) &&
         !rating,
       reportIssue: ["completed", "awaiting_customer_confirmation", "in_progress"].includes(booking.status),
+      restore: Boolean(restore?.eligible),
       reschedule: canCustomerReschedule({
         ...scheduleInput,
         cutoffHours: isRescheduleTestCustomer(booking.customer_id) ? 0 : RESCHEDULE_CUTOFF_HOURS,
