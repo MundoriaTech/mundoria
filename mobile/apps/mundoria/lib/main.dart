@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:mundoria_core/mundoria_core.dart';
 
+import 'data/repo.dart';
+import 'screens/account.dart';
 import 'shell.dart';
 import 'ui/theme.dart';
 import 'ui/widgets.dart';
@@ -43,6 +45,10 @@ class MundoriaApp extends StatelessWidget {
           // Browse and build a booking before signing in (as on the website);
           // Review and book asks for an account.
           if (profile == null) return GuestHome(session: session);
+          // Same rule as the website: a phone number before using the account.
+          if ((profile.phone ?? '').trim().isEmpty) {
+            return CompleteProfileScreen(key: ValueKey('complete-${profile.id}'), repo: CustomerRepo(session));
+          }
           return CustomerShell(key: ValueKey(profile.id), session: session);
         },
       ),

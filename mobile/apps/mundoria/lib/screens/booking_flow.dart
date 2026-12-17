@@ -10,6 +10,7 @@ import '../data/repo.dart';
 import '../shell.dart';
 import '../ui/calendar.dart';
 import '../ui/widgets.dart';
+import 'account.dart';
 import 'auth.dart';
 import 'booking_detail.dart';
 
@@ -963,7 +964,10 @@ class _ReviewStepState extends State<_ReviewStep> {
     super.initState();
     // Booking can be built signed out; the price and payment need an account.
     _session.addListener(_signedIn);
-    _signedIn();
+    if (_session.profile != null) {
+      _prepared = true;
+      _prepare();
+    }
   }
 
   @override
@@ -972,10 +976,12 @@ class _ReviewStepState extends State<_ReviewStep> {
     super.dispose();
   }
 
+  /// Rebuild on sign-in and profile changes; load cards and price once.
   void _signedIn() {
-    if (_prepared || _session.profile == null || !mounted) return;
-    _prepared = true;
+    if (!mounted) return;
     setState(() {});
+    if (_prepared || _session.profile == null) return;
+    _prepared = true;
     _prepare();
   }
 
@@ -1130,6 +1136,20 @@ class _ReviewStepState extends State<_ReviewStep> {
     final draft = widget.draft;
     final hours = draft.hours ?? draft.recommendedHours;
     if (_session.profile == null) return _signInGate(context, hours);
+    if ((_session.profile!.phone ?? '').trim().isEmpty) {
+      return ListView(
+        padding: const EdgeInsets.fromLTRB(MS.margin, 12, MS.margin, 24),
+        children: [
+          const MHeading('One more thing.', subtitle: 'Add your mobile number so your cleaner and Mundoria can reach you about this booking.'),
+          MButton(
+            'Add my details',
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => CompleteProfileScreen(repo: widget.repo)),
+            ),
+          ),
+        ],
+      );
+    }
     return Column(
       children: [
         Expanded(

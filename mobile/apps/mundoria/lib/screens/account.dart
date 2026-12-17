@@ -200,6 +200,140 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
   }
 }
 
+/// "Complete your profile": accounts without a phone number (usually Google
+/// or Apple sign-in) add their name and UK mobile before using the app, the
+/// same rule as the website. Names are otherwise fixed once set.
+class CompleteProfileScreen extends StatefulWidget {
+  const CompleteProfileScreen({super.key, required this.repo});
+
+  final CustomerRepo repo;
+
+  @override
+  State<CompleteProfileScreen> createState() => _CompleteProfileScreenState();
+}
+
+class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
+  late final MundoriaProfile? _profile = widget.repo.session.profile;
+  late final _name = TextEditingController(text: _placeholderName ? '' : _profile?.fullName ?? '');
+  late final _phone = TextEditingController(text: _profile?.phone ?? '');
+  bool _busy = false;
+  String? _error;
+
+  /// The name Supabase made up from the email when the provider gave none.
+  bool get _placeholderName {
+    final name = _profile?.fullName.trim() ?? '';
+    final email = _profile?.email ?? '';
+    return name.isEmpty || name == 'Mundoria user' || (email.isNotEmpty && name == email.split('@').first);
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _phone.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.repo.completeProfile(fullName: _name.text, phone: _phone.text);
+      // Opened over a booking: go back to it. As the start screen, the app
+      // moves on by itself once the profile has a phone number.
+      if (mounted && Navigator.of(context).canPop()) Navigator.of(context).pop();
+    } on MundoriaApiException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } catch (error) {
+      if (mounted) setState(() => _error = '$error');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MPage(
+      title: 'Complete your profile',
+      showBack: Navigator.of(context).canPop(),
+      bottom: MButton('Save and continue', busy: _busy, onPressed: _save),
+      children: [
+        const MHeading('Nearly done.', subtitle: 'Add the details Mundoria needs for booking updates and your cleaner’s calls.'),
+        MTextField(controller: _name, label: 'Full name', capitalization: TextCapitalization.words, autofill: const [AutofillHints.name]),
+        MTextField(controller: _phone, label: 'UK mobile number', keyboard: TextInputType.phone, autofill: const [AutofillHints.telephoneNumber]),
+        if (_error != null) MInfoBox(text: _error!, tone: MInfoTone.error),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: MButton.text('Sign out', onPressed: _busy ? null : () => widget.repo.session.signOut()),
+        ),
+      ],
+    );
+  }
+}
+
+/// Change email: a confirmation link goes to the new address (website flow).
+class ChangeEmailScreen extends StatefulWidget {
+  const ChangeEmailScreen({super.key, required this.repo});
+
+  final CustomerRepo repo;
+
+  @override
+  State<ChangeEmailScreen> createState() => _ChangeEmailScreenState();
+}
+
+class _ChangeEmailScreenState extends State<ChangeEmailScreen> {
+  final _email = TextEditingController();
+  final _password = TextEditingController();
+  bool _busy = false;
+  String? _error;
+  String? _sent;
+
+  @override
+  void dispose() {
+    _email.dispose();
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final message = await widget.repo.changeEmail(newEmail: _email.text, password: _password.text);
+      if (mounted) setState(() => _sent = message);
+    } on MundoriaApiException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_sent != null) {
+      return MPage(
+        title: 'Change email',
+        bottom: MButton('Done', onPressed: () => Navigator.of(context).pop()),
+        children: [MInfoBox(tone: MInfoTone.success, text: _sent!)],
+      );
+    }
+    return MPage(
+      title: 'Change email',
+      bottom: MButton('Send confirmation link', busy: _busy, onPressed: _send),
+      children: [
+        const MHeading('Change your email.', subtitle: 'We’ll send a link to the new address. Your current email keeps working until you confirm.'),
+        MTextField(controller: _email, label: 'New email', keyboard: TextInputType.emailAddress, autofill: const [AutofillHints.email]),
+        MTextField(controller: _password, label: 'Current password', obscure: true, autofill: const [AutofillHints.password]),
+        const Text('Signed in with Google or Apple and never set a password? Use “Forgot password?” on the sign-in screen to create one first.', style: MT.caption),
+        if (_error != null) MInfoBox(text: _error!, tone: MInfoTone.error),
+      ],
+    );
+  }
+}
+
 /// Personal information, notification preferences and referral code.
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key, required this.repo});
@@ -262,6 +396,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         },
       }).eq('id', id);
       await widget.repo.session.reloadProfile();
+      await widget.repo.syncProfileToCrm();
       if (mounted) showMessage(context, 'Saved.');
     } catch (error) {
       if (mounted) showMessage(context, '$error');
@@ -320,6 +455,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
         const SizedBox(height: 20),
         MKeyValue('Full name', profile?.fullName ?? ''),
         MKeyValue('Email', profile?.email ?? ''),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: MButton.text(
+            'Change email',
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => ChangeEmailScreen(repo: widget.repo)),
+            ),
+          ),
+        ),
         const SizedBox(height: 12),
         MTextField(controller: _phone, label: 'Mobile number', keyboard: TextInputType.phone, hint: 'Used to connect calls with your cleaner'),
         const MSectionTitle('Notifications', top: 8),

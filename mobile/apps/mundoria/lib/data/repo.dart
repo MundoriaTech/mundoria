@@ -138,6 +138,30 @@ class CustomerRepo {
     return {for (final entry in addOns.entries) entry.key: asInt(entry.value)};
   }
 
+  /// Name and phone for accounts that have no phone yet (Google or Apple
+  /// sign-in), the same step as the website's "Complete your profile".
+  Future<void> completeProfile({required String fullName, required String phone}) async {
+    await api.post('/api/auth/complete-profile', {'full_name': fullName.trim(), 'phone': phone.trim()});
+    await session.reloadProfile();
+  }
+
+  /// Emails a confirmation link to the new address; the old one stays active
+  /// until it is confirmed. Returns the message to show.
+  Future<String> changeEmail({required String newEmail, required String password}) async {
+    final result = asMap(await api.post('/api/auth/change-email', {'newEmail': newEmail.trim(), 'password': password}));
+    return asStr(result['message']) ?? 'Check the new inbox for a confirmation link.';
+  }
+
+  /// Pushes a saved name and phone to Zoho CRM and the admin Leads page, as
+  /// the website does after its account form saves.
+  Future<void> syncProfileToCrm() async {
+    try {
+      await api.post('/api/profile/crm-sync', <String, dynamic>{});
+    } catch (_) {
+      // The profile is saved; the CRM catches up on the next sync.
+    }
+  }
+
   /// UK address suggestions (same Geoapify search as the website).
   Future<List<Map<String, dynamic>>> lookupAddress(String query) async {
     final result = asMap(await api.getPublic('/api/addresses/lookup?q=${Uri.encodeQueryComponent(query)}'));
