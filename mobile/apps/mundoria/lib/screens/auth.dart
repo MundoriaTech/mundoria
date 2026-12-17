@@ -5,6 +5,14 @@ import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 
 import '../ui/widgets.dart';
 
+/// Removes the screen [context] belongs to, even if another screen is on
+/// top of it (sign-in and create-account both close after signing in).
+void closeOwnRoute(BuildContext context) {
+  final route = ModalRoute.of(context);
+  if (route == null || !route.isActive || route.isFirst) return;
+  Navigator.of(context).removeRoute(route);
+}
+
 /// "09 — Sign in and account authentication".
 class SignInScreen extends StatefulWidget {
   const SignInScreen({super.key, required this.session});
@@ -21,9 +29,25 @@ class _SignInScreenState extends State<SignInScreen> {
   bool _busy = false;
   bool _hide = true;
   String? _error;
+  bool _closed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.session.addListener(_signedIn);
+  }
+
+  /// Sign-in is opened on top of the home screen or a booking: close it once
+  /// signed in (password, Google or Apple) so the customer carries on there.
+  void _signedIn() {
+    if (_closed || !mounted || widget.session.profile == null) return;
+    _closed = true;
+    closeOwnRoute(context);
+  }
 
   @override
   void dispose() {
+    widget.session.removeListener(_signedIn);
     _email.dispose();
     _password.dispose();
     super.dispose();
@@ -200,7 +224,8 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
       final error = await widget.session.signIn(_email.text, _password.text);
       if (!mounted) return;
       if (error == null) {
-        Navigator.of(context).popUntil((route) => route.isFirst);
+        // Back to where they started (sign-in or a booking), now signed in.
+        closeOwnRoute(context);
       } else {
         setState(() => _sent = true);
       }

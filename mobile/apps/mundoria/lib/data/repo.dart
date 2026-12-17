@@ -133,14 +133,14 @@ class CustomerRepo {
 
   /// Fixed prices of paid extras in pence (admin-editable on the website).
   Future<Map<String, int>> extraPrices() async {
-    final pricing = asMap(asMap(await api.get('/api/pricing'))['pricing']);
+    final pricing = asMap(asMap(await api.getPublic('/api/pricing'))['pricing']);
     final addOns = asMap(pricing['addOns']);
     return {for (final entry in addOns.entries) entry.key: asInt(entry.value)};
   }
 
   /// UK address suggestions (same Geoapify search as the website).
   Future<List<Map<String, dynamic>>> lookupAddress(String query) async {
-    final result = asMap(await api.get('/api/addresses/lookup?q=${Uri.encodeQueryComponent(query)}'));
+    final result = asMap(await api.getPublic('/api/addresses/lookup?q=${Uri.encodeQueryComponent(query)}'));
     final list = result['suggestions'];
     return list is List ? list.map(asMap).toList() : const [];
   }

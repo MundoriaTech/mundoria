@@ -1,18 +1,15 @@
 import { NextResponse } from "next/server";
 
 import { getGeoapifyApiKey, type GeoapifyAutocompleteResponse } from "@/lib/maps/geoapify";
-import { getRequestUser } from "@/lib/supabase/request-client";
 
 export const dynamic = "force-dynamic";
 
 /**
  * App: UK address suggestions for the booking address step, using the same
- * Geoapify search as the website. Signed-in only, so it isn't an open proxy.
+ * Geoapify search (and public key) as the website's address box, which also
+ * works before sign-in.
  */
 export async function GET(request: Request) {
-  const { user } = await getRequestUser(request);
-  if (!user) return NextResponse.json({ error: "Please sign in first." }, { status: 401 });
-
   const query = new URL(request.url).searchParams.get("q")?.trim() ?? "";
   if (query.length < 3) return NextResponse.json({ suggestions: [] });
   const apiKey = getGeoapifyApiKey();

@@ -123,3 +123,21 @@ class _Tab extends StatelessWidget {
     );
   }
 }
+
+/// Signed out: the Book tab on its own, with Sign in at the top. People can
+/// browse and build a booking; Review and book asks them to sign in.
+class GuestHome extends StatefulWidget {
+  const GuestHome({super.key, required this.session});
+
+  final MundoriaSession session;
+
+  @override
+  State<GuestHome> createState() => _GuestHomeState();
+}
+
+class _GuestHomeState extends State<GuestHome> {
+  late final CustomerRepo repo = CustomerRepo(widget.session);
+
+  @override
+  Widget build(BuildContext context) => Scaffold(body: BookHome(repo: repo));
+}

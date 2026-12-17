@@ -20,6 +20,19 @@ class MundoriaApi {
 
   Future<dynamic> get(String path) => _send('GET', path);
 
+  /// For public endpoints that also work before sign-in (prices, address
+  /// search). Sends the sign-in when there is one.
+  Future<dynamic> getPublic(String path) async {
+    final token = session.client.auth.currentSession?.accessToken;
+    final response = await http.get(
+      Uri.parse('${MundoriaConfig.apiBase}$path'),
+      headers: {if (token != null) 'authorization': 'Bearer $token'},
+    );
+    _throwIfNeeded(response);
+    if (response.body.isEmpty) return {};
+    return jsonDecode(response.body);
+  }
+
   Future<dynamic> post(String path, [Map<String, dynamic>? body]) =>
       _send('POST', path, body);
 

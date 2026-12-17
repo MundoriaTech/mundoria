@@ -6,6 +6,7 @@ import '../data/models.dart';
 import '../data/repo.dart';
 import '../ui/widgets.dart';
 import 'account.dart';
+import 'auth.dart';
 import 'booking_detail.dart';
 import 'booking_flow.dart';
 import 'manage.dart';
@@ -23,7 +24,10 @@ class BookHome extends StatefulWidget {
 class _BookHomeState extends State<BookHome> {
   late Future<_HomeData> _future = _load();
 
+  bool get _guest => widget.repo.session.profile == null;
+
   Future<_HomeData> _load() async {
+    if (_guest) return const _HomeData(hasHistory: false, unread: 0);
     final results = await Future.wait([
       widget.repo.bookings(),
       widget.repo.notifications().then((value) => value.$2).catchError((_) => 0),
@@ -71,13 +75,22 @@ class _BookHomeState extends State<BookHome> {
                   children: [
                     const Art('brand_lockup', height: 30),
                     const Spacer(),
-                    MIconCircle(
-                      icon: Icons.notifications_none_rounded,
-                      badge: data?.unread ?? 0,
-                      onTap: () => Navigator.of(context)
-                          .push(MaterialPageRoute<void>(builder: (_) => NotificationsScreen(repo: widget.repo)))
-                          .then((_) => _refresh()),
-                    ),
+                    if (_guest)
+                      MButton.text(
+                        'Sign in',
+                        icon: Icons.person_outline_rounded,
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(builder: (_) => SignInScreen(session: widget.repo.session)),
+                        ),
+                      )
+                    else
+                      MIconCircle(
+                        icon: Icons.notifications_none_rounded,
+                        badge: data?.unread ?? 0,
+                        onTap: () => Navigator.of(context)
+                            .push(MaterialPageRoute<void>(builder: (_) => NotificationsScreen(repo: widget.repo)))
+                            .then((_) => _refresh()),
+                      ),
                   ],
                 ),
                 const SizedBox(height: 20),

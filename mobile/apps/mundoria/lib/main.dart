@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:mundoria_core/mundoria_core.dart';
 
-import 'screens/auth.dart';
 import 'shell.dart';
 import 'ui/theme.dart';
 import 'ui/widgets.dart';
@@ -41,7 +40,9 @@ class MundoriaApp extends StatelessWidget {
             );
           }
           final profile = session.profile;
-          if (profile == null) return SignInScreen(session: session);
+          // Browse and build a booking before signing in (as on the website);
+          // Review and book asks for an account.
+          if (profile == null) return GuestHome(session: session);
           return CustomerShell(key: ValueKey(profile.id), session: session);
         },
       ),

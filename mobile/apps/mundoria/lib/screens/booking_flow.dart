@@ -10,6 +10,7 @@ import '../data/repo.dart';
 import '../shell.dart';
 import '../ui/calendar.dart';
 import '../ui/widgets.dart';
+import 'auth.dart';
 import 'booking_detail.dart';
 
 /// Everything the customer has chosen so far.
@@ -953,11 +954,64 @@ class _ReviewStepState extends State<_ReviewStep> {
   String? _quoteError;
   bool _busy = false;
   String? _error;
+  bool _prepared = false;
+
+  MundoriaSession get _session => widget.repo.session;
 
   @override
   void initState() {
     super.initState();
+    // Booking can be built signed out; the price and payment need an account.
+    _session.addListener(_signedIn);
+    _signedIn();
+  }
+
+  @override
+  void dispose() {
+    _session.removeListener(_signedIn);
+    super.dispose();
+  }
+
+  void _signedIn() {
+    if (_prepared || _session.profile == null || !mounted) return;
+    _prepared = true;
+    setState(() {});
     _prepare();
+  }
+
+  Widget _signInGate(BuildContext context, double hours) {
+    final draft = widget.draft;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(MS.margin, 12, MS.margin, 24),
+      children: [
+        const MHeading('Almost there.', subtitle: 'Sign in or create an account to see your price and book.'),
+        MCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(draft.service.label, style: MT.cardTitle),
+              Text('${frequencyLabel(draft.pattern)} · ${hoursLabel(hours)}', style: MT.caption),
+              if (draft.date != null) Text('${longDate(isoDate(draft.date!))} · ${draft.times.join(' or ')}', style: MT.caption),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        const MInfoBox(text: 'Your booking is kept while you sign in.'),
+        MButton(
+          'Sign in to book',
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => SignInScreen(session: _session)),
+          ),
+        ),
+        const SizedBox(height: 8),
+        MButton.secondary(
+          'Create an account',
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => CreateAccountScreen(session: _session)),
+          ),
+        ),
+      ],
+    );
   }
 
   Future<void> _prepare() async {
@@ -1075,6 +1129,7 @@ class _ReviewStepState extends State<_ReviewStep> {
   Widget build(BuildContext context) {
     final draft = widget.draft;
     final hours = draft.hours ?? draft.recommendedHours;
+    if (_session.profile == null) return _signInGate(context, hours);
     return Column(
       children: [
         Expanded(
