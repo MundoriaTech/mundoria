@@ -166,7 +166,7 @@ export function FeaturedReview({ className, review }: { className?: string; revi
   );
 }
 
-function StackedReview({
+export function StackedReview({
   review,
   showRule,
 }: {
@@ -181,7 +181,7 @@ function StackedReview({
       </div>
       {review.title ? <p className="mt-2 font-semibold text-[#1c133b]">{review.title}</p> : null}
       <p className="mt-2 text-[0.98rem] leading-7 text-[#1c133b] sm:text-[1.05rem] sm:leading-7">
-        “{review.quote}”
+        {review.quote ? `“${review.quote}”` : "Rating only — no written comment."}
       </p>
       <ReviewAuthor className="mt-4 text-sm font-semibold text-[#1c133b]" review={review} />
       {review.detail ? (

@@ -3,11 +3,11 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 
-import { FeaturedReview, useLandingReviewSources } from "@/components/marketing/landing/reviews-section";
+import { StackedReview, useLandingReviewSources } from "@/components/marketing/landing/reviews-section";
 import { freeHourReviews } from "@/lib/marketing/free-hour-reviews";
 import type { LandingReview } from "@/lib/marketing/landing-reviews";
 
-const ROTATION_DELAY_MS = 4500;
+const ROTATION_DELAY_MS = 9000;
 const ARROW_CLASS = "absolute top-0 z-10 inline-flex size-11 items-center justify-center rounded-full border border-[#e4d9ef] bg-white text-[#524096] shadow-[0_3px_10px_#25183714] transition hover:border-[#bba4db] hover:bg-[#f5f0fb] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6a45b8] sm:top-1/2 sm:-translate-y-1/2";
 
 export function PromoReviewCarousel({
@@ -29,7 +29,13 @@ export function PromoReviewCarousel({
   const [linkFocused, setLinkFocused] = useState(false);
   const [touching, setTouching] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(true);
-  const count = reviews.length;
+  const pairs: LandingReview[][] = [];
+  for (let i = 0; i < reviews.length; i += 2) {
+    // Wrap an odd final review around to the first one to keep the pair full.
+    const second = reviews[i + 1] ?? (i > 0 ? reviews[0] : undefined);
+    pairs.push(second ? [reviews[i], second] : [reviews[i]]);
+  }
+  const count = pairs.length;
   const canRotate = count > 1;
 
   useEffect(() => {
@@ -83,14 +89,14 @@ export function PromoReviewCarousel({
     <div
       aria-label="Customer reviews"
       aria-roledescription={canRotate ? "carousel" : undefined}
-      className={canRotate ? "relative mx-auto mt-8 max-w-[62rem] sm:mt-10 sm:px-14" : "mx-auto mt-8 max-w-[55rem] sm:mt-10"}
+      className={canRotate ? "relative mx-auto mt-8 max-w-[70rem] pt-14 sm:mt-10 sm:px-14 sm:pt-0" : "mx-auto mt-8 max-w-[55rem] sm:mt-10"}
       role="group"
     >
       {canRotate ? (
         <>
           <button
             aria-controls={trackId}
-            aria-label="Previous review"
+            aria-label="Previous reviews"
             className={`${ARROW_CLASS} right-[3.25rem] sm:left-0 sm:right-auto`}
             onClick={() => move(-1)}
             type="button"
@@ -99,7 +105,7 @@ export function PromoReviewCarousel({
           </button>
           <button
             aria-controls={trackId}
-            aria-label="Next review"
+            aria-label="Next reviews"
             className={`${ARROW_CLASS} right-0`}
             onClick={() => move(1)}
             type="button"
@@ -138,22 +144,29 @@ export function PromoReviewCarousel({
         ref={track}
         tabIndex={canRotate ? 0 : undefined}
       >
-        {reviews.map((review, slide) => (
-          <div
-            aria-label={canRotate ? `${slide + 1} of ${count}` : undefined}
-            aria-roledescription={canRotate ? "slide" : undefined}
-            className="min-w-0 flex-[0_0_100%] snap-start snap-always px-1 pb-2"
-            key={`${review.source}:${review.id}`}
-            role="group"
-          >
-            <FeaturedReview className="max-w-none break-words" review={review} />
-          </div>
-        ))}
-        {canRotate ? (
-          <div aria-hidden className="min-w-0 flex-[0_0_100%] snap-start snap-always px-1 pb-2" ref={(element) => { if (element) element.inert = true; }}>
-            <FeaturedReview className="max-w-none break-words" review={reviews[0]} />
-          </div>
-        ) : null}
+        {(canRotate ? [...pairs, pairs[0]] : pairs).map((pair, slide) => {
+          const clone = slide === count;
+          return (
+            <div
+              aria-hidden={clone || undefined}
+              aria-label={canRotate && !clone ? `${slide + 1} of ${count}` : undefined}
+              aria-roledescription={canRotate ? "slide" : undefined}
+              className="grid min-w-0 flex-[0_0_100%] snap-start snap-always content-start gap-4 px-1 pb-2 md:grid-cols-2 md:gap-6"
+              key={clone ? "loop" : slide}
+              ref={clone ? (element) => { if (element) element.inert = true; } : undefined}
+              role="group"
+            >
+              {pair.map((review) => (
+                <div
+                  className="min-w-0 break-words rounded-2xl border border-[#e6e1ee] bg-[#fbf9fd] p-5 lg:p-6"
+                  key={`${review.source}:${review.id}`}
+                >
+                  <StackedReview review={review} showRule={false} />
+                </div>
+              ))}
+            </div>
+          );
+        })}
       </div>
     </div>
   );
