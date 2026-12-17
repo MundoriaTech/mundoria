@@ -53,6 +53,7 @@ import {
   verificationLifecycleLabel,
 } from "@/lib/cleaner/onboarding-compliance";
 import { bookingServiceName, formatMoney } from "@/lib/customer/services";
+import { CleanerAvailabilityEditor } from "@/components/admin/cleaner-availability-editor";
 import { CustomerCommunicationsPanel } from "@/components/admin/customer-communications-panel";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createServerClient } from "@/lib/supabase/server";
@@ -647,6 +648,8 @@ export default async function AdminCleanerPage({
         workingRadiusKm={cleaner.working_radius_km ?? 0}
         yearsExperience={cleaner.years_experience ?? 0}
       />
+
+      <CleanerAvailabilityEditor availability={availability ?? []} cleanerId={params.id} />
 
       <UserActivityTimeline events={(activity ?? []) as UserActivityRow[]} />
 

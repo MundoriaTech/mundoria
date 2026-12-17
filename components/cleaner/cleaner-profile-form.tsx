@@ -22,7 +22,9 @@ import {
   SectionBanner,
 } from "@/components/customer/dashboard/section-banner";
 import { ActionError, FieldError, invalidControlClass } from "@/components/shared/action-error";
+import { AvailabilityHoursEditor } from "@/components/shared/availability-hours-editor";
 import { AvatarUpload } from "@/components/shared/avatar-upload";
+import { availabilityIssue, availabilityRows } from "@/lib/cleaner/availability-hours";
 import { useFeedback } from "@/components/shared/feedback-provider";
 import { RoundCheckbox } from "@/components/ui/round-checkbox";
 import { clearPersonalBrowserData } from "@/lib/auth/clear-personal-data";
@@ -55,16 +57,6 @@ const tileLabel =
 
 const inputClass =
   "h-12 w-full rounded-[12px] border-[1.5px] border-[#E1E1EA] bg-white px-3.5 text-[16px] text-[#1E1848] outline-none transition focus:border-[#524096] disabled:bg-[#ECEBF1] disabled:text-[#6B6B70]";
-
-const DAY_NAMES = [
-  "Sunday",
-  "Monday",
-  "Tuesday",
-  "Wednesday",
-  "Thursday",
-  "Friday",
-  "Saturday",
-];
 
 function FieldTile({
   children,
@@ -156,6 +148,11 @@ export function CleanerProfileForm({
     }
     const phone = storedPhone(typedPhone);
     setPhoneError(null);
+    const hoursIssue = availabilityIssue(availability);
+    if (hoursIssue) {
+      setStatus(hoursIssue);
+      return;
+    }
     setSaving(true);
     setStatus(null);
     const supabase = createBrowserClient();
@@ -209,13 +206,7 @@ export function CleanerProfileForm({
           })),
       ),
       supabase.from("cleaner_availability").insert(
-        availability.map((day) => ({
-          cleaner_id: profile.id,
-          day_of_week: day.day_of_week,
-          end_time: day.end_time,
-          is_available: day.is_available,
-          start_time: day.start_time,
-        })),
+        availabilityRows(profile.id, availability),
       ),
     ]);
 
@@ -512,40 +503,19 @@ export function CleanerProfileForm({
           </section>
 
           <section className="flex flex-col gap-4 rounded-[22px] bg-white p-4 sm:p-5">
-            <SectionBanner title="Days you work" />
-            <div className="flex flex-col gap-3">
-              {availability.map((day, index) => (
-                <label
-                  className="flex min-h-[64px] cursor-pointer items-center justify-between gap-4 rounded-[14px] bg-[#F3F4F6] px-4 py-3"
-                  key={day.day_of_week}
-                >
-                  <span className="inline-flex min-w-0 items-center gap-3">
-                    <RoundCheckbox
-                      checked={day.is_available}
-                      onChange={(event) => {
-                        const next = [...availability];
-                        next[index] = {
-                          ...day,
-                          is_available: event.target.checked,
-                        };
-                        setAvailability(next);
-                      }}
-                    />
-                    <span className="text-[15px] font-semibold text-[#1E1848]">
-                      {DAY_NAMES[day.day_of_week]}
-                    </span>
-                  </span>
-                  <span
-                    className={cn(
-                      "shrink-0 text-[13px] tabular-nums",
-                      day.is_available ? "text-[#5F5F66]" : "text-[#A9A3BD]",
-                    )}
-                  >
-                    {day.start_time.slice(0, 5)}–{day.end_time.slice(0, 5)}
-                  </span>
-                </label>
-              ))}
-            </div>
+            <SectionBanner title="Days and hours you work" />
+            <p className="m-0 text-[13px] leading-[1.45] text-[#6B6B70]">
+              Tick the days you can work and choose your hours. You&apos;re only
+              offered jobs that fit inside these hours.
+            </p>
+            <AvailabilityHoursEditor
+              days={availability}
+              onChange={(days) =>
+                setAvailability((current) =>
+                  days.map((day, index) => ({ ...current[index]!, ...day })),
+                )
+              }
+            />
           </section>
 
           <InfoRequestCard flags={initialCleaner.verification_flags} />
