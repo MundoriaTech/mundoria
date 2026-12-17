@@ -8,9 +8,7 @@ const rawSupportEmail =
 export const SUPPORT_EMAIL = /cleanscape/i.test(rawSupportEmail)
   ? "hello@mundoria.co.uk"
   : rawSupportEmail;
-/** Prefer a wide landscape asset for social shares when available. */
-export const DEFAULT_OG_IMAGE =
-  "/images/marketing/landing/category-residential.jpg";
+export const DEFAULT_OG_IMAGE = "/images/brand/mundoria-share.png";
 
 /** Canonical public host. Apex mundoria.co.uk redirects to www. */
 const CANONICAL_SITE_URL = "https://www.mundoria.co.uk";
@@ -110,15 +108,24 @@ export function clampDescription(text: string, max = MAX_DESCRIPTION_LENGTH) {
   return `${cut.slice(0, cut.lastIndexOf(" ")).replace(/[,.;:\s]+$/, "")}…`;
 }
 
+/** The same logo card for inherited layout tags and page-specific metadata. */
+export function socialShareImage() {
+  return {
+    url: absoluteUrl(DEFAULT_OG_IMAGE),
+    alt: SITE_NAME,
+    type: "image/png",
+    width: 1200,
+    height: 630,
+  };
+}
+
 export function buildPageMetadata({
   title,
   description: rawDescription,
   path = "/",
   noIndex = false,
-  image = DEFAULT_OG_IMAGE,
 }: {
   description: string;
-  image?: string;
   noIndex?: boolean;
   path?: string;
   title: string;
@@ -126,7 +133,7 @@ export function buildPageMetadata({
   // Blog excerpts and generated place copy can run long; clamp them all here.
   const description = clampDescription(rawDescription);
   const url = absoluteUrl(path);
-  const ogImage = absoluteUrl(image);
+  const image = socialShareImage();
   const resolvedTitle = brandedTitle(title);
 
   return {
@@ -134,7 +141,7 @@ export function buildPageMetadata({
     description,
     openGraph: {
       description,
-      images: [{ alt: resolvedTitle, url: ogImage }],
+      images: [image],
       locale: "en_GB",
       siteName: SITE_NAME,
       title: resolvedTitle,
@@ -148,7 +155,7 @@ export function buildPageMetadata({
     twitter: {
       card: "summary_large_image",
       description,
-      images: [ogImage],
+      images: [image],
       title: resolvedTitle,
     },
   };

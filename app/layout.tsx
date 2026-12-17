@@ -16,11 +16,11 @@ import { CommandMenuProvider } from "@/components/shared/command-menu";
 import { sora } from "@/lib/fonts";
 import { getGtmId } from "@/lib/analytics/gtm";
 import {
-  DEFAULT_OG_IMAGE,
   SITE_NAME,
   SITE_TAGLINE,
   absoluteUrl,
   getSiteUrl,
+  socialShareImage,
 } from "@/lib/seo/site";
 
 const GTM_ID = getGtmId();
@@ -44,7 +44,7 @@ export const metadata: Metadata = {
   },
   openGraph: {
     description: SITE_TAGLINE,
-    images: [{ alt: SITE_NAME, url: absoluteUrl(DEFAULT_OG_IMAGE) }],
+    images: [socialShareImage()],
     locale: "en_GB",
     siteName: SITE_NAME,
     type: "website",
@@ -53,7 +53,7 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary_large_image",
     description: SITE_TAGLINE,
-    images: [absoluteUrl(DEFAULT_OG_IMAGE)],
+    images: [socialShareImage()],
     title: SITE_NAME,
   },
 };
