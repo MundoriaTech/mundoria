@@ -14,42 +14,25 @@ const ARROW_CLASS = "absolute top-0 z-10 inline-flex size-11 items-center justif
 const GOOGLE_REVIEWS = "https://www.google.com/maps/place/Mundoria/@52.4908601,-2.0131076,17z/data=!4m8!3m7!1s0x48709706e769fe5d:0x5825970dacb515af!8m2!3d52.4908602!4d-2.0082367!9m1!1b1!16s%2Fg%2F11p2k70ys0";
 const TRUSTPILOT_REVIEWS = "https://www.trustpilot.com/review/mundoria.co.uk#reviews";
 
-function Rating({ score, count }: { score?: number; count?: number }) {
-  const viewReviews = <span className="text-xs font-medium text-[#524096]">View reviews</span>;
-  if (!score) return viewReviews;
-  return (
-    <span className="flex flex-wrap items-center justify-end gap-x-2 gap-y-0.5 sm:justify-center">
-      <span className="inline-flex items-center gap-1 font-bold tabular-nums text-[#1c133b]">
-        <Star aria-hidden className="size-4 fill-[#c79c66] text-[#c79c66]" />
-        {score.toFixed(1)}/5
-      </span>
-      {count ? (
-        <span className="text-xs text-[#5a5470]">{count.toLocaleString("en-GB")} {count === 1 ? "review" : "reviews"}</span>
-      ) : viewReviews}
-    </span>
-  );
-}
-
 export function PromoReviewCarousel({
   reviews: ownReviews,
   googleRating,
   previewTrustScore,
 }: {
   reviews: LandingReview[];
-  googleRating?: { rating: number; reviewCount: number };
+  googleRating?: number;
   previewTrustScore?: number;
 }) {
   const { reviews: publishedReviews, google, trustpilot, fromBookings } = useLandingReviewSources(ownReviews);
-  const googleScore = google ?? googleRating;
   // Count the displayed Mundoria ratings once, before pairing or cloning slides.
   const rated = [...freeHourReviews, ...fromBookings].flatMap(({ rating }) =>
     rating != null && rating >= 1 && rating <= 5 ? [rating] : [],
   );
   const average = rated.length ? rated.reduce((sum, score) => sum + score, 0) / rated.length : undefined;
   const sources = [
-    { label: "Google", href: GOOGLE_REVIEWS, icon: <GoogleMark className="size-4" />, score: googleScore?.rating, count: googleScore?.reviewCount },
-    { label: "Trustpilot", href: TRUSTPILOT_REVIEWS, icon: <Star aria-hidden className="size-4 fill-[#00a87e] text-[#00a87e]" />, score: trustpilot?.trustScore ?? previewTrustScore, count: trustpilot?.reviewCount },
-    { label: "Mundoria", icon: <BadgeCheck aria-hidden className="size-4 text-[#524096]" />, score: average, count: rated.length },
+    { label: "Google", href: GOOGLE_REVIEWS, icon: <GoogleMark className="size-4" />, score: google?.rating ?? googleRating },
+    { label: "Trustpilot", href: TRUSTPILOT_REVIEWS, icon: <Star aria-hidden className="size-4 fill-[#00a87e] text-[#00a87e]" />, score: trustpilot?.trustScore ?? previewTrustScore },
+    { label: "Mundoria", icon: <BadgeCheck aria-hidden className="size-4 text-[#524096]" />, score: average },
   ];
   // Keep the supplied reviews in order and alternate with the existing feeds.
   const reviews: LandingReview[] = [];
@@ -59,18 +42,23 @@ export function PromoReviewCarousel({
   }
   return (
     <>
-      <ul aria-label="Customer ratings" className="mx-auto mt-6 grid max-w-3xl divide-y divide-[#e4e1ea] overflow-hidden rounded-2xl border border-[#e4e1ea] text-sm sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-        {sources.map(({ label, href, icon, score, count }) => {
+      <ul aria-label="Customer ratings" className="mx-auto mt-5 grid max-w-[35.5rem] grid-cols-3 divide-x divide-[#e4e1ea] overflow-hidden rounded-[.9rem] border border-[#e4e1ea] text-[#1c133b]">
+        {sources.map(({ label, href, icon, score }) => {
           const content = (
             <>
-              <span className="inline-flex items-center gap-1.5 font-semibold text-[#1c133b]">
+              <span className="inline-flex items-center gap-1 text-xs font-semibold sm:gap-1.5 sm:text-sm">
                 {icon}{label}
-                {href && <ArrowUpRight aria-hidden className="size-3.5 text-[#655e76]" />}
+                {href && <ArrowUpRight aria-hidden className="hidden size-3.5 text-[#655e76] sm:block" />}
               </span>
-              <Rating count={count} score={score} />
+              {score != null && score > 0 && (
+                <span className="inline-flex items-center gap-1 text-sm font-bold tabular-nums">
+                  <Star aria-hidden className="size-3.5 fill-[#c79c66] text-[#c79c66]" />
+                  {score.toFixed(1)}/5
+                </span>
+              )}
             </>
           );
-          const layout = "flex h-full items-center justify-between gap-2 px-4 py-3 sm:flex-col sm:py-4";
+          const layout = "flex h-full flex-col items-center justify-center gap-1 px-1 py-3";
           return (
             <li key={label}>
               {href ? (

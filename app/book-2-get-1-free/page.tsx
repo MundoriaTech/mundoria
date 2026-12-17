@@ -28,7 +28,7 @@ async function previewGoogleRating() {
     const { reviews } = await response.json();
     if (reviews && Number.isFinite(reviews.rating) && reviews.rating > 0 && reviews.rating <= 5 &&
         Number.isInteger(reviews.reviewCount) && reviews.reviewCount > 0) {
-      return { rating: Number(reviews.rating), reviewCount: Number(reviews.reviewCount) };
+      return Number(reviews.rating);
     }
   } catch {
     // The link to the Google listing remains available if the feed is down.

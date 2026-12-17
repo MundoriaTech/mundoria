@@ -37,7 +37,7 @@ export function FreeHourQuote() {
 
   return (
     <div className="mt-4 scroll-mt-28 sm:mt-5" id="get-a-quote">
-      <div className="grid max-w-[34rem] gap-2.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
+      <div className="grid gap-2.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
         <div className="min-w-0">
           {mapsKey ? (
             <div className="text-[#1c133b]">
@@ -54,16 +54,13 @@ export function FreeHourQuote() {
           ) : null}
           <FreeHourCode />
         </div>
-        <div className="grid gap-1.5">
-          <button
-            className="min-h-[3.25rem] rounded-full border border-white bg-transparent px-6 text-sm font-bold text-white transition hover:bg-white/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
-            onClick={startQuote}
-            type="button"
-          >
-            Get a quote
-          </button>
-          <p className="text-center text-xs font-medium text-white/90">No commitment</p>
-        </div>
+        <button
+          className="min-h-[3.25rem] rounded-full border border-white bg-transparent px-4 text-sm font-bold text-white transition hover:bg-white/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
+          onClick={startQuote}
+          type="button"
+        >
+          Get a quote, no commitment
+        </button>
       </div>
       {error ? <p className="mt-2 text-sm text-[#ffdfad]" role="alert">Choose your full address from the suggestions.</p> : null}
     </div>

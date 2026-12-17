@@ -12,6 +12,7 @@ import {
   FREE_HOUR_PROMO_CODE,
 } from "@/lib/bookings/first-visit-offer";
 import type { LandingReview } from "@/lib/marketing/landing-reviews";
+import { cn } from "@/lib/utils";
 
 function offerFaqs(fromRate: string) {
   return [
@@ -57,7 +58,7 @@ function offerFaqs(fromRate: string) {
 export function FreeHourPromoPage({ fromRate, reviews, googleRating }: {
   fromRate: string;
   reviews: LandingReview[];
-  googleRating?: { rating: number; reviewCount: number };
+  googleRating?: number;
 }) {
   return (
     <>
@@ -72,17 +73,15 @@ export function FreeHourPromoPage({ fromRate, reviews, googleRating }: {
           <p className="mb-2.5 text-[11px] font-bold uppercase tracking-[.075em] text-[#ead8ff] sm:text-xs">
             Offer
           </p>
-          <h1 className={SERVICE_HERO_TITLE_CLASS}>
-            Your next hour <span className="block text-[#ffdc90]">is on us.</span>
+          <h1 className={cn(SERVICE_HERO_TITLE_CLASS, "text-[#ffdc90]")}>
+            Your next hour <span className="block">is on us.</span>
           </h1>
           <div className="mt-3 max-w-md space-y-2 text-pretty text-base font-semibold leading-6 text-white sm:mt-4 sm:text-lg sm:leading-7">
             <p>Book {FIRST_VISIT_OFFER_MIN_HOURS} hours or more and enjoy an extra hour of cleaning, completely free.</p>
             <p>Use it on your first regular clean or your next visit.</p>
           </div>
+          <p className="mt-2 text-sm leading-5 text-white/95">From {fromRate}.</p>
           <FreeHourQuote />
-          <p className="mt-2.5 text-xs leading-5 text-white/95 sm:text-[13px]">
-            From {fromRate}.
-          </p>
         </div>
       </ServicePhotoHero>
 

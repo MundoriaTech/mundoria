@@ -10,7 +10,16 @@ for (const width of [390, 1280]) {
     const ratings = page.getByRole("list", { name: "Customer ratings" });
     const trustpilot = ratings.getByRole("link", { name: /Trustpilot/ });
     await expect(trustpilot).toContainText("4.3/5");
-    await expect(trustpilot).toContainText("View reviews");
+    await expect(ratings).not.toContainText(/reviews/i);
+    const rows = await ratings.getByRole("listitem").evaluateAll(items => items.map(item => item.getBoundingClientRect().top));
+    expect(rows).toHaveLength(3);
+    expect(new Set(rows).size).toBe(1);
+    const title = page.getByRole("heading", { level: 1 });
+    await expect(title).toHaveCSS("color", "rgb(255, 220, 144)");
+    await expect(title.locator("span")).toHaveCSS("color", "rgb(255, 220, 144)");
+    await expect(page.locator("div:has(> p:text-is('Use it on your first regular clean or your next visit.')) + p:has(+ #get-a-quote)")).toHaveText(/^From £/);
+    await expect(page.getByRole("button", { name: "Get a quote, no commitment", exact: true })).toBeVisible();
+    await expect(page.getByText("No commitment", { exact: true })).toHaveCount(0);
     const carousel = page.getByRole("group", { name: "Customer reviews", exact: true });
     const slides = carousel.locator('[aria-roledescription="slide"]:not([aria-hidden])');
     const first = slides.first();
@@ -55,6 +64,7 @@ test("the offer keeps each provider's rating separate and removes service menus"
   await expect(ratings.getByRole("link", { name: /Google/ })).toContainText("4.8/5");
   await expect(ratings.getByRole("link", { name: /Trustpilot/ })).toContainText("4.2/5");
   await expect(ratings.getByRole("listitem").filter({ hasText: "Mundoria" })).toContainText("4.5/5");
+  await expect(ratings).not.toContainText(/reviews/i);
   await page.setViewportSize({ width: 375, height: 812 });
   await page.getByRole("button", { name: "Open menu" }).click();
   const menu = page.getByRole("dialog", { name: "Site navigation" });
