@@ -72,7 +72,6 @@ const serviceGroups = <ServiceGroup>[
         hours: 4,
         blurb: 'Top-to-bottom detail for kitchens, bathrooms and every corner.',
         schedule: ServiceSchedule.once,
-        standard: 'comprehensive',
       ),
     ],
   ),
@@ -115,6 +114,7 @@ const serviceGroups = <ServiceGroup>[
         hours: 3,
         blurb: 'Desks, kitchens and washrooms kept fresh on your schedule.',
         schedule: ServiceSchedule.required,
+        standard: 'essential',
       ),
       ServiceOption(
         value: 'retail_hospitality',
@@ -123,6 +123,7 @@ const serviceGroups = <ServiceGroup>[
         hours: 3,
         blurb: 'Front-of-house and back-of-house, before or after opening.',
         schedule: ServiceSchedule.required,
+        standard: 'essential',
       ),
       ServiceOption(
         value: 'educational_facility',
@@ -244,6 +245,29 @@ const extras = <ExtraOption>[
   ExtraOption('linen_change', 'Linen change', 'extra_linen', ['short_term_rental']),
   ExtraOption('recovery_priority', 'Recovery priority care', 'extra_recovery', ['recovery']),
 ];
+
+/// Time each extra task adds, from SERVICE_ADD_ONS on the website. Extras not
+/// listed add 15 minutes; the "What should we bring?" kits add none.
+const extraTaskHours = <String, double>{
+  'ironing': 0.5,
+  'laundry': 0.5,
+  'inside_fridge': 0.5,
+  'inside_oven': 0.5,
+  'interior_windows': 0.5,
+};
+
+/// The lengths the website offers; its recommendation snaps to the nearest.
+const durationOptions = <double>[
+  2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6, 6.5, 7, 7.5, 8, 9, 10, 11, 12,
+];
+
+double nearestDurationOption(double hours) {
+  var best = durationOptions.first;
+  for (final option in durationOptions) {
+    if ((option - hours).abs() < (best - hours).abs()) best = option;
+  }
+  return best;
+}
 
 /// "What should we bring?" — charged per hour of the booking.
 const supplies = <ExtraOption>[

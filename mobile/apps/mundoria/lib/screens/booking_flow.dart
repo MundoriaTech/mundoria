@@ -48,8 +48,16 @@ class BookingDraft {
       final perArea = switch (officeSize) { 'small' => 0.5, 'large' => 1.25, _ => 0.75 };
       return _round(service.hours.clamp(2, 12) + (officeAreas - 1) * perArea);
     }
-    final extra = (bedrooms - 1).clamp(0, 10) * 0.5 + (bathrooms - 1).clamp(0, 10) * 0.5 + extras.length * 0.5;
-    return _round((service.hours + extra).clamp(2, 12));
+    // Same formula as estimateDuration in lib/customer/services.ts.
+    final standardTime = switch (service.standard) {
+      'comprehensive' => 1.5,
+      'enhanced' => 0.75,
+      _ => 0.0,
+    };
+    final extraTime = extras.fold<double>(0, (sum, id) => sum + (extraTaskHours[id] ?? 0.25));
+    final roomTime = (bedrooms > 1 ? bedrooms - 1 : 0) * 0.55 + (bathrooms > 1 ? bathrooms - 1 : 0) * 0.36;
+    final hours = service.hours + standardTime + extraTime + roomTime;
+    return nearestDurationOption(hours < 2 ? 2.0 : hours);
   }
 
   static double _round(num value) => (value * 2).round() / 2;
