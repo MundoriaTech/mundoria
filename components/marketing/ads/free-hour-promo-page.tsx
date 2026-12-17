@@ -42,7 +42,7 @@ function offerFaqs(fromRate: string) {
     },
     {
       question: "How often can I book regular cleaning?",
-      answer: "Choose weekly, fortnightly, monthly or custom dates. The free hour applies to the first eligible visit. Later visits are charged as booked.",
+      answer: "Choose weekly, fortnightly or monthly. The free hour applies to the first eligible visit. Later visits are charged as booked.",
     },
     {
       question: "What is included in regular cleaning?",
