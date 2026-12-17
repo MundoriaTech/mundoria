@@ -1753,7 +1753,7 @@ export const SITE_FAQ_CATALOGUE: CatalogueSection[] = [
       {
         question: "What happens if a cleaner isn't available?",
         answer:
-          "We keep looking for a suitable cleaner right up to the cut-off.\n\nIf nobody has accepted by 24 hours before your clean (or 2 hours before, for bookings made at short notice), we cancel the booking at no charge and let you know. Any hold on your card is released.\n\nYou can then rebook for another time.",
+          "We keep looking for a suitable cleaner right up to the cut-off.\n\nIf nobody has accepted by 1 hour before your clean, we cancel the booking at no charge and let you know. Any hold on your card is released.\n\nYou can then rebook for another time.",
       },
       {
         question: "How does Mundoria choose a cleaner for my booking?",

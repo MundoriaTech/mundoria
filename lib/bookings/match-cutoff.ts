@@ -17,12 +17,10 @@ import { noteBookingInZoho } from "@/lib/zoho/booking-notes";
 
 /**
  * If no cleaner has accepted by the cutoff, the visit is cancelled at no
- * charge and the customer is told, so nobody finds out on the day.
- * Cutoff: 24 hours before the visit. If the booking was made (or moved) to
- * less than 24 hours away, 2 hours before the visit instead.
+ * charge and the customer is told. We keep looking until 1 hour before the
+ * visit, however far ahead it was booked.
  */
-export const MATCH_CUTOFF_HOURS = 24;
-export const SHORT_NOTICE_CUTOFF_HOURS = 2;
+export const MATCH_CUTOFF_HOURS = 1;
 /** Admins are warned this long before the cutoff, once. */
 export const ADMIN_WARNING_HOURS = 6;
 export { NO_CLEANER_REASON };
@@ -31,10 +29,6 @@ const HOUR = 60 * 60 * 1000;
 const UNACCEPTED = ["pending_match", "matched"];
 
 export function matchCutoffAt(booking: {
-  created_at?: string | null;
-  payment_status?: string | null;
-  previous_cleaner_id?: string | null;
-  schedule_changed_at?: string | null;
   scheduled_date: string;
   scheduled_start_time: string;
 }) {
@@ -43,20 +37,7 @@ export function matchCutoffAt(booking: {
     String(booking.scheduled_start_time).slice(0, 5),
   );
   if (!start) return null;
-  const short = new Date(start.getTime() - SHORT_NOTICE_CUTOFF_HOURS * HOUR);
-  // A replacement (the confirmed cleaner dropped out or missed a
-  // confirmation gate inside the last 24h) keeps looking until 2h before.
-  if (booking.previous_cleaner_id || booking.payment_status === "held") {
-    return short;
-  }
-  const standard = new Date(start.getTime() - MATCH_CUTOFF_HOURS * HOUR);
-  // Booked, or last moved, less than 24 hours before the visit.
-  const lastSet = Math.max(
-    booking.created_at ? new Date(booking.created_at).getTime() : 0,
-    booking.schedule_changed_at ? new Date(booking.schedule_changed_at).getTime() : 0,
-  );
-  if (lastSet > standard.getTime()) return short;
-  return standard;
+  return new Date(start.getTime() - MATCH_CUTOFF_HOURS * HOUR);
 }
 
 export function formatCutoff(date: Date) {
