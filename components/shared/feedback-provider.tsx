@@ -43,6 +43,7 @@ type ErrorOptions = {
 };
 
 type FeedbackContextValue = {
+  feedbackActive: boolean;
   toast: (options: ToastOptions) => void;
   confirm: (options: ConfirmOptions) => Promise<boolean>;
   error: (options: ErrorOptions) => void;
@@ -65,7 +66,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
   }, []);
   const toast = useCallback((options: ToastOptions) => {
     const id = ++nextToast.current;
-    setToasts((current) => [...current.slice(-2), { ...options, id }]);
+    setToasts((current) => [...current, { ...options, id }]);
   }, []);
 
   const settleConfirm = useCallback((value: boolean) => {
@@ -90,16 +91,27 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
     setErrorState(options);
   }, []);
 
+  const modalActive = Boolean(confirmState || errorState || successState);
+  const activeToast = toasts[0];
+  const feedbackActive = modalActive || Boolean(activeToast);
   const value = useMemo(
-    () => ({ confirm, success, error, toast }),
-    [confirm, success, error, toast],
+    () => ({ confirm, success, error, toast, feedbackActive }),
+    [confirm, success, error, toast, feedbackActive],
   );
 
   return (
     <FeedbackContext.Provider value={value}>
       {children}
       <div aria-label="Updates" className="pointer-events-none fixed inset-x-3 bottom-[calc(6.5rem+env(safe-area-inset-bottom))] z-[300] mx-auto flex max-w-md flex-col gap-2 sm:left-auto sm:right-6 sm:bottom-6 sm:w-[min(26rem,calc(100vw-3rem))]">
-        {toasts.map((item) => <div className="pointer-events-auto" key={item.id}><FeedbackToast {...item} onClose={() => setToasts((current) => current.filter((entry) => entry.id !== item.id))} onError={() => error({ title: "Couldn’t undo that change", description: "Check your connection and try Undo again." })} /></div>)}
+        {activeToast && !modalActive ? (
+          <div className="pointer-events-auto" key={activeToast.id}>
+            <FeedbackToast
+              {...activeToast}
+              onClose={() => setToasts(current => current.filter(item => item.id !== activeToast.id))}
+              onError={() => error({ title: "Couldn’t undo that change", description: "Check your connection and try Undo again." })}
+            />
+          </div>
+        ) : null}
       </div>
 
       {confirmState ? (
@@ -113,7 +125,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
         />
       ) : null}
 
-      {successState ? (
+      {successState && !confirmState && !errorState ? (
         <SuccessModal
           actionLabel={successState.actionLabel}
           autoCloseMs={successState.autoCloseMs}
@@ -124,7 +136,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
         />
       ) : null}
 
-      {errorState ? (
+      {errorState && !confirmState ? (
         <AppModal
           accent="peach"
           description={errorState.description}

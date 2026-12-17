@@ -17,6 +17,7 @@ export async function notifyCleanerDayOf(input: {
   /** A calendar update to attach to the email (e.g. the visit moved). */
   calendar?: CalendarRequest;
   cleanerId: string;
+  inAppType?: "booking_updated";
   title: string;
 }) {
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://www.mundoria.co.uk";
@@ -39,7 +40,7 @@ export async function notifyCleanerDayOf(input: {
   await Promise.all([
     sendPushNotification(input.cleanerId, input.title, input.body, {
       booking_id: input.bookingId,
-    }).catch(() => undefined),
+    }, input.inAppType).catch(() => undefined),
     profile?.email && prefs.email !== false
       ? sendBrandedEmail({
           calendar: input.calendar ?? false,

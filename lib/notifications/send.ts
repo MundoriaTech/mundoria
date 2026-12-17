@@ -111,6 +111,7 @@ export async function sendPushNotification(
   title: string,
   body: string,
   data: Record<string, unknown> = {},
+  inAppType: "push" | "booking_updated" = "push",
 ) {
   const admin = createAdminClient();
   const { data: profile } = await admin
@@ -122,7 +123,7 @@ export async function sendPushNotification(
     | { push?: boolean }
     | undefined;
 
-  await createInAppNotification(userId, "push", title, body, data);
+  await createInAppNotification(userId, inAppType, title, body, data);
   if (preferences?.push === false) {
     await logDelivery({
       channel: "push",

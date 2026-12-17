@@ -1,4 +1,4 @@
-import { notificationCache } from "@/lib/ui/notification-cache";
+import { clearNotificationCache } from "@/lib/ui/notification-cache";
 
 /**
  * Browser-stored data that belongs to the signed-in person. Cleared on sign
@@ -15,7 +15,7 @@ const PERSONAL_KEYS = [
 
 export function clearPersonalBrowserData() {
   if (typeof window === "undefined") return;
-  notificationCache.clear();
+  clearNotificationCache();
   window.dispatchEvent(new Event("mundoria:personal-data-cleared"));
   for (const key of PERSONAL_KEYS) {
     try {

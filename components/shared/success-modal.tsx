@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef } from "react";
 
 import { AppModal } from "@/components/shared/app-modal";
 import { Button } from "@/components/ui/button";
@@ -44,7 +44,7 @@ function pickTidbit(kind: SuccessKind, note?: string) {
 
 export function SuccessModal({
   actionLabel = "Got it",
-  autoCloseMs = 2500,
+  autoCloseMs = 3000,
   kind = "done",
   note,
   onClose,
@@ -57,31 +57,16 @@ export function SuccessModal({
   onClose: () => void;
   title: string;
 }) {
-  const [paused, setPaused] = useState(false);
   const tidbit = useRef(pickTidbit(kind, note)).current;
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
-
-  useEffect(() => {
-    if (autoCloseMs === false || paused) return;
-    const id = window.setTimeout(() => onCloseRef.current(), autoCloseMs);
-    return () => window.clearTimeout(id);
-  }, [autoCloseMs, paused]);
-
   return (
     <AppModal
       accent="peach"
+      autoCloseMs={autoCloseMs}
       description={tidbit}
       onClose={onClose}
       title={title}
     >
-      <div
-        className="mt-6 flex justify-end"
-        onBlur={() => setPaused(false)}
-        onFocus={() => setPaused(true)}
-        onMouseEnter={() => setPaused(true)}
-        onMouseLeave={() => setPaused(false)}
-      >
+      <div className="mt-6 flex justify-end">
         <Button
           className="min-h-11 w-full bg-[#ffc79f] font-semibold text-[#221f50] hover:bg-[#ffd4b8] sm:w-auto"
           onClick={onClose}

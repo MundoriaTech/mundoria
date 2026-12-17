@@ -233,6 +233,7 @@ export async function applyBookingEdit({
       : null,
     booking.cleaner_id && cleanerChanges.length && !plan.cleanerMustReconfirm
       ? notifyCleanerDayOf({
+          inAppType: "booking_updated",
           body: cleanerBody,
           bookingId: booking.id,
           calendar: whenOrWhereChanged

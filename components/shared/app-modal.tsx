@@ -11,11 +11,13 @@ import {
 import { createPortal } from "react-dom";
 
 import { cn } from "@/lib/utils";
+import { useAutoDismiss } from "@/hooks/use-auto-dismiss";
 import { useDialogFocus } from "@/hooks/use-dialog-focus";
 import { useSwipeDismiss } from "@/hooks/use-swipe-dismiss";
 
 export function AppModal({
   accent = "none",
+  autoCloseMs = false,
   backdrop = "dim",
   children,
   className,
@@ -27,6 +29,7 @@ export function AppModal({
   showClose = true,
   title,
 }: {
+  autoCloseMs?: number | false;
   accent?: "none" | "peach" | "destructive";
   /** `dim`, soft dark scrim. `blur`, page blur only, no overlay tint. */
   backdrop?: "dim" | "blur";
@@ -44,6 +47,7 @@ export function AppModal({
   const descriptionId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
   const [mounted, setMounted] = useState(false);
+  const { interactions, fading } = useAutoDismiss(mounted ? autoCloseMs : false, onClose, closeDisabled);
   useDialogFocus(panelRef, mounted, onClose, closeDisabled);
   const swipe = useSwipeDismiss(panelRef, onClose, closeDisabled || !dismissOnOverlay);
 
@@ -55,6 +59,7 @@ export function AppModal({
 
   return createPortal(
     <div
+      style={fading ? { opacity: 0, transition: "opacity 180ms ease-out" } : undefined}
       className={cn(
         "visible-viewport fixed z-[200] flex items-end justify-center p-0 sm:items-center sm:p-4",
         backdrop === "blur"
@@ -82,6 +87,7 @@ export function AppModal({
           "pb-[env(safe-area-inset-bottom)] sm:pb-0",
           className,
         )}
+        {...interactions}
         ref={panelRef}
         style={swipe.style}
         tabIndex={-1}

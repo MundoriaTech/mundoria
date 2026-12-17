@@ -171,6 +171,7 @@ export async function PATCH(request: Request, { params }: { params: { id: string
       .filter((row) => row.cleaner_id)
       .map((row) =>
         notifyCleanerDayOf({
+          inAppType: "booking_updated",
           body: `The address for this job has been corrected. It's now ${after} (was ${before}).`,
           bookingId: row.id,
           cleanerId: row.cleaner_id as string,

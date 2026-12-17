@@ -16,18 +16,15 @@ import { createPortal } from "react-dom";
 import { useDialogFocus } from "@/hooks/use-dialog-focus";
 import { useSwipeDismiss } from "@/hooks/use-swipe-dismiss";
 import { EmptyState } from "@/components/shared/empty-state";
+import { FeedbackToast } from "@/components/shared/feedback-toast";
 import { useFeedback } from "@/components/shared/feedback-provider";
 import { Button } from "@/components/ui/button";
 import { createBrowserClient } from "@/lib/supabase/client";
-import { notificationCache, cachedNotifications } from "@/lib/ui/notification-cache";
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
+import { notificationCache, cachedNotifications, rememberPreview, shownPreviews } from "@/lib/ui/notification-cache";
+import { bellItems, nextPopup, popupDuration, type BellItem } from "@/lib/ui/notification-popups";
 import { cn } from "@/lib/utils";
 import type { Notification } from "@/types/customer";
-
-/**
- * One-off updates shown as a pop-up once, then dismissed, instead of sitting
- * in the notification list.
- */
-const POPUP_TYPES = new Set(["cleaner_changed", "booking_updated"]);
 
 export function NotificationBell(props: { initialNotifications?: Notification[]; userId: string }) {
   return <UserNotificationBell key={props.userId} {...props} />;
@@ -45,7 +42,7 @@ function UserNotificationBell({
   );
   const pathname = usePathname();
   const [loading, setLoading] = useState(!initialNotifications && !cachedNotifications(userId));
-  const { toast, error: showError } = useFeedback();
+  const { feedbackActive, toast, error: showError } = useFeedback();
   const revision = useRef(0);
   const cleared = useRef(false);
   const pendingReads = useRef(new Set<string>());
@@ -57,28 +54,33 @@ function UserNotificationBell({
   const panelRef = useRef<HTMLDivElement>(null);
   useDialogFocus(panelRef, open && mounted, () => setOpen(false));
   const swipe = useSwipeDismiss(panelRef, () => setOpen(false), isDesktop);
-  const listed = useMemo(
-    () => notifications.filter((notification) => !POPUP_TYPES.has(notification.type)),
-    [notifications],
-  );
-  const popups = useMemo(
-    () =>
-      notifications.filter(
-        (notification) => POPUP_TYPES.has(notification.type) && !notification.is_read,
-      ),
-    [notifications],
-  );
-  const unreadCount = useMemo(
-    () => listed.filter((notification) => !notification.is_read).length,
-    [listed],
-  );
+  const listed = useMemo(() => bellItems(notifications), [notifications]);
+  const unreadCount = listed.filter(item => !item.is_read).length;
+  const live = useRef(new Set<string>());
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const active = listed.find(item => item.id === activeId && !item.is_read);
 
-  async function dismissPopups() {
-    await updateRead(popups.filter((item) => !item.is_read).map((item) => item.id));
-  }
+  useEffect(() => {
+    if (!mounted || loading || cleared.current || open || feedbackActive || active) return;
+    const showNext = () => {
+      if (document.hidden || cleared.current) return;
+      const next = nextPopup(listed, live.current, shownPreviews(userId));
+      if (next) {
+        rememberPreview(userId, next.id);
+        live.current.delete(next.id);
+        setActiveId(next.id);
+      } else if (activeId) {
+        setActiveId(null);
+      }
+    };
+    showNext();
+    document.addEventListener("visibilitychange", showNext);
+    return () => document.removeEventListener("visibilitychange", showNext);
+  }, [active, activeId, feedbackActive, listed, loading, mounted, open, userId]);
 
-  async function updateRead(ids: string[]) {
-    const targets = ids.filter((id) => !pendingReads.current.has(id));
+  async function updateRead(ids: string[], offerUndo = true) {
+    const unread = new Set(notifications.filter(item => !item.is_read).map(item => item.id));
+    const targets = ids.filter((id) => unread.has(id) && !pendingReads.current.has(id));
     if (!targets.length) return;
     targets.forEach((id) => pendingReads.current.add(id));
     revision.current++;
@@ -87,6 +89,7 @@ function UserNotificationBell({
       const { error } = await createBrowserClient().from("notifications").update({ is_read: true }).eq("user_id", userId).in("id", targets);
       if (cleared.current) return;
       if (error) throw error;
+      if (!offerUndo) return;
       toast({ title: targets.length === 1 ? "Notification marked as read" : "Notifications marked as read", onUndo: async () => {
         revision.current++;
         const { error: undoError } = await createBrowserClient().from("notifications").update({ is_read: false }).eq("user_id", userId).in("id", targets);
@@ -121,15 +124,32 @@ function UserNotificationBell({
       fetching = true;
       const version = revision.current;
       try {
-        const { data, error } = await createBrowserClient().from("notifications").select("*").eq("user_id", userId).order("created_at", { ascending: false }).limit(10);
-        if (!disposed && !error && version === revision.current) setNotifications((data as Notification[] | null) ?? []);
+        const client = createBrowserClient();
+        const { data, error } = await client.from("notifications").select("*").eq("user_id", userId)
+          .order("created_at", { ascending: false }).limit(10);
+        if (disposed || error || version !== revision.current) return;
+        const recent = (data ?? []) as Notification[];
+        // Keep unread updates accessible after they leave the ten most recent rows.
+        if (recent.length === 10) {
+          const older = await fetchAllRows((from, to) =>
+            client.from("notifications").select("*").eq("user_id", userId).eq("is_read", false)
+              .lte("created_at", recent[9].created_at)
+              .order("created_at", { ascending: false }).order("id").range(from, to),
+          );
+          if (disposed || version !== revision.current) return;
+          const recentIds = new Set(recent.map(item => item.id));
+          const extra = older.error ? (cachedNotifications(userId) ?? []).filter(item => !item.is_read) : older.data;
+          setNotifications([...recent, ...extra.filter(item => !recentIds.has(item.id))]);
+        } else {
+          setNotifications(recent);
+        }
       } catch {
         // Keep the cached list when offline; focus/online will retry.
       } finally { fetching = false; if (!disposed) setLoading(false); }
     }
     void refresh();
     const focus = () => { void refresh(); };
-    const clear = () => { cleared.current = true; revision.current++; notificationCache.clear(); setNotifications([]); setOpen(false); };
+    const clear = () => { live.current.clear(); setActiveId(null); cleared.current = true; revision.current++; notificationCache.clear(); setNotifications([]); setOpen(false); };
     window.addEventListener("focus", focus);
     window.addEventListener("online", focus);
     window.addEventListener("mundoria:personal-data-cleared", clear);
@@ -175,9 +195,12 @@ function UserNotificationBell({
           if (cleared.current) return;
           revision.current++;
           if (payload.eventType === "INSERT") {
-            setNotifications((current) =>
-              [payload.new as Notification, ...current].slice(0, 10),
-            );
+            const incoming = payload.new as Notification;
+            if (incoming.user_id !== userId) return;
+            if (!incoming.is_read && incoming.type !== "push") live.current.add(incoming.id);
+            setNotifications(current => [
+              incoming, ...current.filter(item => item.id !== incoming.id),
+            ].filter((item, index) => index < 10 || !item.is_read));
           } else if (payload.eventType === "UPDATE") {
             setNotifications((current) =>
               current.map((notification) =>
@@ -259,20 +282,20 @@ function UserNotificationBell({
     };
   }, [open]);
 
-  async function markRead(notification: Notification) {
-    if (!notification.is_read) await updateRead([notification.id]);
+  async function markRead(notification: BellItem) {
+    if (!notification.is_read) await updateRead(notification.ids);
   }
 
   async function markAllRead() {
-    await updateRead(listed.filter((item) => !item.is_read).map((item) => item.id));
+    await updateRead(notifications.filter((item) => !item.is_read).map((item) => item.id));
   }
 
   function notificationHref(notification: Notification) {
     const bookingId =
-      typeof notification.data.booking_id === "string"
+      typeof notification.data?.booking_id === "string"
         ? notification.data.booking_id
         : null;
-    if (typeof notification.data.href === "string") return notification.data.href;
+    if (typeof notification.data?.href === "string") return notification.data.href;
     if (!bookingId) return null;
     if (pathname.startsWith("/admin")) return `/admin/booking/${bookingId}`;
     if (pathname.startsWith("/cleaner")) return `/cleaner/job/${bookingId}`;
@@ -413,7 +436,10 @@ function UserNotificationBell({
         aria-haspopup="dialog"
         aria-label="Notifications"
         className="relative h-11 w-11"
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => {
+          setActiveId(null);
+          setOpen((value) => !value);
+        }}
         ref={triggerRef}
         size="icon"
         type="button"
@@ -427,32 +453,20 @@ function UserNotificationBell({
         ) : null}
       </Button>
       {panel}
-      {mounted && popups[0]
+      {mounted && active && !open && !feedbackActive
         ? createPortal(
-            <div
-              aria-live="polite"
-              className="fixed inset-x-4 bottom-4 z-[60] mx-auto max-w-md rounded-2xl border border-border bg-background p-4 shadow-xl sm:inset-x-auto sm:right-6 sm:mx-0"
-              role="status"
-            >
-              <div className="flex items-start gap-3">
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-semibold text-foreground">{popups[0].title}</p>
-                  <p className="mt-1 text-sm leading-6 text-muted-foreground">{popups[0].body}</p>
-                </div>
-                <button
-                  aria-label="Dismiss"
-                  className="rounded-full p-1 text-muted-foreground hover:bg-muted"
-                  onClick={() => void dismissPopups()}
-                  type="button"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-              <div className="mt-3 flex justify-end">
-                <Button onClick={() => void dismissPopups()} size="sm" type="button">
-                  Got it
-                </Button>
-              </div>
+            <div className="fixed inset-x-3 bottom-[calc(6.5rem+env(safe-area-inset-bottom))] z-[60] mx-auto max-w-md sm:bottom-6 sm:left-auto sm:right-6 sm:w-[min(26rem,calc(100vw-3rem))]">
+              <FeedbackToast
+                key={active.id}
+                title={active.title}
+                note={active.body}
+                durationMs={popupDuration(active)}
+                onClose={() => setActiveId(null)}
+                onAcknowledge={() => {
+                  setActiveId(null);
+                  void updateRead(active.ids, false);
+                }}
+              />
             </div>,
             document.body,
           )
