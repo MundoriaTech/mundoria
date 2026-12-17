@@ -11,6 +11,7 @@ import { buildPageMetadata } from "@/lib/seo/site";
 export const metadata: Metadata = buildPageMetadata({
   description:
     "Book 2 hours or more and get an extra hour of regular cleaning free. Get a quote and use MUN1H at checkout.",
+  image: "/images/brand/mundoria-share.png",
   noIndex: true,
   path: "/book-2-get-1-free",
   title: "Your Next Hour Is on Us | Mundoria",
