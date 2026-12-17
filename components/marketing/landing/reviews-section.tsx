@@ -47,11 +47,11 @@ const MOTION_CLASS: Record<
   },
 };
 
-function QuoteMark({ className }: { className?: string }) {
+export function QuoteMark() {
   return (
     <svg
       aria-hidden
-      className={cn("text-[#6a45b8]", className)}
+      className="mb-5 h-10 w-14 text-[#6a45b8] sm:h-12 sm:w-[4.25rem]"
       fill="currentColor"
       height="48"
       viewBox="0 0 64 48"
@@ -146,17 +146,17 @@ function ReviewOriginalLink({ review }: { review: LandingReview }) {
   return review.reviewUrl ? <a className="mt-2 inline-block text-xs underline text-[#5a5470]" href={review.reviewUrl} rel="noopener noreferrer" target="_blank">View on {review.source === "google" ? "Google Maps" : "Trustpilot"}</a> : null;
 }
 
-export function FeaturedReview({ className, plainSource, review }: {
+export function FeaturedReview({ className, paired, review }: {
   className?: string;
-  plainSource?: boolean;
+  paired?: boolean;
   review: LandingReview;
 }) {
   return (
     <div className={className ?? "max-w-xl"}>
-      <QuoteMark className="h-10 w-14 sm:h-12 sm:w-[4.25rem]" />
-      <div className="mt-5 flex flex-wrap items-center gap-3">
+      {!paired && <QuoteMark />}
+      <div className="flex flex-wrap items-center gap-3">
         <ReviewStars score={review.rating} />
-        <SourceBadge plain={plainSource} review={review} />
+        <SourceBadge plain={paired} review={review} />
       </div>
       {review.title ? <p className="mt-3 font-semibold text-[#1c133b]">{review.title}</p> : null}
       <p className="mt-3 text-[1.15rem] font-medium leading-[1.45] tracking-[-0.015em] text-[#1c133b] sm:text-[1.35rem] sm:leading-[1.4]">

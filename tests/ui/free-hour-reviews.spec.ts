@@ -25,10 +25,13 @@ for (const width of [390, 1280]) {
     const first = slides.first();
     await carousel.scrollIntoViewIfNeeded();
     await expect(first.getByRole("article")).toHaveCount(2);
+    const doubleQuote = 'svg[viewBox="0 0 64 48"]';
+    await expect(first.locator(doubleQuote)).toHaveCount(1);
+    await expect(first.locator(doubleQuote)).toBeVisible();
     for (const review of await first.getByRole("article").all()) {
       await expect(review).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
       await expect(review).toHaveCSS("border-width", "0px");
-      await expect(review.locator(":scope > div > svg")).toBeVisible();
+      await expect(review.locator(doubleQuote)).toHaveCount(0);
     }
     const [a, b] = await first.getByRole("article").evaluateAll((items) =>
       items.map((item) => item.getBoundingClientRect().toJSON()),
@@ -42,6 +45,7 @@ for (const width of [390, 1280]) {
     await carousel.getByRole("button", { name: "Next reviews" }).click();
     await expect(slides.nth(1)).toBeInViewport({ ratio: 0.9 });
     await expect(first).not.toBeInViewport();
+    await expect(slides.nth(1).locator(doubleQuote)).toHaveCount(1);
     await carousel.getByRole("button", { name: "Previous reviews" }).click();
     await expect(first).toBeInViewport({ ratio: 0.9 });
     await carousel.getByRole("button", { name: "Previous reviews" }).click();

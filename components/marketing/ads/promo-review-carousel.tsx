@@ -4,7 +4,7 @@ import { ArrowUpRight, BadgeCheck, ChevronLeft, ChevronRight, Star } from "lucid
 import { useEffect, useId, useRef, useState } from "react";
 
 import { GoogleMark } from "@/components/marketing/google-reviews-drawer";
-import { FeaturedReview, useLandingReviewSources } from "@/components/marketing/landing/reviews-section";
+import { FeaturedReview, QuoteMark, useLandingReviewSources } from "@/components/marketing/landing/reviews-section";
 import { freeHourReviews } from "@/lib/marketing/free-hour-reviews";
 import type { LandingReview } from "@/lib/marketing/landing-reviews";
 
@@ -205,16 +205,19 @@ function ReviewPairs({ reviews }: { reviews: LandingReview[] }) {
               aria-hidden={clone || undefined}
               aria-label={canRotate && !clone ? `${slide + 1} of ${count}` : undefined}
               aria-roledescription={canRotate ? "slide" : undefined}
-              className="grid min-w-0 flex-[0_0_100%] snap-start snap-always content-start gap-10 px-1 pb-2 md:grid-cols-2 lg:gap-16"
+              className="min-w-0 flex-[0_0_100%] snap-start snap-always px-1 pb-2"
               key={clone ? "loop" : slide}
               ref={clone ? (element) => { if (element) element.inert = true; } : undefined}
               role="group"
             >
-              {pair.map((review) => (
-                <article className="min-w-0" key={`${review.source}:${review.id}`}>
-                  <FeaturedReview className="max-w-none break-words" plainSource review={review} />
-                </article>
-              ))}
+              <QuoteMark />
+              <div className="grid gap-10 md:grid-cols-2 lg:gap-16">
+                {pair.map((review) => (
+                  <article className="min-w-0" key={`${review.source}:${review.id}`}>
+                    <FeaturedReview className="max-w-none break-words" paired review={review} />
+                  </article>
+                ))}
+              </div>
             </div>
           );
         })}
