@@ -131,6 +131,16 @@ class CustomerRepo {
     await api.post('/api/bookings/$id/confirm-payment');
   }
 
+  /// Opens the booking's PDF invoice in the browser, through a 10-minute
+  /// link the server signs for this customer (the browser can't send the
+  /// app's sign-in).
+  Future<void> openInvoice(String id) async {
+    final result = asMap(await api.post('/api/bookings/$id/invoice/link', <String, dynamic>{}));
+    final url = result['url'];
+    if (url is! String || url.isEmpty) throw MundoriaApiException('Your invoice isn’t ready yet.');
+    await openExternalUrl(url);
+  }
+
   /// Brings back a booking cancelled because the card hold failed: the
   /// customer approves a new hold in the Stripe sheet, then the server
   /// reinstates the visit (same flow as the website's restore page).

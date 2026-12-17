@@ -7,6 +7,7 @@ import { documentFilename } from "@/lib/finance-docs/access";
 import { issueBookingDocuments, type FinancialDocument } from "@/lib/finance-docs/issue";
 import { renderFinancialDocumentPdf } from "@/lib/finance-docs/pdf";
 import { buildBookingInvoicePdf, type InvoiceLine } from "@/lib/invoices/booking-invoice-pdf";
+import { verifyInvoiceLink } from "@/lib/invoices/invoice-link";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getRequestUser } from "@/lib/supabase/request-client";
 
@@ -28,7 +29,11 @@ export async function GET(
   { params }: { params: { id: string } },
 ) {
   const { user } = await getRequestUser(request);
-  if (!user) {
+  // The app opens invoices in the browser with a short-lived signed link.
+  const userId =
+    user?.id ??
+    verifyInvoiceLink(params.id, new URL(request.url).searchParams.get("t"));
+  if (!userId) {
     return NextResponse.json({ error: "Sign in to download your invoice." }, { status: 401 });
   }
 
@@ -39,7 +44,7 @@ export async function GET(
       "id,customer_id,status,payment_status,service_type,is_recurring,scheduled_date,scheduled_start_time,estimated_duration_hours,amount_total,discount_pence,address:addresses(address_line_1,address_line_2,city,postcode),customer:profiles!bookings_customer_id_fkey(full_name,email)",
     )
     .eq("id", params.id)
-    .eq("customer_id", user.id)
+    .eq("customer_id", userId)
     .maybeSingle();
   if (!booking) {
     return NextResponse.json({ error: "Booking not found." }, { status: 404 });

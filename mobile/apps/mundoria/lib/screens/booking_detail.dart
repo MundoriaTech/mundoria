@@ -463,6 +463,13 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
       if (cleaner != null && d.tipPence == 0)
         MDetailRow(icon: Icons.volunteer_activism_outlined, title: 'Leave a tip for ${cleaner.first}', subtitle: '100% goes to your cleaner', onTap: () => _push(TipScreen(repo: widget.repo, detail: d))),
       MDetailRow(icon: Icons.receipt_long_outlined, title: 'Payment and receipt', onTap: () => _push(PaymentConfirmationScreen(repo: widget.repo, detail: d))),
+      if (d.stage == Stage.completed)
+        MDetailRow(
+          icon: Icons.picture_as_pdf_outlined,
+          title: 'Download invoice',
+          subtitle: 'Ready once payment is taken, usually the day after your clean',
+          onTap: _busy ? null : () => _run(() => widget.repo.openInvoice(d.id)),
+        ),
       if (d.canReport)
         MDetailRow(icon: Icons.report_gmailerrorred_rounded, title: 'Report an issue with your clean', onTap: () => _push(ReportIssueFlow(repo: widget.repo, detail: d))),
       if (d.openCases > 0)
