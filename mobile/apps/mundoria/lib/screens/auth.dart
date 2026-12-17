@@ -167,6 +167,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
   final _phone = TextEditingController();
   final _password = TextEditingController();
   final _referral = TextEditingController();
+  bool _marketing = false;
   bool _busy = false;
   String? _message;
   bool _sent = false;
@@ -192,8 +193,17 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
         role: 'customer',
         phone: _phone.text,
         referralCode: _referral.text,
+        marketingOptIn: _marketing,
       );
-      setState(() => _sent = true);
+      // Customer accounts work straight away (as on the website): sign in
+      // and let the app open the home screen.
+      final error = await widget.session.signIn(_email.text, _password.text);
+      if (!mounted) return;
+      if (error == null) {
+        Navigator.of(context).popUntil((route) => route.isFirst);
+      } else {
+        setState(() => _sent = true);
+      }
     } on MundoriaApiException catch (error) {
       setState(() => _message = error.message);
     } catch (error) {
@@ -228,6 +238,13 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
         MTextField(controller: _phone, label: 'Mobile number', keyboard: TextInputType.phone, autofill: const [AutofillHints.telephoneNumber]),
         MTextField(controller: _password, label: 'Password', obscure: true, autofill: const [AutofillHints.newPassword]),
         MTextField(controller: _referral, label: 'Referral code (optional)'),
+        CheckboxListTile(
+          contentPadding: EdgeInsets.zero,
+          controlAffinity: ListTileControlAffinity.leading,
+          value: _marketing,
+          onChanged: (value) => setState(() => _marketing = value ?? false),
+          title: const Text('I agree to receive Mundoria’s offers and news by email and SMS.', style: MT.body),
+        ),
         if (_message != null) MInfoBox(text: _message!, tone: MInfoTone.error),
       ],
     );

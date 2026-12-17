@@ -28,7 +28,10 @@ class MundoriaApi {
 
   Future<dynamic> delete(String path) => _send('DELETE', path);
 
-  Future<void> signUp({
+  /// Creates the account. Customers can sign in straight away; cleaners get
+  /// `requiresEmailOtp: true` and must enter the emailed code
+  /// ([verifySignupCode]) before the account exists.
+  Future<Map<String, dynamic>> signUp({
     required String fullName,
     required String email,
     required String password,
@@ -36,6 +39,7 @@ class MundoriaApi {
     String? phone,
     String? gender,
     String? referralCode,
+    bool marketingOptIn = false,
   }) async {
     final response = await http.post(
       Uri.parse('${MundoriaConfig.apiBase}/api/auth/signup'),
@@ -46,12 +50,43 @@ class MundoriaApi {
         'password': password,
         'phone': phone?.trim() ?? '',
         'role': role,
+        'marketing_opt_in': marketingOptIn,
         if (gender != null) 'gender': gender,
         if (referralCode != null && referralCode.trim().isNotEmpty)
           'referral_code': referralCode.trim(),
       }),
     );
     _throwIfNeeded(response);
+    return _jsonMap(response.body);
+  }
+
+  /// Cleaners: the 6-digit code from the sign-up email creates the account.
+  Future<void> verifySignupCode({required String email, required String code}) async {
+    final response = await http.post(
+      Uri.parse('${MundoriaConfig.apiBase}/api/auth/signup/verify-otp'),
+      headers: const {'content-type': 'application/json'},
+      body: jsonEncode({'email': email.trim(), 'code': code.trim()}),
+    );
+    _throwIfNeeded(response);
+  }
+
+  /// Cleaners: email a fresh sign-up code.
+  Future<void> resendSignupCode({required String email}) async {
+    final response = await http.post(
+      Uri.parse('${MundoriaConfig.apiBase}/api/auth/signup/resend-otp'),
+      headers: const {'content-type': 'application/json'},
+      body: jsonEncode({'email': email.trim()}),
+    );
+    _throwIfNeeded(response);
+  }
+
+  static Map<String, dynamic> _jsonMap(String body) {
+    try {
+      final decoded = jsonDecode(body);
+      return decoded is Map<String, dynamic> ? decoded : <String, dynamic>{};
+    } catch (_) {
+      return <String, dynamic>{};
+    }
   }
 
   /// Sends a Mundoria-branded password reset email via the web API (Resend).
