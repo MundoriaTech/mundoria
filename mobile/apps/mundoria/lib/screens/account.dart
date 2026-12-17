@@ -425,7 +425,7 @@ class _AddressEditorState extends State<AddressEditor> {
   late final _label = TextEditingController(text: asStr(widget.existing?['label']) ?? '');
   late final _line1 = TextEditingController(text: asStr(widget.existing?['address_line_1']) ?? '');
   late final _line2 = TextEditingController(text: asStr(widget.existing?['address_line_2']) ?? '');
-  late final _city = TextEditingController(text: asStr(widget.existing?['city']) ?? 'Birmingham');
+  late final _city = TextEditingController(text: asStr(widget.existing?['city']) ?? '');
   late final _postcode = TextEditingController(text: asStr(widget.existing?['postcode']) ?? '');
   late final _notes = TextEditingController(text: asStr(widget.existing?['special_requirements']) ?? '');
   late String _type = asStr(widget.existing?['property_type']) ?? 'house';

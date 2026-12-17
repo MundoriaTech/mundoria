@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:mundoria_core/mundoria_core.dart';
 
@@ -19,7 +21,7 @@ class BookingDraft {
   String? addressId;
   String line1 = '';
   String postcode = '';
-  String city = 'Birmingham';
+  String city = '';
   int bedrooms = 1;
   int bathrooms = 1;
   int officeAreas = 1;
@@ -149,7 +151,7 @@ class _BookingFlowState extends State<BookingFlow> {
     draft.addressId = '${row['id']}';
     draft.line1 = '${row['address_line_1'] ?? ''}';
     draft.postcode = '${row['postcode'] ?? ''}';
-    draft.city = '${row['city'] ?? 'Birmingham'}';
+    draft.city = '${row['city'] ?? ''}';
     draft.propertyType = '${row['property_type'] ?? draft.propertyType}';
     draft.bedrooms = asInt(row['num_bedrooms']).clamp(0, 12);
     draft.bathrooms = asInt(row['num_bathrooms']).clamp(0, 12);
@@ -241,7 +243,7 @@ class _BookingFlowState extends State<BookingFlow> {
       case _Step.rooms:
         return _RoomsStep(draft: draft, onNext: _next);
       case _Step.extras:
-        return _ExtrasStep(draft: draft, onNext: _next);
+        return _ExtrasStep(draft: draft, repo: widget.repo, onNext: _next);
       case _Step.supplies:
         return _SuppliesStep(draft: draft, onNext: _next);
       case _Step.pets:
@@ -323,6 +325,9 @@ class _AddressStepState extends State<_AddressStep> {
   late final _postcode = TextEditingController(text: widget.draft.addressId == null ? widget.draft.postcode : '');
   late final _city = TextEditingController(text: widget.draft.city);
   bool _typing = false;
+  Timer? _debounce;
+  int _lookup = 0;
+  List<Map<String, dynamic>> _suggestions = const [];
 
   @override
   void initState() {
@@ -330,8 +335,41 @@ class _AddressStepState extends State<_AddressStep> {
     _typing = widget.draft.addressId == null;
   }
 
+  /// Look up matching UK addresses a moment after the customer stops typing.
+  void _search(String text) {
+    setState(() {});
+    _debounce?.cancel();
+    final query = text.trim();
+    if (query.length < 3) {
+      _lookup++;
+      setState(() => _suggestions = const []);
+      return;
+    }
+    _debounce = Timer(const Duration(milliseconds: 300), () async {
+      final ticket = ++_lookup;
+      try {
+        final found = await widget.repo.lookupAddress(query);
+        if (mounted && ticket == _lookup) setState(() => _suggestions = found);
+      } catch (_) {
+        // Typing the address by hand still works.
+        if (mounted && ticket == _lookup) setState(() => _suggestions = const []);
+      }
+    });
+  }
+
+  void _pick(Map<String, dynamic> place) {
+    _debounce?.cancel();
+    _lookup++;
+    _line.text = '${place['line1'] ?? ''}';
+    _postcode.text = '${place['postcode'] ?? ''}';
+    final city = '${place['city'] ?? ''}';
+    if (city.isNotEmpty) _city.text = city;
+    setState(() => _suggestions = const []);
+  }
+
   @override
   void dispose() {
+    _debounce?.cancel();
     _line.dispose();
     _postcode.dispose();
     _city.dispose();
@@ -378,13 +416,21 @@ class _AddressStepState extends State<_AddressStep> {
           MTextField(
             controller: _line,
             label: 'Service address',
-            hint: 'House number and street',
+            hint: 'Start typing your address or postcode',
             prefixIcon: Icons.search_rounded,
-            onChanged: (_) => setState(() {}),
+            onChanged: _search,
           ),
+          for (final place in _suggestions)
+            MOptionCard(
+              title: '${place['line1']}',
+              subtitle: ['${place['city'] ?? ''}', '${place['postcode'] ?? ''}'].where((p) => p.isNotEmpty).join(' · '),
+              leading: const Icon(Icons.place_outlined, color: MC.purple),
+              selected: false,
+              onTap: () => _pick(place),
+            ),
           Row(
             children: [
-              Expanded(child: MTextField(controller: _postcode, label: 'Postcode', hint: 'B1 1AA', onChanged: (_) => setState(() {}))),
+              Expanded(child: MTextField(controller: _postcode, label: 'Postcode', hint: 'e.g. BS3 1AA', onChanged: (_) => setState(() {}))),
               const SizedBox(width: 12),
               Expanded(child: MTextField(controller: _city, label: 'City', onChanged: (_) => setState(() {}))),
             ],
@@ -445,9 +491,10 @@ class _RoomsStepState extends State<_RoomsStep> {
 // ---------------------------------------------------------------------------
 
 class _ExtrasStep extends StatefulWidget {
-  const _ExtrasStep({required this.draft, required this.onNext});
+  const _ExtrasStep({required this.draft, required this.repo, required this.onNext});
 
   final BookingDraft draft;
+  final CustomerRepo repo;
   final VoidCallback onNext;
 
   @override
@@ -455,6 +502,23 @@ class _ExtrasStep extends StatefulWidget {
 }
 
 class _ExtrasStepState extends State<_ExtrasStep> {
+  Map<String, int> _prices = const {};
+
+  @override
+  void initState() {
+    super.initState();
+    widget.repo.extraPrices().then((prices) {
+      if (mounted) setState(() => _prices = prices);
+    }).catchError((_) {});
+  }
+
+  /// Paid extras show their price; the others add time to the clean.
+  String _extraLabel(String id) {
+    final price = _prices[id] ?? 0;
+    if (price > 0) return '+${money(price)}';
+    return extraTaskHours.containsKey(id) ? '+30 min' : '+15 min';
+  }
+
   @override
   Widget build(BuildContext context) {
     final draft = widget.draft;
@@ -480,7 +544,7 @@ class _ExtrasStepState extends State<_ExtrasStep> {
               MArtTile(
                 art: option.art,
                 label: option.label,
-                subtitle: '+30 min',
+                subtitle: _extraLabel(option.id),
                 selected: draft.extras.contains(option.id),
                 onTap: () => setState(() {
                   draft.extras.contains(option.id) ? draft.extras.remove(option.id) : draft.extras.add(option.id);

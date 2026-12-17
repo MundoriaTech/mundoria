@@ -157,13 +157,6 @@ const serviceGroups = <ServiceGroup>[
         blurb: 'A full reset between guests, linen and all.',
       ),
       ServiceOption(
-        value: 'holiday_let',
-        label: 'Holiday let',
-        category: 'short_term_rental',
-        hours: 3,
-        blurb: 'Changeover cleans for holiday homes.',
-      ),
-      ServiceOption(
         value: 'serviced_accommodation',
         label: 'Serviced accommodation',
         category: 'short_term_rental',
@@ -208,10 +201,14 @@ const serviceGroups = <ServiceGroup>[
 ServiceGroup groupFor(String key) =>
     serviceGroups.firstWhere((group) => group.key == key, orElse: () => serviceGroups.first);
 
+/// Services the website no longer offers, rebooked as their closest match.
+const _retiredServices = {'holiday_let': 'airbnb_turnover', 'move_out': 'move_in'};
+
 ServiceOption? serviceFor(String value) {
+  final wanted = _retiredServices[value] ?? value;
   for (final group in serviceGroups) {
     for (final service in group.services) {
-      if (service.value == value) return service;
+      if (service.value == wanted) return service;
     }
   }
   return null;
