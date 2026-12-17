@@ -98,7 +98,11 @@ export function FreeHourPromoPage({ fromRate, reviews, googleRating }: {
               Hear from people who have booked with Mundoria.
             </p>
           </div>
-          <PromoReviewCarousel googleRating={googleRating} reviews={reviews} />
+          <PromoReviewCarousel
+            googleRating={googleRating}
+            previewTrustScore={process.env.VERCEL_ENV === "preview" || process.env.NODE_ENV === "development" ? 4.3 : undefined}
+            reviews={reviews}
+          />
         </div>
       </section>
 

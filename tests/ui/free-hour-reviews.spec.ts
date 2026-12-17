@@ -8,7 +8,9 @@ for (const width of [390, 1280]) {
     await page.goto("/book-2-get-1-free", { waitUntil: "domcontentloaded" });
     await page.getByRole("button", { name: "Reject optional cookies" }).click();
     const ratings = page.getByRole("list", { name: "Customer ratings" });
-    await expect(ratings.getByRole("link", { name: /Trustpilot/ })).toContainText("View reviews");
+    const trustpilot = ratings.getByRole("link", { name: /Trustpilot/ });
+    await expect(trustpilot).toContainText("4.3/5");
+    await expect(trustpilot).toContainText("View reviews");
     const carousel = page.getByRole("group", { name: "Customer reviews", exact: true });
     const slides = carousel.locator('[aria-roledescription="slide"]:not([aria-hidden])');
     const first = slides.first();

@@ -15,14 +15,17 @@ const GOOGLE_REVIEWS = "https://www.google.com/maps/place/Mundoria/@52.4908601,-
 const TRUSTPILOT_REVIEWS = "https://www.trustpilot.com/review/mundoria.co.uk#reviews";
 
 function Rating({ score, count }: { score?: number; count?: number }) {
-  if (!score || !count) return <span className="text-xs font-medium text-[#524096]">View reviews</span>;
+  const viewReviews = <span className="text-xs font-medium text-[#524096]">View reviews</span>;
+  if (!score) return viewReviews;
   return (
     <span className="flex flex-wrap items-center justify-end gap-x-2 gap-y-0.5 sm:justify-center">
       <span className="inline-flex items-center gap-1 font-bold tabular-nums text-[#1c133b]">
         <Star aria-hidden className="size-4 fill-[#c79c66] text-[#c79c66]" />
         {score.toFixed(1)}/5
       </span>
-      <span className="text-xs text-[#5a5470]">{count.toLocaleString("en-GB")} {count === 1 ? "review" : "reviews"}</span>
+      {count ? (
+        <span className="text-xs text-[#5a5470]">{count.toLocaleString("en-GB")} {count === 1 ? "review" : "reviews"}</span>
+      ) : viewReviews}
     </span>
   );
 }
@@ -30,9 +33,11 @@ function Rating({ score, count }: { score?: number; count?: number }) {
 export function PromoReviewCarousel({
   reviews: ownReviews,
   googleRating,
+  previewTrustScore,
 }: {
   reviews: LandingReview[];
   googleRating?: { rating: number; reviewCount: number };
+  previewTrustScore?: number;
 }) {
   const { reviews: publishedReviews, google, trustpilot, fromBookings } = useLandingReviewSources(ownReviews);
   const googleScore = google ?? googleRating;
@@ -43,7 +48,7 @@ export function PromoReviewCarousel({
   const average = rated.length ? rated.reduce((sum, score) => sum + score, 0) / rated.length : undefined;
   const sources = [
     { label: "Google", href: GOOGLE_REVIEWS, icon: <GoogleMark className="size-4" />, score: googleScore?.rating, count: googleScore?.reviewCount },
-    { label: "Trustpilot", href: TRUSTPILOT_REVIEWS, icon: <Star aria-hidden className="size-4 fill-[#00a87e] text-[#00a87e]" />, score: trustpilot?.trustScore, count: trustpilot?.reviewCount },
+    { label: "Trustpilot", href: TRUSTPILOT_REVIEWS, icon: <Star aria-hidden className="size-4 fill-[#00a87e] text-[#00a87e]" />, score: trustpilot?.trustScore ?? previewTrustScore, count: trustpilot?.reviewCount },
     { label: "Mundoria", icon: <BadgeCheck aria-hidden className="size-4 text-[#524096]" />, score: average, count: rated.length },
   ];
   // Keep the supplied reviews in order and alternate with the existing feeds.
