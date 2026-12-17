@@ -35,8 +35,13 @@ class BookingDraft {
   String? preferredCleanerId;
   String note = '';
   String promo = '';
+  /// Set from the server: this customer has the first-visit free hour.
+  bool freeHourLead = false;
 
   bool get repeats => pattern != null && pattern != 'one_off';
+
+  /// The free hour can apply to this service (regular home cleaning).
+  bool get freeHourService => service.category == 'residential' && service.schedule != ServiceSchedule.once;
 
   double get recommendedHours {
     if (service.isCommercial) {
@@ -113,6 +118,9 @@ class _BookingFlowState extends State<BookingFlow> {
   }
 
   Future<void> _loadSaved() async {
+    widget.repo.freeHourOfferEligible().then((eligible) {
+      if (mounted && eligible) setState(() => draft.freeHourLead = true);
+    }).catchError((_) => false);
     try {
       final results = await Future.wait([widget.repo.addresses(), widget.repo.previousCleaners()]);
       if (!mounted) return;
@@ -636,6 +644,13 @@ class _DurationStepState extends State<_DurationStep> {
           ],
         ),
         const SizedBox(height: 16),
+        if (draft.freeHourLead && draft.freeHourService)
+          MInfoBox(
+            tone: MInfoTone.success,
+            icon: Icons.card_giftcard_rounded,
+            title: hours >= 2 && hours <= 11 ? '1 hour free on your first visit' : 'Book 2–11 hours for a free hour',
+            text: 'Book a regular clean of 2 hours or more and your cleaner stays an extra hour on your first visit, free. You pay for the hours you choose.',
+          ),
         if (hours < recommended)
           const MInfoBox(
             tone: MInfoTone.warning,
@@ -860,6 +875,8 @@ class _ReviewStepState extends State<_ReviewStep> {
   int _setupFee = 0;
   int? _following;
   int _setupFeePerHour = 375;
+  int _offerHours = 0;
+  double? _firstVisitHours;
   String? _quoteError;
   bool _busy = false;
   String? _error;
@@ -916,6 +933,9 @@ class _ReviewStepState extends State<_ReviewStep> {
       _setupFee = asInt(quote['setupFeePence']);
       _following = quote['followingAmount'] == null ? null : asInt(quote['followingAmount']);
       _setupFeePerHour = asInt(quote['setupFeePerHourPence']) > 0 ? asInt(quote['setupFeePerHourPence']) : 375;
+      _offerHours = asInt(quote['offerFreeHours']);
+      final visit = quote['firstVisitHours'];
+      _firstVisitHours = visit is num ? visit.toDouble() : null;
       _quoteError = null;
     });
   }
@@ -1007,6 +1027,16 @@ class _ReviewStepState extends State<_ReviewStep> {
                         ),
                       ],
                     ),
+                    if (_offerHours > 0) ...[
+                      const SizedBox(height: 12),
+                      MInfoBox(
+                        tone: MInfoTone.success,
+                        icon: Icons.card_giftcard_rounded,
+                        title: '$_offerHours hour free (first visit)',
+                        text: 'Your first visit is ${hoursLabel(_firstVisitHours ?? hours + _offerHours)} on site and includes $_offerHours extra hour free. '
+                            'You pay for the hours you chose; the cleaner stays for the extra hour.',
+                      ),
+                    ],
                     const Divider(height: 24),
                     MDetailRow(icon: Icons.place_outlined, title: draft.propertyType == 'flat' ? 'Flat' : 'Home', subtitle: '${draft.line1}, ${draft.city}', onTap: () => widget.onEdit(_Step.address)),
                     MDetailRow(

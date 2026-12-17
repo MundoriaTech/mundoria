@@ -281,6 +281,11 @@ export async function POST(request: Request) {
           ? priceWithGift(0, selectedDates[0]).totalPence
           : baseAmount
         : null,
+      // First visit free hour: the cleaner stays this many extra hours on
+      // the first visit; the customer pays for the hours they chose.
+      offerFreeHours: offer?.freeHours ?? 0,
+      firstVisitHours: breakdown.visitHours,
+      percentOffer: usePercentOffer,
       setupFeeHours: setupFeePence > 0 ? breakdown.siteHours : 0,
       setupFeePence,
       setupFeePerHourPence: SETUP_FEE_PER_HOUR_PENCE,

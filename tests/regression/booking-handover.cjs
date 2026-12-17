@@ -1193,6 +1193,7 @@ await check('RECURRING-DATES-01', 'Book regular cleaning on two hand-picked date
       root.estimated_duration_hours === 3 && root.offer_free_hours === 1 && root.recurrence_pattern === 'custom' &&
       second.estimated_duration_hours === 2 && third.estimated_duration_hours === 2 &&
       estimate.ok && estimateBody.amount === root.amount_total && estimateBody.followingAmount === second.amount_total &&
+      estimateBody.offerFreeHours === 1 && estimateBody.firstVisitHours === 3 &&
       !rolled && JSON.stringify(dates) === JSON.stringify(['2027-01-15','2027-01-23','2027-02-01']),
   };
 });

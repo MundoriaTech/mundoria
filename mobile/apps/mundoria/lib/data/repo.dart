@@ -159,6 +159,13 @@ class CustomerRepo {
     await session.client.from('addresses').delete().eq('id', id).eq('customer_id', _uid);
   }
 
+  /// Whether this customer has the first-visit free hour waiting (callback
+  /// leads from the free-hour page and pop-up). Same check as the website.
+  Future<bool> freeHourOfferEligible() async {
+    final result = asMap(await api.get('/api/bookings/first-visit-offer'));
+    return result['eligible'] == true;
+  }
+
   /// Null when the account can be deleted now, otherwise the reason it can't.
   Future<String?> accountDeletionBlocker() async {
     final result = asMap(await api.get('/api/account/delete'));
