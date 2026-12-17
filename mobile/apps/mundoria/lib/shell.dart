@@ -5,9 +5,11 @@ import 'package:mundoria_core/mundoria_core.dart';
 
 import 'data/repo.dart';
 import 'screens/account.dart';
+import 'screens/booking_detail.dart';
 import 'screens/bookings.dart';
 import 'screens/home.dart';
 import 'screens/messages.dart';
+import 'screens/support.dart';
 import 'ui/widgets.dart';
 
 /// The four tabs from the Figma "Navigation / Bottom tabs" component:
@@ -27,6 +29,47 @@ class CustomerShellState extends State<CustomerShell> {
   late final CustomerRepo repo = CustomerRepo(widget.session);
   int _index = 0;
   final _keys = List.generate(4, (_) => UniqueKey());
+
+  @override
+  void initState() {
+    super.initState();
+    pushTapped.addListener(_openPush);
+    // A tap that opened the app arrives before this screen exists.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _openPush());
+  }
+
+  @override
+  void dispose() {
+    pushTapped.removeListener(_openPush);
+    super.dispose();
+  }
+
+  static final _uuid = RegExp(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}', caseSensitive: false);
+
+  /// Opens what a tapped push notification is about, the same way as the
+  /// Notifications list: a support case, a booking's messages, or a booking.
+  void _openPush() {
+    final data = pushTapped.value;
+    if (data == null || !mounted) return;
+    pushTapped.value = null;
+    String? text(String key) {
+      final value = data[key];
+      return value is String && value.isNotEmpty ? value : null;
+    }
+
+    final link = text('link') ?? text('actionUrl') ?? text('bookingUrl') ?? text('url') ?? '';
+    final disputeId = text('dispute_id') ?? text('disputeId');
+    final bookingId = text('booking_id') ?? text('bookingId') ?? _uuid.firstMatch(link)?.group(0);
+    final Widget? screen = disputeId != null
+        ? CaseScreen(repo: repo, caseId: disputeId)
+        : bookingId == null
+            ? null
+            : link.contains('/messages')
+                ? ConversationScreen(repo: repo, bookingId: bookingId)
+                : BookingDetailScreen(repo: repo, bookingId: bookingId);
+    if (screen == null) return;
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
+  }
 
   void goTo(int index, {bool refresh = false}) {
     setState(() {
