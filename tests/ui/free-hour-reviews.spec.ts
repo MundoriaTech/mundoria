@@ -25,6 +25,11 @@ for (const width of [390, 1280]) {
     const first = slides.first();
     await carousel.scrollIntoViewIfNeeded();
     await expect(first.getByRole("article")).toHaveCount(2);
+    for (const review of await first.getByRole("article").all()) {
+      await expect(review).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      await expect(review).toHaveCSS("border-width", "0px");
+      await expect(review.locator(":scope > div > svg")).toBeVisible();
+    }
     const [a, b] = await first.getByRole("article").evaluateAll((items) =>
       items.map((item) => item.getBoundingClientRect().toJSON()),
     );

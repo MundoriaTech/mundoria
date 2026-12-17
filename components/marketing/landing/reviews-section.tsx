@@ -93,27 +93,28 @@ function ReviewStars({ score }: { score: number | null | undefined }) {
   );
 }
 
-function SourceBadge({ review }: { review: LandingReview }) {
+function SourceBadge({ review, plain }: { review: LandingReview; plain?: boolean }) {
+  const style = plain ? "text-xs font-medium text-[#524096]" : "rounded-full px-2.5 py-1 text-xs";
   if (review.source === "customer") {
     return (
-      <span className="rounded-full bg-[#f3eef8] px-2.5 py-1 text-xs font-medium text-[#524096]">
+      <span className={cn(style, "font-medium text-[#524096]", !plain && "bg-[#f3eef8]")}>
         Mundoria customer
       </span>
     );
   }
   if (review.source === "trustpilot") {
-    return <span className="inline-flex items-center gap-1.5 rounded-full border border-[#e8eaed] bg-white px-2.5 py-1 text-xs"><TrustpilotMark /></span>;
+    return <span className={cn(style, "inline-flex items-center gap-1.5", !plain && "border border-[#e8eaed] bg-white")}><TrustpilotMark /></span>;
   }
   if (review.source === "google") {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-full border border-[#e8eaed] bg-white px-2.5 py-1 text-xs font-medium text-[#3c4043]">
+      <span className={cn(style, "inline-flex items-center gap-1.5 font-medium text-[#3c4043]", !plain && "border border-[#e8eaed] bg-white")}>
         <GoogleMark className="h-3.5 w-3.5" />
         Google Maps
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full bg-[#f3eef8] px-2.5 py-1 text-xs font-medium text-[#524096]">
+    <span className={cn(style, "inline-flex items-center gap-1.5 font-medium text-[#524096]", !plain && "bg-[#f3eef8]")}>
       <BadgeCheck aria-hidden className="h-3.5 w-3.5" strokeWidth={2} />
       Verified Mundoria booking
     </span>
@@ -145,13 +146,17 @@ function ReviewOriginalLink({ review }: { review: LandingReview }) {
   return review.reviewUrl ? <a className="mt-2 inline-block text-xs underline text-[#5a5470]" href={review.reviewUrl} rel="noopener noreferrer" target="_blank">View on {review.source === "google" ? "Google Maps" : "Trustpilot"}</a> : null;
 }
 
-export function FeaturedReview({ className, review }: { className?: string; review: LandingReview }) {
+export function FeaturedReview({ className, plainSource, review }: {
+  className?: string;
+  plainSource?: boolean;
+  review: LandingReview;
+}) {
   return (
     <div className={className ?? "max-w-xl"}>
       <QuoteMark className="h-10 w-14 sm:h-12 sm:w-[4.25rem]" />
       <div className="mt-5 flex flex-wrap items-center gap-3">
         <ReviewStars score={review.rating} />
-        <SourceBadge review={review} />
+        <SourceBadge plain={plainSource} review={review} />
       </div>
       {review.title ? <p className="mt-3 font-semibold text-[#1c133b]">{review.title}</p> : null}
       <p className="mt-3 text-[1.15rem] font-medium leading-[1.45] tracking-[-0.015em] text-[#1c133b] sm:text-[1.35rem] sm:leading-[1.4]">
@@ -166,7 +171,7 @@ export function FeaturedReview({ className, review }: { className?: string; revi
   );
 }
 
-export function StackedReview({
+function StackedReview({
   review,
   showRule,
 }: {

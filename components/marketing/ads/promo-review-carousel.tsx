@@ -4,7 +4,7 @@ import { ArrowUpRight, BadgeCheck, ChevronLeft, ChevronRight, Star } from "lucid
 import { useEffect, useId, useRef, useState } from "react";
 
 import { GoogleMark } from "@/components/marketing/google-reviews-drawer";
-import { StackedReview, useLandingReviewSources } from "@/components/marketing/landing/reviews-section";
+import { FeaturedReview, useLandingReviewSources } from "@/components/marketing/landing/reviews-section";
 import { freeHourReviews } from "@/lib/marketing/free-hour-reviews";
 import type { LandingReview } from "@/lib/marketing/landing-reviews";
 
@@ -42,7 +42,7 @@ export function PromoReviewCarousel({
   }
   return (
     <>
-      <ul aria-label="Customer ratings" className="mx-auto mt-5 grid max-w-[35.5rem] grid-cols-3 divide-x divide-[#e4e1ea] overflow-hidden rounded-[.9rem] border border-[#e4e1ea] text-[#1c133b]">
+      <ul aria-label="Customer ratings" className="mx-auto mt-5 grid max-w-[35.5rem] grid-cols-3 text-[#1c133b]">
         {sources.map(({ label, href, icon, score }) => {
           const content = (
             <>
@@ -62,7 +62,7 @@ export function PromoReviewCarousel({
           return (
             <li key={label}>
               {href ? (
-                <a className={`${layout} transition hover:bg-[#f5f0fb] focus-visible:outline-offset-[-3px]`} href={href} rel="noopener noreferrer" target="_blank">
+                <a className={`${layout} transition hover:text-[#524096] focus-visible:outline-offset-[-3px]`} href={href} rel="noopener noreferrer" target="_blank">
                   {content}
                 </a>
               ) : <div className={layout}>{content}</div>}
@@ -143,7 +143,7 @@ function ReviewPairs({ reviews }: { reviews: LandingReview[] }) {
     <div
       aria-label="Customer reviews"
       aria-roledescription={canRotate ? "carousel" : undefined}
-      className={canRotate ? "relative mx-auto mt-8 max-w-[70rem] pt-14 sm:mt-10 sm:px-14 sm:pt-0" : "mx-auto mt-8 max-w-[55rem] sm:mt-10"}
+      className={canRotate ? "relative mx-auto mt-8 max-w-[70rem] sm:mt-10 sm:px-14" : "mx-auto mt-8 max-w-[55rem] sm:mt-10"}
       role="group"
     >
       {canRotate ? (
@@ -205,18 +205,15 @@ function ReviewPairs({ reviews }: { reviews: LandingReview[] }) {
               aria-hidden={clone || undefined}
               aria-label={canRotate && !clone ? `${slide + 1} of ${count}` : undefined}
               aria-roledescription={canRotate ? "slide" : undefined}
-              className="grid min-w-0 flex-[0_0_100%] snap-start snap-always content-start gap-4 px-1 pb-2 md:grid-cols-2 md:gap-6"
+              className="grid min-w-0 flex-[0_0_100%] snap-start snap-always content-start gap-10 px-1 pb-2 md:grid-cols-2 lg:gap-16"
               key={clone ? "loop" : slide}
               ref={clone ? (element) => { if (element) element.inert = true; } : undefined}
               role="group"
             >
               {pair.map((review) => (
-                <div
-                  className="min-w-0 break-words rounded-2xl border border-[#e6e1ee] bg-[#fbf9fd] p-5 lg:p-6"
-                  key={`${review.source}:${review.id}`}
-                >
-                  <StackedReview review={review} showRule={false} />
-                </div>
+                <article className="min-w-0" key={`${review.source}:${review.id}`}>
+                  <FeaturedReview className="max-w-none break-words" plainSource review={review} />
+                </article>
               ))}
             </div>
           );
