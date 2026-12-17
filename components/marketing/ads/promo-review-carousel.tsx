@@ -17,11 +17,11 @@ const TRUSTPILOT_REVIEWS = "https://www.trustpilot.com/review/mundoria.co.uk#rev
 export function PromoReviewCarousel({
   reviews: ownReviews,
   googleRating,
-  previewTrustScore,
+  preview,
 }: {
   reviews: LandingReview[];
   googleRating?: number;
-  previewTrustScore?: number;
+  preview: boolean;
 }) {
   const { reviews: publishedReviews, google, trustpilot, fromBookings } = useLandingReviewSources(ownReviews);
   // Count the displayed Mundoria ratings once, before pairing or cloning slides.
@@ -29,9 +29,17 @@ export function PromoReviewCarousel({
     rating != null && rating >= 1 && rating <= 5 ? [rating] : [],
   );
   const average = rated.length ? rated.reduce((sum, score) => sum + score, 0) / rated.length : undefined;
+  // Preview only. The last confirmed score for the linked listing was 4.8 on 17 Dec 2026.
+  const currentGoogleRating = google?.rating || googleRating;
   const sources = [
-    { label: "Google", href: GOOGLE_REVIEWS, icon: <GoogleMark className="size-4" />, score: google?.rating ?? googleRating },
-    { label: "Trustpilot", href: TRUSTPILOT_REVIEWS, icon: <Star aria-hidden className="size-4 fill-[#00a87e] text-[#00a87e]" />, score: trustpilot?.trustScore ?? previewTrustScore },
+    {
+      label: "Google",
+      href: GOOGLE_REVIEWS,
+      icon: <GoogleMark className="size-4" />,
+      score: currentGoogleRating ?? (preview ? 4.8 : undefined),
+      title: preview && !currentGoogleRating ? "Google rating last verified on 17 December 2026" : undefined,
+    },
+    { label: "Trustpilot", href: TRUSTPILOT_REVIEWS, icon: <Star aria-hidden className="size-4 fill-[#00a87e] text-[#00a87e]" />, score: trustpilot?.trustScore ?? (preview ? 4.3 : undefined) },
     { label: "Mundoria", icon: <BadgeCheck aria-hidden className="size-4 text-[#524096]" />, score: average },
   ];
   // Keep the supplied reviews in order and alternate with the existing feeds.
@@ -43,7 +51,7 @@ export function PromoReviewCarousel({
   return (
     <>
       <ul aria-label="Customer ratings" className="mx-auto mt-5 grid max-w-[35.5rem] grid-cols-3 text-[#1c133b]">
-        {sources.map(({ label, href, icon, score }) => {
+        {sources.map(({ label, href, icon, score, title }) => {
           const content = (
             <>
               <span className="inline-flex items-center gap-1 text-xs font-semibold sm:gap-1.5 sm:text-sm">
@@ -62,7 +70,7 @@ export function PromoReviewCarousel({
           return (
             <li key={label}>
               {href ? (
-                <a className={`${layout} transition hover:text-[#524096] focus-visible:outline-offset-[-3px]`} href={href} rel="noopener noreferrer" target="_blank">
+                <a className={`${layout} transition hover:text-[#524096] focus-visible:outline-offset-[-3px]`} href={href} rel="noopener noreferrer" target="_blank" title={title}>
                   {content}
                 </a>
               ) : <div className={layout}>{content}</div>}

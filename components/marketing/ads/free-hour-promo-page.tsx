@@ -7,53 +7,71 @@ import { MarketingFaqColumnsSection } from "@/components/marketing/marketing-faq
 import { PhotoFeatureBand } from "@/components/marketing/service-category/photo-feature-band";
 import { SERVICE_HERO_TITLE_CLASS, ServicePhotoHero } from "@/components/marketing/service-category/service-photo-hero";
 import {
-  FIRST_VISIT_OFFER_MAX_SESSION_HOURS,
   FIRST_VISIT_OFFER_MIN_HOURS,
   FREE_HOUR_PROMO_CODE,
 } from "@/lib/bookings/first-visit-offer";
 import type { LandingReview } from "@/lib/marketing/landing-reviews";
 import { cn } from "@/lib/utils";
 
-function offerFaqs(fromRate: string) {
-  return [
-    {
-      question: "How does the free hour work?",
-      answer: `Book at least ${FIRST_VISIT_OFFER_MIN_HOURS} hours of regular cleaning and we’ll add one extra hour on the visit you choose. This covers cleaning time. The first-visit setup fee is charged separately when it applies.`,
-    },
-    {
-      question: "Who can use this offer?",
-      answer: `Use ${FREE_HOUR_PROMO_CODE} once per customer on your first regular clean or your next visit in an area we cover.`,
-    },
-    {
-      question: "How do I claim my free hour?",
-      answer: `Enter your address to start a regular cleaning booking, choose a schedule and select ${FIRST_VISIT_OFFER_MIN_HOURS} to ${FIRST_VISIT_OFFER_MAX_SESSION_HOURS} hours. Enter and apply ${FREE_HOUR_PROMO_CODE} at checkout, then check your summary before confirming.`,
-    },
-    {
-      question: "How much will my clean cost?",
-      answer: `Regular cleaning starts from ${fromRate}. Your estimate includes the time and options you choose. First-visit setup, products and equipment may cost extra.`,
-    },
-    {
-      question: "How often can I book regular cleaning?",
-      answer: "Choose weekly, fortnightly or monthly. The free hour applies to one visit. All other visits are charged as booked.",
-    },
-    {
-      question: "What is included in regular cleaning?",
-      answer: "A typical clean includes dusting, hoovering, mopping, kitchen surfaces and bathrooms. Tell us which rooms and priorities matter most when you book.",
-    },
-    {
-      question: "Do I need to provide products and equipment?",
-      answer: "Use your own or add supplies when you book. If you add cleaning products or equipment, they're charged for every hour of the visit, including the free one.",
-    },
-    {
-      question: "When do I pay for my cleaning?",
-      answer: "We collect payment after your clean. A temporary card hold may appear before the visit.",
-    },
-    {
-      question: "Who will clean my home?",
-      answer: "We match you with a trusted, experienced cleaner based on your location, schedule and cleaning needs. All cleaners are DBS checked.",
-    },
-  ];
-}
+const offerFaqs = [
+  {
+    question: "How does the free hour offer work?",
+    answer: "Book your first regular clean for two hours or more and we'll give you one hour of cleaning on us. Use it on your first clean, put it towards extra cleaning time during your appointment, or save it for your next visit.",
+  },
+  {
+    question: "If I book two hours, do I only pay for one?",
+    answer: "Not on your first clean. You'll pay for your two-hour booking and receive an extra hour of cleaning free, which you can use during that appointment or on your next visit.",
+  },
+  {
+    question: "What if I book three or more hours?",
+    answer: "We'll automatically take one hour off your cleaning bill. For example, book three hours and pay for two, or book four hours and pay for three.",
+  },
+  {
+    question: "What if I only need two hours of cleaning?",
+    answer: "No problem. There's no need to book more time than you need. We'll save your complimentary hour for your next regular clean.",
+  },
+  {
+    question: "Can I use my free hour to extend my cleaning appointment?",
+    answer: "Absolutely. If you need a little more time, you can request an extension in 15-minute increments, subject to your cleaner's availability. Your available complimentary time will be applied automatically.",
+  },
+  {
+    question: "What happens if I only use part of my free hour?",
+    answer: "You won't lose the rest. If you use 30 minutes on your first clean, we'll save the remaining 30 minutes for your next regular cleaning appointment.",
+  },
+  {
+    question: "How do I claim the offer?",
+    answer: (
+      <>
+        Simply choose regular cleaning, select how many hours you need and enter{" "}
+        <strong>{FREE_HOUR_PROMO_CODE}</strong> at checkout. We&apos;ll take care of the rest.
+      </>
+    ),
+  },
+  {
+    question: "Who can use this offer?",
+    answer: "The offer is available to customers making their first regular cleaning booking with Mundoria and can be claimed once per customer.",
+  },
+  {
+    question: "Can I use this offer on other cleaning services?",
+    answer: "This one's exclusively for regular cleaning. It doesn't apply to one-off, deep cleaning, end-of-tenancy or other cleaning services.",
+  },
+  {
+    question: "Does the free hour include cleaning products and equipment?",
+    answer: "The offer covers cleaning time. Any applicable charges for products and equipment remain unchanged.",
+  },
+  {
+    question: "Will my regular cleaning price change after using the offer?",
+    answer: "Your subsequent cleaning appointments will continue at their normal applicable rate once you've used your complimentary hour.",
+  },
+  {
+    question: "Are Mundoria cleaners vetted?",
+    answer: "Yes. Our cleaners go through a vetting process before joining Mundoria, so you can spend less time worrying about your space and more time enjoying it.",
+  },
+  {
+    question: "What happens if I need to reschedule my clean?",
+    answer: "Life happens. If you reschedule your appointment before using your complimentary hour, your available credit will move with your booking.",
+  },
+];
 
 export function FreeHourPromoPage({ fromRate, reviews, googleRating }: {
   fromRate: string;
@@ -110,7 +128,7 @@ export function FreeHourPromoPage({ fromRate, reviews, googleRating }: {
           </div>
           <PromoReviewCarousel
             googleRating={googleRating}
-            previewTrustScore={process.env.VERCEL_ENV === "preview" || process.env.NODE_ENV === "development" ? 4.3 : undefined}
+            preview={process.env.VERCEL_ENV === "preview" || process.env.NODE_ENV === "development"}
             reviews={reviews}
           />
         </div>
@@ -127,8 +145,8 @@ export function FreeHourPromoPage({ fromRate, reviews, googleRating }: {
             </CrmLink>
           </div>
         }
-        items={offerFaqs(fromRate)}
-        title="Everything you need to know before you book"
+        items={offerFaqs}
+        title="Frequently asked questions"
         variant="service"
       />
     </>

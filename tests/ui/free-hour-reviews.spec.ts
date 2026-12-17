@@ -8,6 +8,9 @@ for (const width of [390, 1280]) {
     await page.goto("/book-2-get-1-free", { waitUntil: "domcontentloaded" });
     await page.getByRole("button", { name: "Reject optional cookies" }).click();
     const ratings = page.getByRole("list", { name: "Customer ratings" });
+    const google = ratings.getByRole("link", { name: /Google/ });
+    await expect(google).toContainText("4.8/5");
+    await expect(google).toHaveAttribute("title", /last verified/);
     const trustpilot = ratings.getByRole("link", { name: /Trustpilot/ });
     await expect(trustpilot).toContainText("4.3/5");
     await expect(ratings).not.toContainText(/reviews/i);
@@ -20,6 +23,17 @@ for (const width of [390, 1280]) {
     await expect(page.locator("div:has(> p:text-is('Use it on your first regular clean or your next visit.')) + p:has(+ #get-a-quote)")).toHaveText(/^From £/);
     await expect(page.getByRole("button", { name: "Get a quote, no commitment", exact: true })).toBeVisible();
     await expect(page.getByText("No commitment", { exact: true })).toHaveCount(0);
+    const faq = page.locator("section").filter({
+      has: page.getByRole("heading", { name: "Frequently asked questions", exact: true }),
+    });
+    const questions = faq.getByRole("heading", { level: 3 });
+    await expect(questions).toHaveCount(13);
+    await expect(questions.first()).toHaveText("How does the free hour offer work?");
+    await expect(questions.last()).toHaveText("What happens if I need to reschedule my clean?");
+    await expect(faq.locator("strong")).toHaveText("MUN1H");
+    await expect(faq).toContainText("book three hours and pay for two");
+    await expect(faq).toContainText("15-minute increments");
+    await expect(faq).not.toContainText(/&#|end-of- tenancy/);
     const carousel = page.getByRole("group", { name: "Customer reviews", exact: true });
     const slides = carousel.locator('[aria-roledescription="slide"]:not([aria-hidden])');
     const first = slides.first();
@@ -58,7 +72,7 @@ for (const width of [390, 1280]) {
 
 test("the offer keeps each provider's rating separate and removes service menus", async ({ page }) => {
   await page.route("**/api/google-reviews", route => route.fulfill({
-    json: { reviews: { rating: 4.8, reviewCount: 10, reviews: [] } },
+    json: { reviews: { rating: 4.9, reviewCount: 11, reviews: [] } },
   }));
   await page.route("**/api/trustpilot-reviews", route => route.fulfill({
     json: { reviews: { trustScore: 4.2, reviewCount: 12, reviews: [] } },
@@ -70,7 +84,7 @@ test("the offer keeps each provider's rating separate and removes service menus"
   await expect(page.getByText("Use it on your first regular clean or your next visit.")).toBeVisible();
   await expect(page.locator("header nav")).toHaveCount(0);
   const ratings = page.getByRole("list", { name: "Customer ratings" });
-  await expect(ratings.getByRole("link", { name: /Google/ })).toContainText("4.8/5");
+  await expect(ratings.getByRole("link", { name: /Google/ })).toContainText("4.9/5");
   await expect(ratings.getByRole("link", { name: /Trustpilot/ })).toContainText("4.2/5");
   await expect(ratings.getByRole("listitem").filter({ hasText: "Mundoria" })).toContainText("4.5/5");
   await expect(ratings).not.toContainText(/reviews/i);
