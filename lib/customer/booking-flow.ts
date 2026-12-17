@@ -263,7 +263,11 @@ export function frequencyAllowsOneOff(serviceType: ServiceType | null) {
   return serviceDefinition(serviceType).category !== "commercial";
 }
 
-export function frequencyOptionsFor(serviceType: ServiceType | null) {
+/** "Choose custom dates" is only offered on admin-prepared bookings. */
+export function frequencyOptionsFor(
+  serviceType: ServiceType | null,
+  { allowCustom = false }: { allowCustom?: boolean } = {},
+) {
   const mode = frequencyModeFor(serviceType);
   if (mode === "required_recurring") {
     return [
@@ -279,7 +283,7 @@ export function frequencyOptionsFor(serviceType: ServiceType | null) {
       { label: "Once a week", popular: true, value: "weekly" as const },
       { label: "Once a fortnight", popular: false, value: "fortnightly" as const },
       { label: "Once a month", popular: false, value: "monthly" as const },
-      ...(serviceType === "regular"
+      ...(allowCustom && serviceType === "regular"
         ? [{ label: "Choose custom dates", popular: false, value: "custom" as const }]
         : []),
     ];

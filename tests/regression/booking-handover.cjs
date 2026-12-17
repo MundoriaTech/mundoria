@@ -1120,12 +1120,32 @@ await check('MUN1H-01', 'Apply MUN1H and book without a callback request', 'Save
       saved.amount_total === payment.body.amount && saved.setup_fee_pence === 1125 };
 });
 
+// Custom visit dates are for admin-prepared bookings: the customer completes
+// a draft an admin prepared for them.
+const CUSTOM_DATES_TOKEN = 'custom-dates-resume-token-123456';
+function asPrepared(c, draft) {
+  c.state.draft = { id: 'draft_custom', user_id: U, prepared_by: other, completed_at: null,
+    resume_token: CUSTOM_DATES_TOKEN, draft };
+  return { ...draft, resumeToken: CUSTOM_DATES_TOKEN };
+}
+
+await check('RECURRING-DATES-06', 'A customer books custom dates without an admin-prepared booking',
+  'Refuse the quote and the booking with the admin-only message', async () => {
+  const c = setup();
+  const draft = { ...freeHourDraft, promoCode: '', recurrencePattern: 'custom', customRecurrenceDates: ['2027-01-29'] };
+  const quoted = await quote(c, draft);
+  const booked = await book(c, draft);
+  return { quoted: quoted.status, booked: booked.status, error: quoted.body?.error,
+    pass: quoted.status === 400 && booked.status === 400 && /arranged by the Mundoria team/.test(quoted.body?.error ?? '') &&
+      c.state.bookings.length === 0 };
+});
+
 await check('RECURRING-DATES-01', 'Book regular cleaning on two hand-picked dates with MUN1H',
   'Save the first visit and exactly the two chosen visits, with no automatic future dates', async () => {
   const c = setup({testRecurringCalendar:true});
   delete c.stubs['@/lib/bookings/recurring'];
   delete c.stubs['@/lib/bookings/redeem-first-visit-offer'];
-  const draft = { ...freeHourDraft, recurrencePattern: 'custom', customRecurrenceDates: ['2027-02-01','2027-01-23'] };
+  const draft = asPrepared(c, { ...freeHourDraft, recurrencePattern: 'custom', customRecurrenceDates: ['2027-02-01','2027-01-23'] });
   const estimate = await c.load('app/api/bookings/payment-intent/route.ts').POST(
     new Request('https://qa.invalid/api/bookings/payment-intent?quote=1', {
       method: 'POST', body: JSON.stringify(draft),
@@ -1155,7 +1175,7 @@ await check('RECURRING-DATES-01', 'Book regular cleaning on two hand-picked date
 await check('RECURRING-DATES-02', 'Try missing, duplicate, or changed custom visit dates',
   'Require a later date and reject changes to the schedule after the card was confirmed', async () => {
   const c = setup();
-  const draft = { ...freeHourDraft, promoCode:'', recurrencePattern:'custom', customRecurrenceDates: ['2027-01-23'] };
+  const draft = asPrepared(c, { ...freeHourDraft, promoCode:'', recurrencePattern:'custom', customRecurrenceDates: ['2027-01-23'] });
   const missing = await quote(c, { ...draft, customRecurrenceDates: [] });
   const invalid = await quote(c, { ...draft, customRecurrenceDates: ['2027-01-29', '2027-01-29'] });
   const oneOff = await quote(c, { ...draft, isRecurring: false });
@@ -1170,7 +1190,7 @@ await check('RECURRING-DATES-05', 'Select exactly one custom follow-on date',
   'Book only the first visit and the hand-picked later date', async () => {
   const c = setup({testRecurringCalendar:true});
   delete c.stubs['@/lib/bookings/recurring'];
-  const draft = { ...freeHourDraft, promoCode: '', recurrencePattern:'custom', customRecurrenceDates: ['2027-01-29'] };
+  const draft = asPrepared(c, { ...freeHourDraft, promoCode: '', recurrencePattern:'custom', customRecurrenceDates: ['2027-01-29'] });
   const quoted = await quote(c, draft);
   const booked = await book(c, draft);
   const dates = c.state.bookings.map(row => row.scheduled_date);

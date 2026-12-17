@@ -2362,6 +2362,7 @@ export function BookingWizard({
             firstVisitOfferAppliesToService(draft.serviceType!)
           }
           minLeadHours={preparedResume ? 0 : BOOKING_MIN_LEAD_HOURS}
+          allowCustomDates={preparedResume}
           update={update}
         />
       ) : null}
@@ -2453,6 +2454,7 @@ export function BookingWizard({
               <Elements stripe={stripePromise}>
                 <CheckoutStep
                   address={roomsAddress}
+                  allowCustomDates={preparedResume}
                   amountPence={Math.max(0, displayAmount)}
                   customerFirstName={customerFirstName}
                   firstVisitOfferHours={appliedOfferHours}
@@ -4022,11 +4024,13 @@ function RecoveryPreferencesStep({
 }
 
 function FrequencySection({
+  allowCustomDates = false,
   draft,
   freeHourOffer = false,
   onChooseCustomDates,
   update,
 }: {
+  allowCustomDates?: boolean;
   draft: BookingDraft;
   freeHourOffer?: boolean;
   onChooseCustomDates: () => void;
@@ -4036,7 +4040,7 @@ function FrequencySection({
   ) => void;
 }) {
   const allowsOneOff = frequencyAllowsOneOff(draft.serviceType);
-  const options = frequencyOptionsFor(draft.serviceType);
+  const options = frequencyOptionsFor(draft.serviceType, { allowCustom: allowCustomDates });
 
   if (!options.length) return null;
 
@@ -4191,6 +4195,7 @@ function DurationStep({
 }
 
 function DateStep({
+  allowCustomDates = false,
   collectEmail = true,
   draft,
   durationHours,
@@ -4198,6 +4203,8 @@ function DateStep({
   minLeadHours = BOOKING_MIN_LEAD_HOURS,
   update,
 }: {
+  /** Custom visit dates are for admin-prepared bookings only. */
+  allowCustomDates?: boolean;
   collectEmail?: boolean;
   draft: BookingDraft;
   durationHours: number;
@@ -4226,13 +4233,14 @@ function DateStep({
     update("scheduledDate", date);
     if (!date) return;
     setDateExpanded(false);
-    if (!selectedDate && draft.serviceType === "regular" && draft.recurrencePattern !== "custom" && !datePromptSeen.current) {
+    if (allowCustomDates && !selectedDate && draft.serviceType === "regular" && draft.recurrencePattern !== "custom" && !datePromptSeen.current) {
       datePromptSeen.current = true;
       setShowDatePrompt(true);
     }
   }
 
   function chooseCustomDates() {
+    if (!allowCustomDates) return;
     if (!draft.frequencyChosen) update("frequencyChosen", true);
     if (!draft.isRecurring) update("isRecurring", true);
     if (draft.recurrencePattern !== "custom") setFocusCustomCalendar(true);
@@ -4335,7 +4343,7 @@ function DateStep({
         </button>
       )}
 
-      {selectedDate && draft.serviceType === "regular" && draft.isRecurring &&
+      {allowCustomDates && selectedDate && draft.serviceType === "regular" && draft.isRecurring &&
         isStandardVisitCadence(draft.recurrencePattern) ? (
           <div className="mt-3 flex flex-wrap items-baseline justify-between gap-2 rounded-xl bg-[#f8f5ff] px-4 py-3 text-sm">
             <span className="font-medium text-[#1c133b]">{frequencyBasketLabel(draft)}</span>
@@ -4348,6 +4356,7 @@ function DateStep({
       {showScheduleDetails && frequencyModeFor(draft.serviceType) !== "none" ? (
         <div className="mt-10 border-t border-[#eeeef1] pt-8">
           <FrequencySection
+            allowCustomDates={allowCustomDates}
             draft={draft}
             freeHourOffer={freeHourOffer}
             onChooseCustomDates={chooseCustomDates}
@@ -4374,7 +4383,7 @@ function DateStep({
           <PetsSection draft={draft} update={update} />
         </div>
       ) : null}
-      {showDatePrompt ? (
+      {allowCustomDates && showDatePrompt ? (
         <BookingSelectionPrompt
           title="Want to choose dates for more visits?"
           description="Pick each future clean on the calendar. Only the dates you select are included."
@@ -4561,6 +4570,7 @@ function formatCardBrand(brand: string) {
 
 function CheckoutStep({
   address,
+  allowCustomDates = false,
   amountPence,
   customerFirstName = null,
   firstVisitOfferHours = 0,
@@ -4574,6 +4584,8 @@ function CheckoutStep({
   userId,
 }: {
   address: Address;
+  /** Custom visit dates are for admin-prepared bookings only. */
+  allowCustomDates?: boolean;
   amountPence: number;
   customerFirstName?: string | null;
   firstVisitOfferHours?: number;
@@ -4634,7 +4646,7 @@ function CheckoutStep({
   const scheduleLocked = processing || Boolean(pendingConfirmationRef.current);
 
   function startCustomSchedule() {
-    if (payingRef.current || scheduleLocked || !isStandardVisitCadence(draft.recurrencePattern)) return;
+    if (!allowCustomDates || payingRef.current || scheduleLocked || !isStandardVisitCadence(draft.recurrencePattern)) return;
     setPreviousCadence(draft.recurrencePattern);
     setCustomCalendarOpen(true);
     update("recurrencePattern", "custom");
@@ -5184,7 +5196,7 @@ function CheckoutStep({
             ) : null}
           </div>
         </details>
-      ) : draft.serviceType === "regular" && draft.scheduledDate && draft.isRecurring &&
+      ) : allowCustomDates && draft.serviceType === "regular" && draft.scheduledDate && draft.isRecurring &&
         isStandardVisitCadence(draft.recurrencePattern) ? (
           <div className="mt-5 flex flex-wrap items-baseline justify-between gap-2 rounded-xl bg-[#f8f5ff] px-4 py-3 text-sm">
             <span className="font-medium text-[#1c133b]">{frequencyBasketLabel(draft)}</span>

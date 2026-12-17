@@ -27,7 +27,12 @@ import {
 } from "@/lib/customer/services";
 import { createRecurringFollowOnBookings } from "@/lib/bookings/recurring";
 import { completeBookingDraft, getBookingDraftByToken } from "@/lib/bookings/drafts";
-import { bookingNoticeError, isPreparedScheduleForCustomer } from "@/lib/bookings/prepared-booking";
+import {
+  bookingNoticeError,
+  CUSTOM_DATES_ADMIN_ONLY_MESSAGE,
+  customDatesNotAllowed,
+  isPreparedScheduleForCustomer,
+} from "@/lib/bookings/prepared-booking";
 import { attributeBooking } from "@/lib/sales/attribution";
 import {
   freeHourCodeIssue,
@@ -254,6 +259,9 @@ export async function POST(request: Request) {
   const preparedExempt = isPreparedScheduleForCustomer(resumedDraft, user.id, parsed.data);
   const noticeError = bookingNoticeError(parsed.data, preparedExempt);
   if (noticeError) return NextResponse.json({ error: noticeError }, { status: 400 });
+  if (customDatesNotAllowed(parsed.data, resumedDraft, user.id)) {
+    return NextResponse.json({ error: CUSTOM_DATES_ADMIN_ONLY_MESSAGE }, { status: 400 });
+  }
 
   const metadataOfferHours = Number(metadata.offer_free_hours ?? 0);
   const metadataWorkHours = Number(metadata.work_hours ?? 0);

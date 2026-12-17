@@ -36,6 +36,24 @@ export function preservePreparedSchedule(
   return approved ? { ...draft, adminApprovedSchedule: approved } : draft;
 }
 
+export const CUSTOM_DATES_ADMIN_ONLY_MESSAGE =
+  "Custom visit dates are arranged by the Mundoria team. Choose weekly, fortnightly or monthly, or contact us to set up custom dates.";
+
+/** Admin-prepared booking this customer is completing (any schedule). */
+export function isPreparedForCustomer(row: PreparedDraft | null, customerId: string) {
+  return Boolean(row?.prepared_by && !row.completed_at && row.user_id === customerId);
+}
+
+/** Customers can only book custom visit dates on a booking an admin prepared. */
+export function customDatesNotAllowed(
+  booking: { isRecurring?: boolean | null; recurrencePattern?: string | null },
+  row: PreparedDraft | null,
+  customerId: string,
+) {
+  return Boolean(booking.isRecurring) && booking.recurrencePattern === "custom" &&
+    !isPreparedForCustomer(row, customerId);
+}
+
 export function isPreparedScheduleForCustomer(
   row: PreparedDraft | null,
   customerId: string,

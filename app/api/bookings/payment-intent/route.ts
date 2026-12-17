@@ -43,7 +43,12 @@ import { SETUP_FEE_PER_HOUR_PENCE, setupFeePenceFor } from "@/lib/bookings/setup
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getStripe } from "@/lib/stripe/server";
 import type { Address } from "@/types/customer";
-import { bookingNoticeError, isPreparedScheduleForCustomer } from "@/lib/bookings/prepared-booking";
+import {
+  bookingNoticeError,
+  CUSTOM_DATES_ADMIN_ONLY_MESSAGE,
+  customDatesNotAllowed,
+  isPreparedScheduleForCustomer,
+} from "@/lib/bookings/prepared-booking";
 
 export async function POST(request: Request) {
   const parsed = bookingDraftSchema.safeParse(await request.json());
@@ -126,6 +131,9 @@ export async function POST(request: Request) {
   const noticeError = bookingNoticeError(parsed.data, preparedExempt);
   if (noticeError) {
     return NextResponse.json({ error: noticeError }, { status: 400 });
+  }
+  if (customDatesNotAllowed(parsed.data, resumedDraft, user.id)) {
+    return NextResponse.json({ error: CUSTOM_DATES_ADMIN_ONLY_MESSAGE }, { status: 400 });
   }
   const dateIssue = customVisitDateIssue(parsed.data);
   if (dateIssue) return NextResponse.json({ error: dateIssue }, { status: 400 });
