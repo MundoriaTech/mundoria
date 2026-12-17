@@ -820,6 +820,31 @@ await check('HANDOVER-13','Continuation opens with blocked browser storage','Ser
  const steps=flow.getFlowSteps({...scope.blankDraft,...sameDay},{entryLock:undefined,includeCleanerChoice:false,signedIn:false});
  return {prepared:state.prepared,tokenRetained:state.token===sameDay.resumeToken,addressId:state.draft.addressId,step:steps[state.step],pass:state.hydrated&&state.prepared&&state.draft.addressId===A&&state.draft.scheduledTime==='15:00'&&steps[state.step]==='auth'};
 });
+for (const [id, entry] of [['AUTH-RETURN-01', '?fresh=1&service=regular'], ['AUTH-RETURN-02', '?category=residential']]) {
+await check(id,'Sign in at the account step after opening '+entry,'Page refresh keeps the booking and lands on checkout',async()=>{
+ const relative='components/customer/booking-wizard.tsx';const source=fs.readFileSync(path.join(root,relative),'utf8');const tree=ts.createSourceFile(relative,source,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);let effect;
+ function visit(node){if(ts.isCallExpression(node)&&node.expression.getText(tree)==='useEffect'&&node.arguments[0]?.getText(tree).includes('if (!fresh && resumeToken && initialDraft)'))effect=node.arguments[0].getText(tree);ts.forEachChild(node,visit);}visit(tree);
+ if(!effect)throw Error('Hydration effect missing');
+ const c=preparedContext();const flow=c.load('lib/customer/booking-flow.ts');const state={};
+ const blankDraft=extractInitializer(relative,'blankDraft');
+ const saved={...blankDraft,serviceCategory:'residential',serviceType:'regular',estimatedDurationHours:3,numBedrooms:2,numBathrooms:1,scheduledDate:'2027-01-15',scheduledTime:'10:00',frequencyChosen:true,isRecurring:true,recurrencePattern:'weekly',guestAddress:{address_line_1:'1 QA Street',city:'Bristol',postcode:'BS3 1AA'}};
+ const local=new Map([['mundoria-booking-draft-v2',JSON.stringify(saved)],['mundoria-booking-step-v5','checkout']]);
+ const session=new Map([['mundoria-booking-auth-return','1']]);
+ const seed=entry.includes('service=')?{serviceCategory:'residential',serviceType:'regular',frequencyChosen:false,isRecurring:false,recurrencePattern:null}:{serviceCategory:'residential',serviceType:null,frequencyChosen:false,isRecurring:false,recurrencePattern:null};
+ const noop=()=>{};
+ const scope={URL,URLSearchParams,JSON,Number,Boolean,allowBookingPersist:false,persistBookingRef:{current:false},returningFromAuthRef:{current:null},fresh:entry.includes('fresh=1'),resumeToken:null,initialDraft:seed,resumePrepared:false,blankDraft,getFlowSteps:flow.getFlowSteps,resolveFlowStepIndex:flow.resolveFlowStepIndex,isBookingFlowStepId:flow.isBookingFlowStepId,isoDateOrEmpty:v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)?v:'',defaultServiceForCategory:()=>'regular',entryLock:entry.includes('service=')?'service':'category',knownCleaners:[],previousCleaner:null,customerEmail:'qa@seed.mundoria.local',userId:U,
+  BOOKING_DRAFT_KEY:'mundoria-booking-draft-v2',BOOKING_STEP_KEY:'mundoria-booking-step-v5',
+  hasBookingAuthReturn:()=>session.get('mundoria-booking-auth-return')==='1',clearBookingAuthReturn:()=>session.delete('mundoria-booking-auth-return'),
+  readStoredAddressFields:()=>({addressId:null,guestAddress:saved.guestAddress}),clearBookingStorage:()=>{local.delete('mundoria-booking-draft-v2');local.delete('mundoria-booking-step-v5');},
+  readDraftResumeToken:()=>null,setDraftResumeToken:noop,setPreparedResume:noop,writeDraftResumeToken:noop,setAuthMode:noop,setAuthVerifyPending:noop,setAuthError:noop,
+  window:{location:{href:'https://qa.invalid/booking/new'+entry,pathname:'/booking/new',search:entry},history:{state:null,replaceState:noop},localStorage:{getItem:k=>local.get(k)??null,setItem:(k,v)=>local.set(k,v),removeItem:k=>local.delete(k)}},
+  setDraft:value=>{state.draft=typeof value==='function'?value(state.draft):value;},setStepIndex:value=>{state.step=value;},setHydrated:value=>{state.hydrated=value;}};
+ vm.runInNewContext(ts.transpileModule('const run='+effect+';run();',{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText,scope);
+ const steps=flow.getFlowSteps(state.draft,{entryLock:scope.entryLock,includeCleanerChoice:false,signedIn:true});
+ const d=state.draft;
+ return {step:steps[state.step],duration:d.estimatedDurationHours,bedrooms:d.numBedrooms,date:d.scheduledDate,pattern:d.recurrencePattern,service:d.serviceType,pass:state.hydrated===true&&steps[state.step]==='checkout'&&d.estimatedDurationHours===3&&d.numBedrooms===2&&d.scheduledDate==='2027-01-15'&&d.scheduledTime==='10:00'&&d.recurrencePattern==='weekly'&&d.serviceType==='regular'};
+});
+}
 await check('HANDOVER-14','Prepared draft contains another customer saved address','Server page does not expose that address',async()=>{const c=preparedContext();c.state.address.customer_id=other;const rendered=await c.load('app/booking/new/page.tsx').default({searchParams:{draft:sameDay.resumeToken,step:'auth'}});return {addressCount:rendered.props.initialAddresses.length,pass:rendered.props.initialAddresses.length===0};});
 await check('HANDOVER-15','Concurrent confirmation loses the unique SetupIntent insert race','Return the booking that won; no retry duplicate',async()=>{const c=preparedContext();c.state.concurrentInsert=true;const r=await book(c,sameDay);return {...r,bookings:c.state.bookings.length,pass:r.status===200&&r.body.reused===true&&c.state.bookings.length===1};});
 await check('HANDOVER-16','Unavailable continuation token','Explain unavailable link without starting a different booking',async()=>{const c=setup({draft:null});const page=await c.load('app/booking/new/page.tsx').default({searchParams:{draft:'synthetic-unavailable-token',step:'auth'}});return {message:page.props.children,pass:typeof page.props.children==='string'&&page.props.children.includes('no longer available')};});

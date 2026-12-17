@@ -746,6 +746,7 @@ export function BookingWizard({
   // Landing on checkout signed in (back from Google, a reset or confirm email,
   // or another browser): did their booking survive the trip through sign-in?
   const authReturnRef = useRef<{ checkout: boolean; sameBrowser: boolean } | null>(null);
+  const returningFromAuthRef = useRef<boolean | null>(null);
   // Runs before the restore effect below (effects run in order), which clears
   // the same-browser marker.
   useEffect(() => {
@@ -781,8 +782,25 @@ export function BookingWizard({
       setHydrated(true);
       return;
     }
+    // Sign-in refreshes the page in place, and Next.js puts back the URL the
+    // customer first opened (e.g. "?fresh=1&service=regular", with no step).
+    // The marker set by the sign-in form, plus the step saved in storage, is
+    // the reliable signal that this mount is the same booking coming back.
+    // Read once per mount: the restore below clears the marker, and a
+    // re-run of this effect must still see the same answer.
+    if (returningFromAuthRef.current === null) {
+      try {
+        const storedStep = window.localStorage.getItem(BOOKING_STEP_KEY);
+        returningFromAuthRef.current =
+          hasBookingAuthReturn() &&
+          (storedStep === "checkout" || storedStep === "auth");
+      } catch {
+        returningFromAuthRef.current = false;
+      }
+    }
+    const returningFromAuth = returningFromAuthRef.current;
     try {
-      if (fresh) {
+      if (fresh && !returningFromAuth) {
         const keptAddress = readStoredAddressFields();
         clearBookingStorage(keptAddress);
         allowBookingPersist = true;
@@ -867,7 +885,10 @@ export function BookingWizard({
       // A category or service deep link starts that visit. Otherwise keep the
       // date and service already saved, including after a trip to Account.
       const urlCategoryOnly = Boolean(initialDraft?.serviceCategory) && !urlService;
-      const keepSaved = (!urlService && !urlCategoryOnly) || sameService;
+      const keepSaved =
+        (returningFromAuth && Boolean(parsed) && (!urlService || sameService)) ||
+        (!urlService && !urlCategoryOnly) ||
+        sameService;
       const storedCleanerId = parsed?.preferredCleanerId ?? null;
       const storedCleanerChoice = parsed?.rebookCleanerChoice ?? null;
       const resumedKnownCleaner =
@@ -923,8 +944,9 @@ export function BookingWizard({
                 petTypes: parsed.petTypes ?? [],
               }
             : {}),
-          // Deep-link / category seed always wins over a stale draft service.
-          ...(initialDraft ?? {}),
+          // Deep-link / category seed wins over a stale draft service, except
+          // when the same booking is coming back from sign-in.
+          ...(returningFromAuth && keepSaved ? {} : (initialDraft ?? {})),
           alternateTimes: keepSaved
             ? (parsed?.alternateTimes ?? []).slice(0, 6)
             : [],
@@ -1051,6 +1073,8 @@ export function BookingWizard({
         !parsed?.rebookCleanerChoice
       ) {
         setStepIndex(0);
+      } else if (returningFromAuth && keepSaved) {
+        setStepIndex(resolveFlowStepIndex(restoredSteps, "checkout"));
       } else if (isBookingFlowStepId(urlStepRaw)) {
         // Auth / checkout return, prefer URL over a deep-link reset.
         setStepIndex(resolveFlowStepIndex(restoredSteps, urlStepRaw));
