@@ -12,6 +12,7 @@ import {
   pillPrimaryStyle,
   SectionBanner,
 } from "@/components/customer/dashboard/section-banner";
+import { DeleteAccountPanel } from "@/components/customer/delete-account-panel";
 import { AvatarUpload } from "@/components/shared/avatar-upload";
 import { useFeedback } from "@/components/shared/feedback-provider";
 import { trackCrmEvent } from "@/lib/analytics/crm-events";
@@ -372,6 +373,7 @@ export function ProfileForm({ initialProfile }: { initialProfile: Profile }) {
                 <LogOut aria-hidden className="h-[18px] w-[18px]" />
                 Log out
               </button>
+              <DeleteAccountPanel />
             </div>
           </section>
         </div>

@@ -159,6 +159,19 @@ class CustomerRepo {
     await session.client.from('addresses').delete().eq('id', id).eq('customer_id', _uid);
   }
 
+  /// Null when the account can be deleted now, otherwise the reason it can't.
+  Future<String?> accountDeletionBlocker() async {
+    final result = asMap(await api.get('/api/account/delete'));
+    if (result['allowed'] == true) return null;
+    return '${result['reason'] ?? 'Your account can’t be deleted right now.'}';
+  }
+
+  /// Erases the customer's personal details on the server, then signs out here.
+  Future<void> deleteAccount(String confirmation) async {
+    await api.post('/api/account/delete', {'confirm': confirmation});
+    await session.signOut();
+  }
+
   Future<Map<String, dynamic>> quote(Map<String, dynamic> draft) async =>
       asMap(await api.post('/api/bookings/payment-intent?quote=1', draft));
 

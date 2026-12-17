@@ -74,6 +74,10 @@ class AccountScreen extends StatelessWidget {
                   if (ok) await session.signOut();
                 },
               ),
+              const SizedBox(height: 4),
+              Center(
+                child: MButton.text('Delete account', onPressed: () => _open(context, DeleteAccountScreen(repo: repo))),
+              ),
               const SizedBox(height: 16),
               Center(
                 child: Wrap(
@@ -91,6 +95,107 @@ class AccountScreen extends StatelessWidget {
           );
         },
       ),
+    );
+  }
+}
+
+/// Account → Delete account. Required by the App Store and Google Play.
+class DeleteAccountScreen extends StatefulWidget {
+  const DeleteAccountScreen({super.key, required this.repo});
+
+  final CustomerRepo repo;
+
+  @override
+  State<DeleteAccountScreen> createState() => _DeleteAccountScreenState();
+}
+
+class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
+  static const _confirmation = 'DELETE';
+  final _typed = TextEditingController();
+  bool _checking = true;
+  bool _busy = false;
+  String? _blocker;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _check();
+  }
+
+  @override
+  void dispose() {
+    _typed.dispose();
+    super.dispose();
+  }
+
+  Future<void> _check() async {
+    try {
+      final blocker = await widget.repo.accountDeletionBlocker();
+      if (!mounted) return;
+      setState(() {
+        _blocker = blocker;
+        _checking = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _blocker = '$error';
+        _checking = false;
+      });
+    }
+  }
+
+  bool get _confirmed => _typed.text.trim().toUpperCase() == _confirmation;
+
+  Future<void> _delete() async {
+    if (!_confirmed || _busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.repo.deleteAccount(_typed.text.trim());
+      if (!mounted) return;
+      // Signing out returns the app to the welcome screen.
+      Navigator.of(context).popUntil((route) => route.isFirst);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = '$error';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final canDelete = !_checking && _blocker == null;
+    return MPage(
+      title: 'Delete account',
+      bottom: canDelete ? MButton.dark('Delete my account', busy: _busy, onPressed: _confirmed ? _delete : null) : null,
+      children: [
+        if (_checking)
+          const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator()))
+        else if (_blocker != null)
+          MInfoBox(title: 'You can’t delete your account yet', text: _blocker!, tone: MInfoTone.warning)
+        else ...[
+          const MHeading('Delete your account?', subtitle: 'This can’t be undone.'),
+          const MInfoBox(
+            tone: MInfoTone.warning,
+            text: 'Your name, email, phone number, saved addresses and saved cards are erased. '
+                'You won’t be able to sign in or see past bookings again. '
+                'We keep records of past bookings and payments, without your details, because the law requires it.',
+          ),
+          MTextField(
+            controller: _typed,
+            label: 'Type $_confirmation to confirm',
+            capitalization: TextCapitalization.characters,
+            onChanged: (_) => setState(() {}),
+          ),
+          if (_error != null) MInfoBox(text: _error!, tone: MInfoTone.error),
+        ],
+      ],
     );
   }
 }
