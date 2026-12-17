@@ -1,9 +1,8 @@
-import { ArrowRight, Star } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 
 import { CrmLink } from "@/components/analytics/crm-link";
 import { FreeHourQuote } from "@/components/marketing/ads/free-hour-quote";
 import { PromoReviewCarousel } from "@/components/marketing/ads/promo-review-carousel";
-import { GoogleMark } from "@/components/marketing/google-reviews-drawer";
 import { MarketingFaqColumnsSection } from "@/components/marketing/marketing-faq-columns-section";
 import { PhotoFeatureBand } from "@/components/marketing/service-category/photo-feature-band";
 import { SERVICE_HERO_TITLE_CLASS, ServicePhotoHero } from "@/components/marketing/service-category/service-photo-hero";
@@ -14,23 +13,15 @@ import {
 } from "@/lib/bookings/first-visit-offer";
 import type { LandingReview } from "@/lib/marketing/landing-reviews";
 
-const GOOGLE_REVIEWS = "https://www.google.com/maps/place/Mundoria/@52.4908601,-2.0131076,17z/data=!4m8!3m7!1s0x48709706e769fe5d:0x5825970dacb515af!8m2!3d52.4908602!4d-2.0082367!9m1!1b1!16s%2Fg%2F11p2k70ys0";
-const TRUSTPILOT_REVIEWS = "https://www.trustpilot.com/review/mundoria.co.uk#reviews:~:text=All%20reviews";
-
-const reviewsLinks = [
-  { href: GOOGLE_REVIEWS, label: "Google reviews", icon: <GoogleMark className="size-4 shrink-0 sm:size-[1.125rem]" /> },
-  { href: TRUSTPILOT_REVIEWS, label: "Trustpilot reviews", icon: <Star aria-hidden className="size-4 shrink-0 fill-[#00a87e] text-[#00a87e] sm:size-[1.125rem]" strokeWidth={0} /> },
-];
-
 function offerFaqs(fromRate: string) {
   return [
     {
       question: "How does the free hour work?",
-      answer: `Book at least ${FIRST_VISIT_OFFER_MIN_HOURS} hours of regular cleaning and we’ll add one extra hour on your first eligible visit. This covers cleaning time. The first-visit setup fee is charged separately when it applies.`,
+      answer: `Book at least ${FIRST_VISIT_OFFER_MIN_HOURS} hours of regular cleaning and we’ll add one extra hour on the visit you choose. This covers cleaning time. The first-visit setup fee is charged separately when it applies.`,
     },
     {
       question: "Who can use this offer?",
-      answer: `New customers can use ${FREE_HOUR_PROMO_CODE} once, on their first eligible regular cleaning booking in a service area we cover.`,
+      answer: `Use ${FREE_HOUR_PROMO_CODE} once per customer on your first regular clean or your next visit in an area we cover.`,
     },
     {
       question: "How do I claim my free hour?",
@@ -42,7 +33,7 @@ function offerFaqs(fromRate: string) {
     },
     {
       question: "How often can I book regular cleaning?",
-      answer: "Choose weekly, fortnightly or monthly. The free hour applies to the first eligible visit. Later visits are charged as booked.",
+      answer: "Choose weekly, fortnightly or monthly. The free hour applies to one visit. All other visits are charged as booked.",
     },
     {
       question: "What is included in regular cleaning?",
@@ -63,7 +54,11 @@ function offerFaqs(fromRate: string) {
   ];
 }
 
-export function FreeHourPromoPage({ fromRate, reviews }: { fromRate: string; reviews: LandingReview[] }) {
+export function FreeHourPromoPage({ fromRate, reviews, googleRating }: {
+  fromRate: string;
+  reviews: LandingReview[];
+  googleRating?: { rating: number; reviewCount: number };
+}) {
   return (
     <>
       <ServicePhotoHero
@@ -75,18 +70,18 @@ export function FreeHourPromoPage({ fromRate, reviews }: { fromRate: string; rev
       >
         <div className="max-w-xl">
           <p className="mb-2.5 text-[11px] font-bold uppercase tracking-[.075em] text-[#ead8ff] sm:text-xs">
-            Limited offer
+            Offer
           </p>
           <h1 className={SERVICE_HERO_TITLE_CLASS}>
-            Book 2 hours. <span className="block text-[#ffdc90]">Get 1 hour free.</span>
+            Your next hour <span className="block text-[#ffdc90]">is on us.</span>
           </h1>
-          <div className="mt-3 max-w-md text-pretty text-sm leading-6 text-white/95 sm:mt-4 sm:text-base">
-            <p className="font-semibold text-white">Reliable, vetted cleaners you can trust</p>
-            <p>On your first regular clean.</p>
+          <div className="mt-3 max-w-md space-y-2 text-pretty text-base font-semibold leading-6 text-white sm:mt-4 sm:text-lg sm:leading-7">
+            <p>Book {FIRST_VISIT_OFFER_MIN_HOURS} hours or more and enjoy an extra hour of cleaning, completely free.</p>
+            <p>Use it on your first regular clean or your next visit.</p>
           </div>
           <FreeHourQuote />
           <p className="mt-2.5 text-xs leading-5 text-white/95 sm:text-[13px]">
-            From {fromRate}. First visit only. Setup and selected supplies charged separately.
+            From {fromRate}.
           </p>
         </div>
       </ServicePhotoHero>
@@ -102,20 +97,8 @@ export function FreeHourPromoPage({ fromRate, reviews }: { fromRate: string; rev
             <p className="mt-2.5 text-sm text-[#5a5470] sm:text-base">
               Hear from people who have booked with Mundoria.
             </p>
-            <nav aria-label="Review sites" className="mx-auto mt-5 grid max-w-[35.5rem] grid-cols-2 divide-x divide-[#e4e1ea] overflow-hidden rounded-[.9rem] border border-[#e4e1ea]">
-              {reviewsLinks.map(({ href, icon, label }) => (
-                <a className="inline-flex min-h-12 items-center justify-center gap-1.5 px-2 text-xs font-bold text-[#1c133b] transition hover:bg-[#f5f0fb] hover:text-[#6a45b8] focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-[#6a45b8] sm:text-sm"
-                  href={href} key={label} rel="noopener noreferrer" target="_blank">
-                  {icon}
-                  <span>{label}</span>
-                  <ArrowRight aria-hidden className="hidden size-3.5 shrink-0 min-[360px]:block" />
-                </a>
-              ))}
-            </nav>
           </div>
-          <PromoReviewCarousel
-            reviews={reviews}
-          />
+          <PromoReviewCarousel googleRating={googleRating} reviews={reviews} />
         </div>
       </section>
 

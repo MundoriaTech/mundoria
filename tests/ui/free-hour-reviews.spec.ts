@@ -7,6 +7,8 @@ for (const width of [390, 1280]) {
     await page.route("**/api/*-reviews", (route) => route.fulfill({ json: { reviews: null } }));
     await page.goto("/book-2-get-1-free", { waitUntil: "domcontentloaded" });
     await page.getByRole("button", { name: "Reject optional cookies" }).click();
+    const ratings = page.getByRole("list", { name: "Customer ratings" });
+    await expect(ratings.getByRole("link", { name: /Trustpilot/ })).toContainText("View reviews");
     const carousel = page.getByRole("group", { name: "Customer reviews", exact: true });
     const slides = carousel.locator('[aria-roledescription="slide"]:not([aria-hidden])');
     const first = slides.first();
@@ -33,3 +35,27 @@ for (const width of [390, 1280]) {
     await expect(first).toBeInViewport({ ratio: 0.9 });
   });
 }
+
+test("the offer keeps each provider's rating separate and removes service menus", async ({ page }) => {
+  await page.route("**/api/google-reviews", route => route.fulfill({
+    json: { reviews: { rating: 4.8, reviewCount: 10, reviews: [] } },
+  }));
+  await page.route("**/api/trustpilot-reviews", route => route.fulfill({
+    json: { reviews: { trustScore: 4.2, reviewCount: 12, reviews: [] } },
+  }));
+  await page.setViewportSize({ width: 1280, height: 850 });
+  await page.goto("/book-2-get-1-free", { waitUntil: "domcontentloaded" });
+  await page.getByRole("button", { name: "Reject optional cookies" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Your next hour is on us.");
+  await expect(page.getByText("Use it on your first regular clean or your next visit.")).toBeVisible();
+  await expect(page.locator("header nav")).toHaveCount(0);
+  const ratings = page.getByRole("list", { name: "Customer ratings" });
+  await expect(ratings.getByRole("link", { name: /Google/ })).toContainText("4.8/5");
+  await expect(ratings.getByRole("link", { name: /Trustpilot/ })).toContainText("4.2/5");
+  await expect(ratings.getByRole("listitem").filter({ hasText: "Mundoria" })).toContainText("4.5/5");
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.getByRole("button", { name: "Open menu" }).click();
+  const menu = page.getByRole("dialog", { name: "Site navigation" });
+  await expect(menu.getByRole("heading", { name: "Services", exact: true })).toHaveCount(0);
+  await expect(menu.getByRole("link", { name: "Book a clean" })).toHaveAttribute("href", "#get-a-quote");
+});

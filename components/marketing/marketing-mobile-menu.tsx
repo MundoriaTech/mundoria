@@ -39,6 +39,7 @@ export function MarketingMobileMenuSheet({
   magTopics,
   mobileOpen,
   onClose,
+  quoteHref,
   showForCleanersCta = true,
   accountHref,
   viewerDashboard,
@@ -51,6 +52,7 @@ export function MarketingMobileMenuSheet({
   magTopics?: MagMobileTopic[];
   mobileOpen: boolean;
   onClose: () => void;
+  quoteHref?: string;
   showForCleanersCta?: boolean;
   variant?: "marketing" | "mag" | "faq";
   viewerDashboard?: boolean;
@@ -140,7 +142,11 @@ export function MarketingMobileMenuSheet({
                 )}
               </div>
 
-              {variant === "mag" ? (
+              {quoteHref ? (
+                <Link className="mb-6 block rounded-full bg-[#1c133b] px-5 py-3 text-center text-sm font-semibold text-white" href={quoteHref} onClick={onClose}>
+                  Book a clean
+                </Link>
+              ) : variant === "mag" ? (
                 <section className="pb-6">
                   <h2 className="text-[17px] font-bold tracking-[-0.02em] text-[#1c133b]">
                     Mag

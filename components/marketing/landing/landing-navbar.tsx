@@ -185,43 +185,45 @@ export function LandingNavbar({
           priority
         />
 
-        <nav
-          aria-label={isFaqNav ? "FAQ categories" : "Primary navigation"}
-          className="hidden min-w-0 flex-1 items-center justify-center gap-1 lg:flex xl:gap-2"
-        >
-          {isFaqNav
-            ? faqNav!.map((menu) => (
-                <FaqNavDropdown key={menu.id} menu={menu} />
-              ))
-            : landingCategoryNav.map((menu) => (
-                <CategoryNavDropdown
-                  customerHref={customerHref}
-                  key={menu.label}
-                  menu={menu}
-                />
-              ))}
-          {!isFaqNav
-            ? landingNavLinks.map(([label, href]) =>
-                href.startsWith("mailto:") ? (
-                  <a
-                    className={cn(NAV_LINK_CLASS, "px-2 py-1")}
-                    href={href}
-                    key={label}
-                  >
-                    {label}
-                  </a>
-                ) : (
-                  <Link
-                    className={cn(NAV_LINK_CLASS, "px-2 py-1")}
-                    href={href}
-                    key={label}
-                  >
-                    {label}
-                  </Link>
-                ),
-              )
-            : null}
-        </nav>
+        {!quoteHref && (
+          <nav
+            aria-label={isFaqNav ? "FAQ categories" : "Primary navigation"}
+            className="hidden min-w-0 flex-1 items-center justify-center gap-1 lg:flex xl:gap-2"
+          >
+            {isFaqNav
+              ? faqNav!.map((menu) => (
+                  <FaqNavDropdown key={menu.id} menu={menu} />
+                ))
+              : landingCategoryNav.map((menu) => (
+                  <CategoryNavDropdown
+                    customerHref={customerHref}
+                    key={menu.label}
+                    menu={menu}
+                  />
+                ))}
+            {!isFaqNav
+              ? landingNavLinks.map(([label, href]) =>
+                  href.startsWith("mailto:") ? (
+                    <a
+                      className={cn(NAV_LINK_CLASS, "px-2 py-1")}
+                      href={href}
+                      key={label}
+                    >
+                      {label}
+                    </a>
+                  ) : (
+                    <Link
+                      className={cn(NAV_LINK_CLASS, "px-2 py-1")}
+                      href={href}
+                      key={label}
+                    >
+                      {label}
+                    </Link>
+                  ),
+                )
+              : null}
+          </nav>
+        )}
 
         <div className="hidden shrink-0 items-center gap-2 lg:flex">
           {headerExtra}
@@ -269,6 +271,7 @@ export function LandingNavbar({
           loginHref={loginHref}
           mobileOpen={mobileOpen}
           onMobileOpenChange={setMobileOpen}
+          quoteHref={quoteHref}
           showForCleanersCta={showForCleanersCta}
           viewer={viewer}
         />
@@ -562,6 +565,7 @@ function MobileNav({
   viewer,
   mobileOpen,
   onMobileOpenChange,
+  quoteHref,
   showForCleanersCta,
 }: {
   customerHref: string;
@@ -571,6 +575,7 @@ function MobileNav({
   viewer: Pick<Profile, "id" | "full_name" | "avatar_url" | "role"> | null;
   mobileOpen: boolean;
   onMobileOpenChange: (open: boolean) => void;
+  quoteHref?: string;
   showForCleanersCta: boolean;
 }) {
   return (
@@ -620,6 +625,7 @@ function MobileNav({
         loginHref={loginHref}
         mobileOpen={mobileOpen}
         onClose={() => onMobileOpenChange(false)}
+        quoteHref={quoteHref}
         showForCleanersCta={showForCleanersCta}
         variant={faqNav?.length ? "faq" : "marketing"}
         viewerDashboard={Boolean(viewer)}
