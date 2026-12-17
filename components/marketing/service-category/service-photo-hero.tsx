@@ -14,14 +14,14 @@ export function ServicePhotoHero({
   children,
   image,
   imagePosition = "object-[center_30%]",
-  mobileOverlay,
+  overlay = <CategoryHeroOverlay />,
 }: {
   allowContentOverflow?: boolean;
   alt: string;
   children: ReactNode;
   image: string;
   imagePosition?: string;
-  mobileOverlay?: boolean;
+  overlay?: ReactNode;
 }) {
   return (
     <section
@@ -30,10 +30,7 @@ export function ServicePhotoHero({
     >
       <div className="absolute inset-0 overflow-hidden">
         <Image alt={alt} className={cn("object-cover", imagePosition)} fill priority sizes="100vw" src={image} />
-        <CategoryHeroOverlay />
-        {mobileOverlay ? (
-          <div aria-hidden className="absolute inset-0 bg-gradient-to-b from-[#1c133b]/45 via-[#1c133b]/15 to-[#1c133b]/35 lg:hidden" />
-        ) : null}
+        {overlay}
       </div>
       <div
         className="relative mx-auto flex min-h-[22rem] w-full max-w-[1400px] flex-col justify-end px-4 pb-8 sm:min-h-[26rem] sm:px-8 sm:pb-10 lg:min-h-[28rem] lg:px-12 lg:pb-12"

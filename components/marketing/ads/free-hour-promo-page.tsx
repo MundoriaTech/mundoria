@@ -67,7 +67,18 @@ export function FreeHourPromoPage({ fromRate, reviews, googleRating }: {
         alt=""
         image="/images/marketing/free-hour-christmas-hero.jpg"
         imagePosition="object-[68%_center] sm:object-[65%_center] lg:object-[center_46%]"
-        mobileOverlay
+        overlay={(
+          <>
+            <div
+              aria-hidden
+              className="absolute inset-0 bg-gradient-to-r from-[#3a1a52] via-[#4a2558] via-[66%] to-transparent to-[98%] mix-blend-multiply lg:via-[30%] lg:to-[84%]"
+            />
+            <div
+              aria-hidden
+              className="absolute inset-0 bg-gradient-to-r from-[#1c133b]/55 via-[#291845]/45 via-[70%] to-transparent to-[98%] lg:via-[#291845]/25 lg:via-[50%] lg:to-[84%]"
+            />
+          </>
+        )}
       >
         <div className="max-w-xl">
           <p className="mb-2.5 text-[11px] font-bold uppercase tracking-[.075em] text-[#ead8ff] sm:text-xs">
