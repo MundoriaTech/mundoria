@@ -1,8 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' show Random;
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'config.dart';
@@ -114,6 +117,82 @@ class MundoriaSession extends ChangeNotifier {
     } on AuthException catch (error) {
       return error.message;
     }
+  }
+
+  /// Sign in with Apple, using the iPhone's own Apple sheet (App Store
+  /// guideline 4.8). Supabase checks Apple's token against the app's bundle
+  /// id, so no Apple secret key is needed. Returns null on success or when
+  /// the person cancels; otherwise a message to show.
+  Future<String?> signInWithApple() async {
+    try {
+      final rawNonce = _randomNonce();
+      final credential = await SignInWithApple.getAppleIDCredential(
+        scopes: [
+          AppleIDAuthorizationScopes.email,
+          AppleIDAuthorizationScopes.fullName,
+        ],
+        nonce: sha256.convert(utf8.encode(rawNonce)).toString(),
+      );
+      final idToken = credential.identityToken;
+      if (idToken == null) return 'Apple did not return a sign-in token.';
+
+      final response = await client.auth.signInWithIdToken(
+        provider: OAuthProvider.apple,
+        idToken: idToken,
+        nonce: rawNonce,
+      );
+      final user = response.user;
+      if (user == null) return 'Apple sign-in did not return an account.';
+
+      var loaded = await _loadProfile(user.id);
+      if (loaded == null) {
+        await client.auth.signOut();
+        return 'Your account profile could not be loaded.';
+      }
+      if (loaded.role != expectedRole) {
+        await client.auth.signOut();
+        return expectedRole == 'cleaner'
+            ? 'This account is a customer. Open the Mundoria app.'
+            : 'This account is a cleaner. Open Mundoria Pro.';
+      }
+
+      // Apple shares the name only the first time, and not inside the token,
+      // so a new profile starts with the email's first part as its name.
+      final name = [credential.givenName, credential.familyName]
+          .whereType<String>()
+          .map((part) => part.trim())
+          .where((part) => part.isNotEmpty)
+          .join(' ');
+      final placeholder = loaded.fullName.trim().isEmpty ||
+          loaded.fullName == 'Mundoria user' ||
+          loaded.fullName == loaded.email.split('@').first;
+      if (name.isNotEmpty && placeholder) {
+        try {
+          await client.auth.updateUser(UserAttributes(data: {'full_name': name}));
+          await client.from('profiles').update({'full_name': name}).eq('id', user.id);
+          loaded = await _loadProfile(user.id) ?? loaded;
+        } catch (_) {
+          // The name can still be added in Personal information.
+        }
+      }
+
+      profile = loaded;
+      notifyListeners();
+      await registerPush(this);
+      return null;
+    } on SignInWithAppleAuthorizationException catch (error) {
+      if (error.code == AuthorizationErrorCode.canceled) return null;
+      return 'Apple sign-in could not finish. Please try again.';
+    } on AuthException catch (error) {
+      return error.message;
+    }
+  }
+
+  /// A one-time random value that ties Apple's token to this sign-in.
+  static String _randomNonce([int length = 32]) {
+    const chars = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-._';
+    final random = Random.secure();
+    return List.generate(length, (_) => chars[random.nextInt(chars.length)]).join();
   }
 
   Future<void> signOut() => client.auth.signOut();

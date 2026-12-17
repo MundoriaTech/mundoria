@@ -37,6 +37,7 @@ dependencies:
   cupertino_icons: ^1.0.8
   mundoria_core:
     path: ../../packages/mundoria_core
+  sign_in_with_apple: ^7.0.1
   audioplayers: ^6.1.0
   path_provider: ^2.1.4
   record: ^5.1.2

@@ -1,5 +1,7 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:mundoria_core/mundoria_core.dart';
+import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 
 import '../ui/widgets.dart';
 
@@ -33,6 +35,19 @@ class _SignInScreenState extends State<SignInScreen> {
       _error = null;
     });
     final error = await widget.session.signIn(_email.text, _password.text);
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _error = error;
+    });
+  }
+
+  Future<void> _apple() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final error = await widget.session.signInWithApple();
     if (!mounted) return;
     setState(() {
       _busy = false;
@@ -103,6 +118,18 @@ class _SignInScreenState extends State<SignInScreen> {
               ],
             ),
             const SizedBox(height: 20),
+            // Apple requires Sign in with Apple wherever Google sign-in is offered on iPhone.
+            if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) ...[
+              SignInWithAppleButton(
+                text: 'Continue with Apple',
+                height: 52,
+                borderRadius: const BorderRadius.all(Radius.circular(26)),
+                onPressed: () {
+                  if (!_busy) _apple();
+                },
+              ),
+              const SizedBox(height: 12),
+            ],
             MButton.secondary('Continue with Google', icon: Icons.g_mobiledata_rounded, onPressed: _google),
             const SizedBox(height: 28),
             Wrap(
