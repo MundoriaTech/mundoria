@@ -129,10 +129,30 @@ class CustomerShellState extends State<CustomerShell> {
                 ),
                 child: Row(
                   children: [
-                    _Tab(icon: Icons.add_circle_outline_rounded, selectedIcon: Icons.add_circle_rounded, label: 'Book', selected: _index == 0, onTap: () => goTo(0)),
-                    _Tab(icon: Icons.chat_bubble_outline_rounded, selectedIcon: Icons.chat_bubble_rounded, label: 'Messages', selected: _index == 1, onTap: () => goTo(1, refresh: true)),
-                    _Tab(icon: Icons.event_available_outlined, selectedIcon: Icons.event_available_rounded, label: 'Bookings', selected: _index == 2, onTap: () => goTo(2, refresh: true)),
-                    _Tab(icon: Icons.person_outline_rounded, selectedIcon: Icons.person_rounded, label: 'My account', selected: _index == 3, onTap: () => goTo(3)),
+                    _Tab(
+                        icon: Icons.add_circle_outline_rounded,
+                        selectedIcon: Icons.add_circle_rounded,
+                        label: 'Book',
+                        selected: _index == 0,
+                        onTap: () => goTo(0)),
+                    _Tab(
+                        icon: Icons.chat_bubble_outline_rounded,
+                        selectedIcon: Icons.chat_bubble_rounded,
+                        label: 'Messages',
+                        selected: _index == 1,
+                        onTap: () => goTo(1, refresh: true)),
+                    _Tab(
+                        icon: Icons.event_available_outlined,
+                        selectedIcon: Icons.event_available_rounded,
+                        label: 'Bookings',
+                        selected: _index == 2,
+                        onTap: () => goTo(2, refresh: true)),
+                    _Tab(
+                        icon: Icons.person_outline_rounded,
+                        selectedIcon: Icons.person_rounded,
+                        label: 'My account',
+                        selected: _index == 3,
+                        onTap: () => goTo(3)),
                   ],
                 ),
               ),
@@ -159,20 +179,31 @@ class _Tab extends StatelessWidget {
       child: InkResponse(
         onTap: onTap,
         radius: 36,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(selected ? selectedIcon : icon, color: selected ? MC.purple : MC.plum, size: 26),
-            AnimatedSize(
-              duration: const Duration(milliseconds: 150),
-              child: selected
-                  ? Padding(
-                      padding: const EdgeInsets.only(top: 2),
-                      child: Text(label, style: MT.caption.copyWith(color: MC.plum, fontWeight: FontWeight.w600)),
-                    )
-                  : const SizedBox.shrink(),
-            ),
-          ],
+        child: Semantics(
+          label: label,
+          selected: selected,
+          button: true,
+          excludeSemantics: true,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 150),
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(color: selected ? MC.lilac : Colors.transparent, shape: BoxShape.circle),
+                child: Icon(selected ? selectedIcon : icon, color: selected ? MC.purple : MC.ink, size: 24),
+              ),
+              AnimatedSize(
+                duration: const Duration(milliseconds: 150),
+                child: selected
+                    ? Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text(label, style: MT.caption.copyWith(color: MC.ink, fontWeight: FontWeight.w600)),
+                      )
+                    : const SizedBox.shrink(),
+              ),
+            ],
+          ),
         ),
       ),
     );

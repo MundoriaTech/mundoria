@@ -74,6 +74,7 @@ flutter:
   assets:
     - assets/art/
     - assets/icons/
+    - assets/photos/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

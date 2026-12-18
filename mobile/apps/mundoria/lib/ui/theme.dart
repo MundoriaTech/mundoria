@@ -28,18 +28,13 @@ ThemeData customerTheme() {
       bodySmall: MT.caption,
       labelLarge: MT.action,
     ),
-    appBarTheme: const AppBarTheme(
+    appBarTheme: AppBarTheme(
       backgroundColor: Colors.white,
       foregroundColor: MC.plum,
       elevation: 0,
       scrolledUnderElevation: 0,
       centerTitle: true,
-      titleTextStyle: TextStyle(
-        fontFamily: MT.fontFamily,
-        fontSize: 15,
-        fontWeight: FontWeight.w500,
-        color: MC.purple,
-      ),
+      titleTextStyle: MT.action.copyWith(color: MC.purple),
     ),
     dividerTheme: const DividerThemeData(color: MC.divider, thickness: 1, space: 1),
     progressIndicatorTheme: const ProgressIndicatorThemeData(color: MC.purple),

@@ -9,6 +9,10 @@ import 'tokens.dart';
 const _files = <String, String>{
   'brand_lockup': 'assets/art/brand_lockup.png',
   'brand_mark': 'assets/art/brand_mark.png',
+  // 3D renders from the Figma home screen (House / Workspace / Recovery).
+  'home_house': 'assets/art/home_house.png',
+  'home_workspace': 'assets/art/home_workspace.png',
+  'home_recovery': 'assets/art/home_recovery.png',
   'svc_house': 'assets/art/svc_house.png',
   'svc_moving': 'assets/art/svc_moving.png',
   'svc_office': 'assets/art/svc_office.png',
@@ -201,6 +205,33 @@ class _StandIn extends StatelessWidget {
           ),
           Icon(icon, size: size * 0.42, color: MC.purple),
         ],
+      ),
+    );
+  }
+}
+
+/// Stock photo from assets/photos/<name>.jpg (the same photos the website
+/// uses for its services and extras), cropped to fill its box.
+class Photo extends StatelessWidget {
+  const Photo(this.name, {super.key, this.height, this.width, this.radius = MS.button});
+
+  final String name;
+  final double? height;
+  final double? width;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(radius),
+      child: SizedBox(
+        height: height,
+        width: width ?? double.infinity,
+        child: Image.asset(
+          'assets/photos/$name.jpg',
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => Container(color: MC.lilac),
+        ),
       ),
     );
   }

@@ -16,6 +16,10 @@ class MC {
   static const sand = Color(0xFFE9DCCB);
   static const orchid = Color(0xFFDCCCE8);
   static const mint = Color(0xFFDFEBDD);
+  /// Figma's selection highlight on booking choices (cards, chips, dates).
+  static const orange = Color(0xFFE67248);
+  /// Figma's soft fill for unselected choice cards and tiles.
+  static const cardTint = Color(0xFFF8F4FE);
   static const ink = Color(0xFF19171D);
   static const muted = Color(0xFF6C6479);
   static const divider = Color(0xFFE5E0EC);
@@ -46,6 +50,14 @@ class MT {
     fontWeight: FontWeight.w700,
     color: MC.plum,
   );
+  /// Section headings on long pages (booking pages).
+  static const title = TextStyle(
+    fontFamily: _sora,
+    fontSize: 24,
+    height: 32 / 24,
+    fontWeight: FontWeight.w700,
+    color: MC.plum,
+  );
   static const sectionTitle = TextStyle(
     fontFamily: _sora,
     fontSize: 20,
@@ -59,6 +71,14 @@ class MT {
     height: 24 / 17,
     fontWeight: FontWeight.w600,
     color: MC.plum,
+  );
+  /// Titles of choice cards and list rows.
+  static const itemTitle = TextStyle(
+    fontFamily: _poppins,
+    fontSize: 16,
+    height: 24 / 16,
+    fontWeight: FontWeight.w500,
+    color: MC.ink,
   );
   static const body = TextStyle(
     fontFamily: _poppins,

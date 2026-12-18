@@ -180,10 +180,12 @@ class CustomerRepo {
   }
 
   /// UK address suggestions (same Geoapify search as the website).
-  Future<List<Map<String, dynamic>>> lookupAddress(String query) async {
+  /// Also returns what was read from the typed text ({housenumber, street}),
+  /// used when the picked suggestion has no house number.
+  Future<(List<Map<String, dynamic>>, Map<String, dynamic>)> lookupAddress(String query) async {
     final result = asMap(await api.getPublic('/api/addresses/lookup?q=${Uri.encodeQueryComponent(query)}'));
     final list = result['suggestions'];
-    return list is List ? list.map(asMap).toList() : const [];
+    return (list is List ? list.map(asMap).toList() : <Map<String, dynamic>>[], asMap(result['typed']));
   }
 
   /// Opens the booking's PDF invoice in the browser, through a 10-minute

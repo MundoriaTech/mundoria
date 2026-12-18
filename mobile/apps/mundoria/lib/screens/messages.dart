@@ -211,7 +211,7 @@ class _InboxRow extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      Expanded(child: Text(name, style: MT.cardTitle.copyWith(fontSize: 15))),
+                      Expanded(child: Text(name, style: MT.itemTitle)),
                       if (at != null) Text(relativeDay(at!) == 'Today' ? clockOf(at!) : relativeDay(at!), style: MT.caption),
                     ],
                   ),
@@ -231,7 +231,7 @@ class _InboxRow extends StatelessWidget {
                           margin: const EdgeInsets.only(left: 8),
                           padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                           decoration: BoxDecoration(color: MC.purple, borderRadius: BorderRadius.circular(10)),
-                          child: Text('$unread', style: MT.caption.copyWith(color: Colors.white, fontSize: 11)),
+                          child: Text('$unread', style: MT.caption.copyWith(color: Colors.white)),
                         ),
                     ],
                   ),

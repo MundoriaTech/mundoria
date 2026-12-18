@@ -18,6 +18,7 @@ import 'package:mundoria/screens/manage.dart';
 import 'package:mundoria/screens/offers.dart';
 import 'package:mundoria/screens/prepare.dart';
 import 'package:mundoria/screens/support.dart';
+import 'package:mundoria/ui/address_search.dart';
 import 'package:mundoria/ui/theme.dart';
 import 'package:mundoria/ui/widgets.dart';
 import 'package:mundoria_core/mundoria_core.dart';
@@ -210,20 +211,11 @@ void main() {
   }
 
   testWidgets('booking flow steps render and advance', (tester) async {
-    await pump(tester, BookingFlow(repo: repo, service: serviceFor('regular')!));
-    // Address step: type a new address.
-    // Scroll each field into view first: on short screens with large text
-    // the later fields aren't built until scrolled to.
-    final fields = find.byType(TextField);
-    for (final (i, value) in const [(0, '24 Example Road'), (1, 'B1 1AA'), (2, 'Birmingham')]) {
-      await tester.dragUntilVisible(fields.at(i), find.byType(Scrollable).first, const Offset(0, -80));
-      await tester.enterText(fields.at(i), value);
-    }
-    await tester.drag(find.byType(Scrollable).first, const Offset(0, 3000));
-    await tester.pump(const Duration(milliseconds: 600));
+    await pump(tester, BookingFlow(repo: _AddressRepo(session), service: serviceFor('regular')!));
     // Like a person would: bring the target to the middle of the screen
     // (clear of the sticky Continue bar), let it settle, then tap.
     Future<void> tapIn(Finder finder) async {
+      await tester.dragUntilVisible(finder, find.byType(Scrollable).first, const Offset(0, -80));
       final element = tester.element(finder);
       if (Scrollable.maybeOf(element) != null) {
         await Scrollable.ensureVisible(element, alignment: 0.5);
@@ -233,40 +225,108 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
     }
 
-    final titles = <String>[];
-    for (var i = 0; i < 12; i++) {
-      final heading = find.byWidgetPredicate((w) => w is Text && (w.style?.fontSize ?? 0) >= 28);
-      if (heading.evaluate().isNotEmpty) titles.add((heading.evaluate().first.widget as Text).data ?? '');
-      if (titles.last == 'Any pets at home?') {
-        await tapIn(find.text('No pets'));
-      }
-      if (titles.last == 'How long?') {
-        // Like the website, nothing is preselected.
-        await tester.dragUntilVisible(find.text('3h'), find.byType(Scrollable).first, const Offset(0, -80));
-        await tapIn(find.text('3h'));
-      }
-      if (titles.last == 'When suits you?') {
-        // Pick the first enabled day well past the 48-hour notice and a time.
-        final day = DateTime.now().add(const Duration(days: 5));
-        if (day.month != DateTime.now().add(const Duration(days: 2)).month) {
-          final nextMonth = find.byIcon(Icons.chevron_right_rounded).first;
-          await tapIn(nextMonth);
-        }
-        final dayCell = find.text('${day.day}').last;
-        await tapIn(dayCell);
-        final slot = find.text('09:00').first;
-        await tapIn(slot);
-      }
-      final next = find.text('Continue').evaluate().isNotEmpty ? find.text('Continue') : find.text('Skip');
-      if (next.evaluate().isEmpty) break;
-      await tapIn(next.last);
+    Future<void> next() async {
+      await tester.tap(find.text('Continue').last);
       await tester.pump(const Duration(milliseconds: 600));
       expect(tester.takeException(), isNull);
     }
-    expect(titles, containsAllInOrder(['Where should we come?', 'Tell us about the rooms.', 'Anything extra?', 'What should we bring?', 'Any pets at home?', 'How long?', 'How often?', 'When suits you?', 'Anything we should know?']));
-    // Signed out, so Review and book asks for an account first.
+
+    // Page 1: the address is searched and picked, as on the website.
+    expect(find.text('Where will your cleaning take place?'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).first, '24 Example Road B1');
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump();
+    await tapIn(find.text('24 Example Road, Birmingham, B1 1AA, United Kingdom'));
+    expect(find.text('Birmingham · B1 1AA'), findsOneWidget);
+    // Like the website, no length is preselected.
+    expect(find.text('Choose how long you need to continue.'), findsOneWidget);
+    await tapIn(find.text('Ironing'));
+    await tapIn(find.text('3h'));
+    await tapIn(find.text('Cleaning products'));
+    await next();
+
+    // Page 2: date, arrival time, frequency (preselected for regular), pets.
+    expect(find.text('When suits you?'), findsOneWidget);
+    final day = DateTime.now().add(const Duration(days: 5));
+    if (day.month != DateTime.now().add(const Duration(days: 2)).month) {
+      await tapIn(find.byIcon(Icons.chevron_right_rounded).first);
+    }
+    await tapIn(find.text('${day.day}').last);
+    await tapIn(find.text('09:00').first);
+    // Regular cleaning must repeat: fortnightly is preselected, weekly offered.
+    await tapIn(find.text('Weekly'));
+    await tapIn(find.text('No pets'));
+    await next();
+
+    // Page 3: the note, then review asks a signed-out customer to sign in.
+    expect(find.text('Anything we should know?'), findsOneWidget);
+    await next();
     expect(find.text('Almost there.'), findsOneWidget);
   });
+
+  testWidgets('address search asks for the house number when the suggestion has none', (tester) async {
+    PickedAddress? picked;
+    await pump(
+      tester,
+      Scaffold(
+        body: ListView(
+          padding: const EdgeInsets.all(20),
+          children: [AddressSearch(lookup: _AddressRepo(session).lookupAddress, onChanged: (a) => picked = a)],
+        ),
+      ),
+    );
+    await tester.enterText(find.byType(TextField).first, 'Example Road B1');
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump();
+    Future<void> show(Finder finder) async {
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.dragUntilVisible(finder, find.byType(Scrollable).first, const Offset(0, -80));
+      await tester.ensureVisible(finder);
+      await tester.pump(const Duration(milliseconds: 600));
+    }
+    await show(find.text('Example Road, Birmingham, B1 1AA, United Kingdom'));
+    await tester.tap(find.text('Example Road, Birmingham, B1 1AA, United Kingdom'));
+    await tester.pump();
+    expect(find.text('House or flat number / name'), findsOneWidget);
+    await show(find.text('Use this address'));
+    await tester.tap(find.text('Use this address'));
+    await tester.pump();
+    await show(find.text('Add your house or flat number (or house name).'));
+    expect(find.text('Add your house or flat number (or house name).'), findsOneWidget);
+    await show(find.byType(TextField).at(1));
+    await tester.enterText(find.byType(TextField).at(1), 'Flat 2');
+    await show(find.text('Use this address'));
+    await tester.tap(find.text('Use this address'));
+    await tester.pump();
+    expect(picked?.line1, 'Flat 2, Example Road, Birmingham, B1 1AA');
+    await show(find.text('Birmingham · B1 1AA'));
+    expect(find.text('Birmingham · B1 1AA'), findsOneWidget);
+  });
+}
+
+/// Canned address search results (the real one needs the network).
+class _AddressRepo extends CustomerRepo {
+  _AddressRepo(super.session);
+
+  @override
+  Future<(List<Map<String, dynamic>>, Map<String, dynamic>)> lookupAddress(String query) async {
+    final numbered = query.startsWith('24');
+    return (
+      [
+        {
+          'city': 'Birmingham',
+          'postcode': 'B1 1AA',
+          'street': 'Example Road',
+          'housenumber': numbered ? '24' : '',
+          'formatted': numbered ? '24 Example Road, Birmingham, B1 1AA, United Kingdom' : 'Example Road, Birmingham, B1 1AA, United Kingdom',
+          'line2': 'Birmingham, B1 1AA, United Kingdom',
+          'lat': 52.48,
+          'lon': -1.9,
+        },
+      ],
+      <String, dynamic>{},
+    );
+  }
 }
 
 extension on BookingDetail {

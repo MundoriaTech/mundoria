@@ -56,8 +56,8 @@ class _BookingsScreenState extends State<BookingsScreen> {
               ),
             ),
             TabBar(
-              labelStyle: MT.cardTitle.copyWith(fontSize: 15),
-              unselectedLabelStyle: MT.cardTitle.copyWith(fontSize: 15, color: MC.muted),
+              labelStyle: MT.action.copyWith(color: MC.plum, fontWeight: FontWeight.w600),
+              unselectedLabelStyle: MT.action.copyWith(color: MC.muted),
               labelColor: MC.plum,
               unselectedLabelColor: MC.muted,
               indicatorColor: MC.purple,

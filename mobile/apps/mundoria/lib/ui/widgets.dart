@@ -190,14 +190,11 @@ class MButton extends StatelessWidget {
     this.expand = true,
   });
 
-  const MButton.dark(this.label, {super.key, required this.onPressed, this.busy = false, this.icon, this.expand = true})
-      : kind = MButtonKind.dark;
+  const MButton.dark(this.label, {super.key, required this.onPressed, this.busy = false, this.icon, this.expand = true}) : kind = MButtonKind.dark;
 
-  const MButton.secondary(this.label, {super.key, required this.onPressed, this.busy = false, this.icon, this.expand = true})
-      : kind = MButtonKind.secondary;
+  const MButton.secondary(this.label, {super.key, required this.onPressed, this.busy = false, this.icon, this.expand = true}) : kind = MButtonKind.secondary;
 
-  const MButton.text(this.label, {super.key, required this.onPressed, this.busy = false, this.icon, this.expand = false})
-      : kind = MButtonKind.text;
+  const MButton.text(this.label, {super.key, required this.onPressed, this.busy = false, this.icon, this.expand = false}) : kind = MButtonKind.text;
 
   final String label;
   final VoidCallback? onPressed;
@@ -217,9 +214,7 @@ class MButton extends StatelessWidget {
       MButtonKind.danger => (Colors.white, MC.error, MC.error),
       MButtonKind.text => (Colors.transparent, MC.purple, Colors.transparent),
     };
-    final disabledBg = kind == MButtonKind.text || kind == MButtonKind.secondary
-        ? bg
-        : _disabledGrey;
+    final disabledBg = kind == MButtonKind.text || kind == MButtonKind.secondary ? bg : _disabledGrey;
     final child = busy
         ? SizedBox(
             width: 22,
@@ -238,7 +233,8 @@ class MButton extends StatelessWidget {
                   label,
                   textAlign: TextAlign.center,
                   style: MT.action.copyWith(
-                    color: enabled ? (kind == MButtonKind.primary || kind == MButtonKind.dark ? fg : fg) : (kind == MButtonKind.text ? MC.muted : _disabledText),
+                    color:
+                        enabled ? (kind == MButtonKind.primary || kind == MButtonKind.dark ? fg : fg) : (kind == MButtonKind.text ? MC.muted : _disabledText),
                     decoration: kind == MButtonKind.text ? TextDecoration.underline : null,
                     decorationColor: MC.purple,
                   ),
@@ -303,7 +299,7 @@ class MIconCircle extends StatelessWidget {
                 decoration: BoxDecoration(color: MC.error, borderRadius: BorderRadius.circular(10)),
                 child: Text(
                   badge > 9 ? '9+' : '$badge',
-                  style: MT.caption.copyWith(color: Colors.white, fontSize: 10, height: 1.4),
+                  style: MT.caption.copyWith(color: Colors.white, height: 1.2),
                 ),
               ),
             ),
@@ -391,14 +387,13 @@ class MDetailRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, style: MT.body.copyWith(color: MC.plum, fontWeight: FontWeight.w500)),
-                  if (subtitle != null) Text(subtitle!, style: MT.caption),
+                  Text(title, style: MT.itemTitle),
+                  if (subtitle != null) Text(subtitle!, style: MT.bodyMuted),
                 ],
               ),
             ),
             if (trailing != null) trailing!,
-            if (trailing == null && onTap != null)
-              const Icon(Icons.chevron_right_rounded, color: MC.plum),
+            if (trailing == null && onTap != null) const Icon(Icons.chevron_right_rounded, color: MC.plum),
           ],
         ),
       ),
@@ -480,9 +475,8 @@ class MInfoBox extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (title != null)
-                  Text(title!, style: MT.body.copyWith(color: MC.plum, fontWeight: FontWeight.w600)),
-                Text(text, style: MT.caption.copyWith(color: MC.deepLavender, fontSize: 13, height: 1.5)),
+                if (title != null) Text(title!, style: MT.body.copyWith(color: MC.plum, fontWeight: FontWeight.w600)),
+                Text(text, style: MT.body.copyWith(color: MC.deepLavender)),
               ],
             ),
           ),
@@ -560,7 +554,7 @@ class MDateTile extends StatelessWidget {
       child: Column(
         children: [
           Text(_months[date.month - 1], style: MT.caption.copyWith(fontWeight: FontWeight.w600)),
-          Text('${date.day}', style: MT.sectionTitle.copyWith(fontSize: 22, height: 1.2)),
+          Text('${date.day}', style: MT.sectionTitle),
         ],
       ),
     );
@@ -598,7 +592,7 @@ class MAvatar extends StatelessWidget {
           ? null
           : Text(
               _initials,
-              style: MT.label.copyWith(fontSize: size * 0.34, color: MC.plum, fontWeight: FontWeight.w600),
+              style: MT.label.copyWith(fontSize: (size * 0.34).clamp(12, 40), color: MC.plum, fontWeight: FontWeight.w600),
             ),
     );
   }
@@ -637,18 +631,25 @@ class MRating extends StatelessWidget {
 // Selection controls
 // ---------------------------------------------------------------------------
 
-/// "Selection / Illustrated extra": a tile with artwork, a label and a tick.
+/// Figma selection outline: orange when chosen, none otherwise.
+BorderSide selectionSide(bool selected) => BorderSide(color: selected ? MC.orange : Colors.transparent, width: selected ? 1.5 : 1);
+
+/// Figma extra / supply tile: a stock photo (or artwork) with a label.
+/// Unselected tiles are softly tinted; the chosen one turns white with an
+/// orange outline.
 class MArtTile extends StatelessWidget {
   const MArtTile({
     super.key,
-    required this.art,
     required this.label,
     required this.selected,
     required this.onTap,
+    this.art,
+    this.photo,
     this.subtitle,
   });
 
-  final String art;
+  final String? art;
+  final String? photo;
   final String label;
   final String? subtitle;
   final bool selected;
@@ -656,31 +657,28 @@ class MArtTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: selected ? MC.selection : MC.tile,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(MS.card),
-        side: BorderSide(color: selected ? MC.purple : Colors.transparent, width: 1.5),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  const Spacer(),
-                  _Tick(selected: selected),
-                ],
-              ),
-              Expanded(child: Center(child: Art(art, height: 104))),
-              const SizedBox(height: 8),
-              Text(label, style: MT.label, maxLines: 2),
-              if (subtitle != null) Text(subtitle!, style: MT.caption, maxLines: 2),
-            ],
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: Material(
+        color: selected ? Colors.white : MC.cardTint,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(MS.card), side: selectionSide(selected)),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: photo != null ? Photo(photo!, radius: MS.button) : Center(child: Art(art ?? '', height: 104)),
+                ),
+                const SizedBox(height: 8),
+                Text(label, style: MT.body.copyWith(color: MC.ink, fontWeight: FontWeight.w500), maxLines: 2),
+                if (subtitle != null) Text(subtitle!, style: MT.caption, maxLines: 2),
+              ],
+            ),
           ),
         ),
       ),
@@ -713,11 +711,8 @@ class MPhotoTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: MC.tile,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(MS.card),
-        side: BorderSide(color: selected ? MC.purple : Colors.transparent, width: 1.5),
-      ),
+      color: selected ? Colors.white : MC.cardTint,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(MS.card), side: selectionSide(selected)),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
@@ -799,37 +794,36 @@ class MOptionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
-      child: Material(
-        color: selected ? MC.selection : Colors.white,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(MS.card),
-          side: BorderSide(color: selected ? MC.purple : MC.divider, width: selected ? 1.5 : 1),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            child: Row(
-              children: [
-                if (leading != null) ...[leading!, const SizedBox(width: 14)],
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(title, style: MT.body.copyWith(color: MC.plum, fontWeight: FontWeight.w500)),
-                      if (subtitle != null) Text(subtitle!, style: MT.caption),
-                    ],
+      child: Semantics(
+        selected: selected,
+        button: true,
+        child: Material(
+          color: selected ? Colors.white : MC.cardTint,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(MS.card), side: selectionSide(selected)),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              child: Row(
+                children: [
+                  if (leading != null) ...[leading!, const SizedBox(width: 14)],
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(title, style: MT.itemTitle),
+                        if (subtitle != null) Text(subtitle!, style: MT.bodyMuted),
+                      ],
+                    ),
                   ),
-                ),
-                if (trailingText != null) ...[
-                  Text(trailingText!, style: MT.label),
-                  const SizedBox(width: 10),
+                  if (trailingText != null) ...[
+                    Text(trailingText!, style: MT.label),
+                    const SizedBox(width: 10),
+                  ],
+                  if (multi) _Box(selected: selected),
                 ],
-                multi
-                    ? _Box(selected: selected)
-                    : _Tick(selected: selected),
-              ],
+              ),
             ),
           ),
         ),
@@ -870,8 +864,8 @@ class MPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: selected ? MC.purple : Colors.white,
-      shape: StadiumBorder(side: BorderSide(color: selected ? MC.purple : MC.divider)),
+      color: selected ? Colors.white : MC.cardTint,
+      shape: StadiumBorder(side: BorderSide(color: selected ? MC.orange : MC.divider, width: selected ? 1.5 : 1)),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
@@ -881,10 +875,10 @@ class MPill extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (icon != null) ...[
-                Icon(icon, size: 16, color: selected ? Colors.white : MC.purple),
+                Icon(icon, size: 16, color: MC.purple),
                 const SizedBox(width: 6),
               ],
-              Text(label, style: MT.label.copyWith(color: selected ? Colors.white : MC.plum)),
+              Text(label, style: MT.label.copyWith(color: MC.ink, fontWeight: selected ? FontWeight.w600 : FontWeight.w500)),
             ],
           ),
         ),
@@ -1211,9 +1205,7 @@ class MSteps extends StatelessWidget {
                             width: 1.5,
                           ),
                         ),
-                        child: steps[i].done
-                            ? const Icon(Icons.check_rounded, size: 14, color: Colors.white)
-                            : null,
+                        child: steps[i].done ? const Icon(Icons.check_rounded, size: 14, color: Colors.white) : null,
                       ),
                       if (i < steps.length - 1)
                         Expanded(
@@ -1464,10 +1456,10 @@ class _DurationChip extends StatelessWidget {
         clipBehavior: Clip.none,
         children: [
           Material(
-            color: selected ? MC.purple : MC.tile,
+            color: selected ? Colors.white : MC.cardTint,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(MS.button),
-              side: BorderSide(color: selected ? MC.purple : (recommended ? MC.lilac : MC.divider)),
+              side: selected ? selectionSide(true) : BorderSide(color: recommended ? MC.lilac : Colors.transparent),
             ),
             child: InkWell(
               borderRadius: BorderRadius.circular(MS.button),
@@ -1479,7 +1471,7 @@ class _DurationChip extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
-                      child: Text(label, style: MT.label.copyWith(color: selected ? Colors.white : MC.ink)),
+                      child: Text(label, style: MT.body.copyWith(color: MC.ink, fontWeight: FontWeight.w500)),
                     ),
                   ),
                 ),
@@ -1493,7 +1485,7 @@ class _DurationChip extends StatelessWidget {
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
                 decoration: BoxDecoration(color: MC.selection, borderRadius: BorderRadius.circular(4)),
-                child: Text('REC', style: MT.kicker.copyWith(fontSize: 9, color: MC.purple)),
+                child: Text('REC', style: MT.kicker.copyWith(height: 1.2, letterSpacing: 0.4)),
               ),
             ),
         ],

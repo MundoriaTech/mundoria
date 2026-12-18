@@ -32,11 +32,21 @@ export async function GET(request: Request) {
       const street = [p.housenumber, p.street].filter(Boolean).join(" ").trim();
       return {
         city: p.city ?? "",
+        formatted: p.formatted ?? "",
+        housenumber: p.housenumber ?? "",
         label: p.formatted ?? p.address_line1 ?? "",
+        lat: Number.isFinite(p.lat) ? p.lat : null,
         line1: street || p.address_line1 || "",
+        line2: p.address_line2 ?? "",
+        lon: Number.isFinite(p.lon) ? p.lon : null,
         postcode: p.postcode ?? "",
+        street: p.street ?? "",
       };
     })
     .filter((row) => row.line1 && row.postcode);
-  return NextResponse.json({ suggestions });
+  // What the customer typed, parsed by Geoapify: the app uses it like the
+  // website does when the picked suggestion has no house number.
+  const parsed = data.query?.parsed;
+  const typed = { housenumber: parsed?.housenumber ?? "", street: parsed?.street ?? "" };
+  return NextResponse.json({ suggestions, typed });
 }

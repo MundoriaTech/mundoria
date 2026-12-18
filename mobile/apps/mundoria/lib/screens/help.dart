@@ -106,7 +106,7 @@ class _HelpCentreScreenState extends State<HelpCentreScreen> {
                               children: [
                                 Icon(_topicIcon(entry.key), color: MC.purple),
                                 const Spacer(),
-                                Text(entry.key, style: MT.cardTitle.copyWith(fontSize: 15), maxLines: 2, overflow: TextOverflow.ellipsis),
+                                Text(entry.key, style: MT.itemTitle, maxLines: 2, overflow: TextOverflow.ellipsis),
                                 Text('${entry.value.length} articles', style: MT.caption),
                               ],
                             ),

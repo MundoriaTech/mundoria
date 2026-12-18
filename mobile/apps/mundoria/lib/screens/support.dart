@@ -642,7 +642,7 @@ class Bubble extends StatelessWidget {
             if (time != null)
               Align(
                 alignment: Alignment.centerRight,
-                child: Text(clockOf(time!), style: MT.caption.copyWith(fontSize: 11, color: mine ? Colors.white70 : MC.muted)),
+                child: Text(clockOf(time!), style: MT.caption.copyWith(color: mine ? Colors.white70 : MC.muted)),
               ),
           ],
         ),

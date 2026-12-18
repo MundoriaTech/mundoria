@@ -4,6 +4,7 @@ import 'package:mundoria_core/mundoria_core.dart';
 import '../data/format.dart';
 import '../data/models.dart';
 import '../data/repo.dart';
+import '../ui/address_search.dart';
 import '../ui/widgets.dart';
 import 'booking_detail.dart';
 import 'cleaner_profile.dart';
@@ -18,8 +19,7 @@ class AccountScreen extends StatelessWidget {
 
   final CustomerRepo repo;
 
-  void _open(BuildContext context, Widget screen) =>
-      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
+  void _open(BuildContext context, Widget screen) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
 
   @override
   Widget build(BuildContext context) {
@@ -393,7 +393,8 @@ class _ChangeEmailScreenState extends State<ChangeEmailScreen> {
         const MHeading('Change your email.', subtitle: 'We’ll send a link to the new address. Your current email keeps working until you confirm.'),
         MTextField(controller: _email, label: 'New email', keyboard: TextInputType.emailAddress, autofill: const [AutofillHints.email]),
         MTextField(controller: _password, label: 'Current password', obscure: true, autofill: const [AutofillHints.password]),
-        const Text('Signed in with Google or Apple and never set a password? Use “Forgot password?” on the sign-in screen to create one first.', style: MT.caption),
+        const Text('Signed in with Google or Apple and never set a password? Use “Forgot password?” on the sign-in screen to create one first.',
+            style: MT.caption),
         if (_error != null) MInfoBox(text: _error!, tone: MInfoTone.error),
       ],
     );
@@ -441,6 +442,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       _optedInAt = enabled ? DateTime.now().toUtc().toIso8601String() : null;
     });
   }
+
   bool _busy = false;
 
   @override
@@ -457,7 +459,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
       await widget.repo.session.client.from('profiles').update({
         'phone': _phone.text.trim(),
         'notification_preferences': {
-          'email': _email, 'push': _push, 'sms': _sms,
+          'email': _email,
+          'push': _push,
+          'sms': _sms,
           'booking_sms': _sms ? {'phone': _smsNumber, 'optedInAt': _optedInAt} : null,
         },
       }).eq('id', id);
@@ -533,12 +537,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
         const SizedBox(height: 12),
         MTextField(controller: _phone, label: 'Mobile number', keyboard: TextInputType.phone, hint: 'Used to connect calls with your cleaner'),
         const MSectionTitle('Notifications', top: 8),
-        SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Push notifications', style: MT.body), value: _push, onChanged: (v) => setState(() => _push = v)),
-        SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Email updates', style: MT.body), value: _email, onChanged: (v) => setState(() => _email = v)),
+        SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Push notifications', style: MT.body),
+            value: _push,
+            onChanged: (v) => setState(() => _push = v)),
+        SwitchListTile(
+            contentPadding: EdgeInsets.zero, title: const Text('Email updates', style: MT.body), value: _email, onChanged: (v) => setState(() => _email = v)),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('Text messages', style: MT.body),
-          subtitle: const Text('Get booking updates from Mundoria by text, including when your cleaner sets off. You can’t reply. To stop texts, switch this off and save.'),
+          subtitle: const Text(
+              'Get booking updates from Mundoria by text, including when your cleaner sets off. You can’t reply. To stop texts, switch this off and save.'),
           value: _sms,
           onChanged: _changeTexts,
         ),
@@ -633,39 +643,47 @@ class AddressEditor extends StatefulWidget {
 
 class _AddressEditorState extends State<AddressEditor> {
   late final _label = TextEditingController(text: asStr(widget.existing?['label']) ?? '');
-  late final _line1 = TextEditingController(text: asStr(widget.existing?['address_line_1']) ?? '');
-  late final _line2 = TextEditingController(text: asStr(widget.existing?['address_line_2']) ?? '');
-  late final _city = TextEditingController(text: asStr(widget.existing?['city']) ?? '');
-  late final _postcode = TextEditingController(text: asStr(widget.existing?['postcode']) ?? '');
   late final _notes = TextEditingController(text: asStr(widget.existing?['special_requirements']) ?? '');
   late String _type = asStr(widget.existing?['property_type']) ?? 'house';
   late int _beds = widget.existing == null ? 1 : asInt(widget.existing!['num_bedrooms']);
   late int _baths = widget.existing == null ? 1 : asInt(widget.existing!['num_bathrooms']);
+
+  /// A new address picked from the suggestions (same rules as the website).
+  PickedAddress? _picked;
+  late bool _searching = widget.existing == null;
   bool _busy = false;
 
   @override
   void dispose() {
-    for (final c in [_label, _line1, _line2, _city, _postcode, _notes]) {
-      c.dispose();
-    }
+    _label.dispose();
+    _notes.dispose();
     super.dispose();
   }
 
   Future<void> _save() async {
+    if (_searching && _picked == null) {
+      showMessage(context, 'Start typing and pick an address from the suggestions.');
+      return;
+    }
     setState(() => _busy = true);
     try {
+      final existing = widget.existing;
       await widget.repo.saveAddress({
-        if (widget.existing != null) 'id': widget.existing!['id'],
+        if (existing != null) 'id': existing['id'],
         'label': _label.text.trim(),
-        'address_line_1': _line1.text.trim(),
-        'address_line_2': _line2.text.trim(),
-        'city': _city.text.trim(),
-        'postcode': _postcode.text.trim().toUpperCase(),
+        if (_picked != null)
+          ..._picked!.toJson()
+        else if (existing != null) ...{
+          'address_line_1': existing['address_line_1'],
+          'address_line_2': existing['address_line_2'],
+          'city': existing['city'],
+          'postcode': existing['postcode'],
+        },
         'property_type': _type,
         'num_bedrooms': _beds,
         'num_bathrooms': _baths,
         'special_requirements': _notes.text.trim(),
-        if (widget.existing == null) 'is_default': true,
+        if (existing == null) 'is_default': true,
       });
       if (mounted) Navigator.of(context).pop();
     } on MundoriaApiException catch (error) {
@@ -676,7 +694,8 @@ class _AddressEditorState extends State<AddressEditor> {
   }
 
   Future<void> _delete() async {
-    final ok = await confirmAction(context, title: 'Delete this address?', body: 'Existing bookings at this address aren’t affected.', confirm: 'Delete address', danger: true);
+    final ok = await confirmAction(context,
+        title: 'Delete this address?', body: 'Existing bookings at this address aren’t affected.', confirm: 'Delete address', danger: true);
     if (!ok) return;
     await widget.repo.deleteAddress('${widget.existing!['id']}');
     if (mounted) Navigator.of(context).pop();
@@ -684,28 +703,44 @@ class _AddressEditorState extends State<AddressEditor> {
 
   @override
   Widget build(BuildContext context) {
+    final existing = widget.existing;
     return MPage(
       title: 'Your address',
       actions: [
-        if (widget.existing != null) IconButton(icon: const Icon(Icons.delete_outline_rounded, color: MC.error), onPressed: _delete),
+        if (existing != null) IconButton(icon: const Icon(Icons.delete_outline_rounded, color: MC.error), onPressed: _delete),
       ],
       bottom: MButton('Save address', busy: _busy, onPressed: _save),
       children: [
         const MHeading('Your address', subtitle: 'Keep your saved address up to date.'),
-        MTextField(controller: _label, label: 'Label', hint: 'E.g. Home'),
-        MTextField(controller: _line1, label: 'Address line 1'),
-        MTextField(controller: _line2, label: 'Address line 2 (optional)'),
-        Row(
+        if (_searching)
+          AddressSearch(lookup: widget.repo.lookupAddress, onChanged: (address) => setState(() => _picked = address))
+        else ...[
+          MCard(
+            child: MDetailRow(
+              icon: Icons.place_outlined,
+              title: '${existing!['address_line_1']}',
+              subtitle: ['${existing['city'] ?? ''}', '${existing['postcode'] ?? ''}'].where((p) => p.isNotEmpty).join(' · '),
+              padding: EdgeInsets.zero,
+            ),
+          ),
+          MButton.text('Change address', icon: Icons.edit_location_alt_outlined, onPressed: () => setState(() => _searching = true)),
+        ],
+        const SizedBox(height: 8),
+        const Text('Address tag', style: MT.label),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
           children: [
-            Expanded(child: MTextField(controller: _postcode, label: 'Postcode')),
-            const SizedBox(width: 12),
-            Expanded(child: MTextField(controller: _city, label: 'City')),
+            for (final tag in const ['Home', 'Work']) MPill(label: tag, selected: _label.text == tag, onTap: () => setState(() => _label.text = tag)),
           ],
         ),
+        const SizedBox(height: 12),
+        MTextField(controller: _label, label: 'Or your own tag', hint: 'E.g. Mum’s flat', onChanged: (_) => setState(() {})),
         const Text('Property type', style: MT.label),
         const SizedBox(height: 8),
         Wrap(
           spacing: 8,
+          runSpacing: 8,
           children: [
             for (final (value, label) in const [('house', 'House'), ('flat', 'Flat'), ('office', 'Office'), ('other', 'Other')])
               MPill(label: label, selected: _type == value, onTap: () => setState(() => _type = value)),
@@ -778,7 +813,9 @@ class _PaymentMethodsScreenState extends State<PaymentMethodsScreen> {
                 ),
               ),
             const SizedBox(height: 8),
-            const MInfoBox(icon: Icons.lock_outline_rounded, text: 'We save your card when you book and charge it after your clean. You can add, remove or change your default card securely with Stripe.'),
+            const MInfoBox(
+                icon: Icons.lock_outline_rounded,
+                text: 'We save your card when you book and charge it after your clean. You can add, remove or change your default card securely with Stripe.'),
           ],
         );
       },
@@ -835,7 +872,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             ),
             if (snapshot.hasError) MErrorView(message: '${snapshot.error}'),
             if (items == null && !snapshot.hasError) const MLoading(),
-            if (items != null && items.isEmpty) const MEmpty(art: 'status_bell', title: 'No notifications yet.', body: 'Updates about your cleans will appear here.'),
+            if (items != null && items.isEmpty)
+              const MEmpty(art: 'status_bell', title: 'No notifications yet.', body: 'Updates about your cleans will appear here.'),
             if (today.isNotEmpty) ...[const Text('TODAY', style: MT.kicker), const SizedBox(height: 8)],
             for (final item in today) _NotificationRow(item: item, onTap: () => _open(item)),
             if (earlier.isNotEmpty) ...[const SizedBox(height: 12), const Text('EARLIER', style: MT.kicker), const SizedBox(height: 8)],

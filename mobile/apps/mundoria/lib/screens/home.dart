@@ -34,18 +34,19 @@ class _BookHomeState extends State<BookHome> {
     if (_guest) return const _HomeData(hasHistory: false, unread: 0);
     final results = await Future.wait([
       widget.repo.bookings(),
-      widget.repo.notifications().then((value) => value.$2).catchError((_) => 0),
+      widget.repo.notifications().then<(List<AppNotification>, int)>((v) => v).catchError((_) => (<AppNotification>[], 0)),
     ]);
+    final (notes, unread) = results[1] as (List<AppNotification>, int);
     final bookings = results[0] as List<BookingSummary>;
     final today = isoDate(DateTime.now());
     final upcoming = bookings.where((b) => stageIsUpcoming(b.stage) && b.date.compareTo(today) >= 0).toList();
-    final past = bookings.where((b) => b.stage == Stage.completed).toList()
-      ..sort((a, b) => b.date.compareTo(a.date));
+    final past = bookings.where((b) => b.stage == Stage.completed).toList()..sort((a, b) => b.date.compareTo(a.date));
     return _HomeData(
       next: upcoming.isEmpty ? null : upcoming.first,
       last: past.isEmpty ? null : past.first,
       hasHistory: bookings.isNotEmpty,
-      unread: results[1] as int,
+      unread: unread,
+      latest: notes.isEmpty ? null : notes.first,
     );
   }
 
@@ -55,9 +56,7 @@ class _BookHomeState extends State<BookHome> {
   }
 
   void _openGroup(String key) {
-    Navigator.of(context)
-        .push(MaterialPageRoute<void>(builder: (_) => ServiceDiscovery(repo: widget.repo, group: groupFor(key))))
-        .then((_) => _refresh());
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ServiceDiscovery(repo: widget.repo, group: groupFor(key)))).then((_) => _refresh());
   }
 
   @override
@@ -81,7 +80,8 @@ class _BookHomeState extends State<BookHome> {
                     const Expanded(
                       child: Align(
                         alignment: Alignment.centerLeft,
-                        child: FittedBox(fit: BoxFit.scaleDown, child: Art('brand_lockup', height: 30)),
+                        // Sized up front: an image with no size yet would break FittedBox.
+                        child: FittedBox(fit: BoxFit.scaleDown, child: SizedBox(width: 186, height: 30, child: Art('brand_lockup', height: 30))),
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -97,23 +97,22 @@ class _BookHomeState extends State<BookHome> {
                       MIconCircle(
                         icon: Icons.notifications_none_rounded,
                         badge: data?.unread ?? 0,
-                        onTap: () => Navigator.of(context)
-                            .push(MaterialPageRoute<void>(builder: (_) => NotificationsScreen(repo: widget.repo)))
-                            .then((_) => _refresh()),
+                        onTap: () =>
+                            Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => NotificationsScreen(repo: widget.repo))).then((_) => _refresh()),
                       ),
                   ],
+                ),
+                const SizedBox(height: 24),
+                Text(
+                  _guest || widget.repo.session.profile!.firstName.isEmpty
+                      ? 'What do you need?'
+                      : 'Hello ${widget.repo.session.profile!.firstName}, what do you need?',
+                  style: MT.display,
                 ),
                 const SizedBox(height: 20),
                 if (data == null && snapshot.connectionState != ConnectionState.done)
                   const MLoading()
-                else if (data?.next == null) ...[
-                  if (!_guest) _Hello(name: widget.repo.session.profile!.firstName),
-                  const Text('What do you need?', style: MT.display),
-                  const SizedBox(height: 20),
-                ] else ...[
-                  if (!_guest) _Hello(name: widget.repo.session.profile!.firstName),
-                  const Text('Book', style: MT.display),
-                  const SizedBox(height: 16),
+                else if (data?.next != null) ...[
                   _NextCleanCard(booking: data!.next!, today: cleanToday, repo: widget.repo, onChanged: _refresh),
                   const SizedBox(height: 4),
                   MButton.secondary(
@@ -122,44 +121,47 @@ class _BookHomeState extends State<BookHome> {
                         .push(MaterialPageRoute<void>(builder: (_) => ManageBookingScreen(repo: widget.repo, bookingId: data.next!.id)))
                         .then((_) => _refresh()),
                   ),
-                  const MSectionTitle('Book a service'),
-                ],
-                _ServiceGrid(onOpen: _openGroup),
-                if (data?.last != null) ...[
                   const SizedBox(height: 20),
-                  InkWell(
+                ],
+                _CategoryGrid(onOpen: _openGroup),
+                if (data?.last != null)
+                  _ArrowRow(
+                    label: 'Book your last clean again',
                     onTap: () => Navigator.of(context)
                         .push(MaterialPageRoute<void>(builder: (_) => RebookScreen(repo: widget.repo, last: data!.last!)))
                         .then((_) => _refresh()),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              'Book your last clean again',
-                              style: MT.cardTitle.copyWith(color: MC.purple),
-                            ),
-                          ),
-                          const Icon(Icons.chevron_right_rounded, color: MC.purple),
-                        ],
-                      ),
-                    ),
+                  ),
+                _ArrowRow(
+                  label: 'Offers & rewards',
+                  onTap: () =>
+                      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => OffersRewardsScreen(repo: widget.repo))).then((_) => _refresh()),
+                ),
+                if (data?.latest != null) ...[
+                  const SizedBox(height: 4),
+                  _NotificationCard(
+                    note: data!.latest!,
+                    onTap: () =>
+                        Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => NotificationsScreen(repo: widget.repo))).then((_) => _refresh()),
                   ),
                 ],
-                const SizedBox(height: 12),
-                InkWell(
-                  onTap: () => Navigator.of(context)
-                      .push(MaterialPageRoute<void>(builder: (_) => OffersRewardsScreen(repo: widget.repo)))
-                      .then((_) => _refresh()),
-                  child: const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 14),
-                    child: Row(
-                      children: [
-                        Expanded(child: Text('Offers & rewards', style: MT.cardTitle)),
-                        Icon(Icons.chevron_right_rounded, color: MC.ink),
-                      ],
-                    ),
+                const MSectionTitle('Popular services'),
+                SizedBox(
+                  height: 132 + _twoLines(context, MT.cardTitle) + 28,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    clipBehavior: Clip.none,
+                    children: [
+                      for (final value in const ['regular', 'deep_clean', 'one_off', 'end_of_tenancy', 'office'])
+                        if (serviceFor(value) case final service?)
+                          _PhotoCard(
+                            photo: servicePhoto(service),
+                            label: service.label,
+                            titleStyle: MT.cardTitle,
+                            onTap: () => Navigator.of(context)
+                                .push(MaterialPageRoute<void>(builder: (_) => BookingFlow(repo: widget.repo, service: service)))
+                                .then((_) => _refresh()),
+                          ),
+                    ],
                   ),
                 ),
                 FutureBuilder<List<MagPost>>(
@@ -171,37 +173,25 @@ class _BookHomeState extends State<BookHome> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         MSectionTitle(
-                          'From the Mundoria Mag',
-                          trailing: InkWell(
-                            onTap: () => openExternalUrl('${MundoriaConfig.apiBase}/blog'),
-                            child: Text('See all', style: MT.label.copyWith(color: MC.purple)),
+                          'From the blog',
+                          trailing: TextButton(
+                            onPressed: () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(builder: (_) => BlogScreen(repo: widget.repo)),
+                            ),
+                            child: Text('See all', style: MT.body.copyWith(color: MC.purple, fontWeight: FontWeight.w600)),
                           ),
                         ),
                         SizedBox(
-                          // Photo + category + two lines of title, growing with the phone's font size.
-                          height: 150 + 8 + _twoLines(context) * 1.5 + 16,
+                          height: 132 + _twoLines(context, MT.body) + 28,
                           child: ListView(
                             scrollDirection: Axis.horizontal,
+                            clipBehavior: Clip.none,
                             children: [for (final post in posts) _MagCard(post: post)],
                           ),
                         ),
                       ],
                     );
                   },
-                ),
-                const MSectionTitle('Popular services'),
-                SizedBox(
-                  height: 120 + 8 + _twoLines(context) + 8,
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
-                    children: [
-                      _PopularCard(art: 'pop_regular', label: 'Regular cleaning', onTap: () => _openGroup('house')),
-                      _PopularCard(art: 'pop_oneoff', label: 'One-off cleaning', onTap: () => _openGroup('house')),
-                      _PopularCard(art: 'pop_laundry', label: 'Laundry', onTap: () => _openGroup('house')),
-                      _PopularCard(art: 'pop_ironing', label: 'Ironing', onTap: () => _openGroup('house')),
-                      _PopularCard(art: 'svc_recovery', label: 'Recovery cleaning', onTap: () => _openGroup('recovery')),
-                    ],
-                  ),
                 ),
               ],
             );
@@ -214,11 +204,12 @@ class _BookHomeState extends State<BookHome> {
 
 /// Height of two lines of [MT.label] at the phone's font size, so the
 /// fixed-height carousels don't cut their titles off on larger text settings.
-double _twoLines(BuildContext context) => MediaQuery.textScalerOf(context).scale(MT.label.fontSize!) * MT.label.height! * 2;
+double _twoLines(BuildContext context, TextStyle style) => MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height! * 2;
 
 class _HomeData {
-  const _HomeData({this.next, this.last, required this.hasHistory, required this.unread});
+  const _HomeData({this.next, this.last, this.latest, required this.hasHistory, required this.unread});
 
+  final AppNotification? latest;
   final BookingSummary? next;
   final BookingSummary? last;
   final bool hasHistory;
@@ -240,18 +231,15 @@ class _NextCleanCard extends StatelessWidget {
       padding: const EdgeInsets.all(18),
       radius: MS.featureCard,
       color: today ? MC.porcelain : Colors.white,
-      onTap: () => Navigator.of(context)
-          .push(MaterialPageRoute<void>(builder: (_) => BookingDetailScreen(repo: repo, bookingId: booking.id)))
-          .then((_) => onChanged()),
+      onTap: () =>
+          Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => BookingDetailScreen(repo: repo, bookingId: booking.id))).then((_) => onChanged()),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(today ? 'Your clean is today' : 'Your next clean', style: MT.sectionTitle),
           const SizedBox(height: 8),
           Text(
-            today
-                ? [if (who != null) who, booking.time].join(' · ')
-                : '${longDate(booking.date)} · ${booking.time}',
+            today ? [if (who != null) who, booking.time].join(' · ') : '${longDate(booking.date)} · ${booking.time}',
             style: MT.bodyMuted,
           ),
           if (booking.stage == Stage.matching) ...[
@@ -264,43 +252,39 @@ class _NextCleanCard extends StatelessWidget {
   }
 }
 
-class _ServiceGrid extends StatelessWidget {
-  const _ServiceGrid({required this.onOpen});
+/// Figma home tiles: House, Workspace and Recovery, each with its 3D render.
+class _CategoryGrid extends StatelessWidget {
+  const _CategoryGrid({required this.onOpen});
 
   final ValueChanged<String> onOpen;
 
   @override
   Widget build(BuildContext context) {
     return MArtGrid(
-      aspect: 1.05,
+      aspect: 1.25,
       children: [
-        for (final (key, label, art) in const [
-          ('house', 'House', 'svc_house'),
-          ('moving', 'Moving in/out', 'svc_moving'),
-          ('office', 'Office', 'svc_office'),
-          ('airbnb', 'Airbnb', 'svc_airbnb'),
-        ])
+        for (final group in serviceGroups)
           Material(
-            color: MC.tile,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(MS.featureCard)),
+            // The renders' own background, so the tile reads as one piece.
+            color: const Color(0xFFFBF8FF),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(MS.card)),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
-              onTap: () => onOpen(key),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(10, 10, 12, 12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(child: Center(child: Art(art, height: 120))),
-                    Row(
+              onTap: () => onOpen(group.key),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 12, 10, 0),
+                    child: Row(
                       children: [
-                        Flexible(child: Text(label, style: MT.cardTitle.copyWith(fontSize: 15))),
-                        const SizedBox(width: 4),
-                        const Icon(Icons.north_east_rounded, size: 16, color: MC.plum),
+                        Expanded(child: Text(group.title, style: MT.cardTitle, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                        const _ArrowCircle(icon: Icons.north_east_rounded),
                       ],
                     ),
-                  ],
-                ),
+                  ),
+                  Expanded(child: Image.asset('assets/art/${group.art}.png', fit: BoxFit.cover, alignment: Alignment.bottomCenter)),
+                ],
               ),
             ),
           ),
@@ -309,16 +293,117 @@ class _ServiceGrid extends StatelessWidget {
   }
 }
 
-class _Hello extends StatelessWidget {
-  const _Hello({required this.name});
+/// Figma's lilac arrow circle on tiles and rows.
+class _ArrowCircle extends StatelessWidget {
+  const _ArrowCircle({required this.icon});
 
-  final String name;
+  final IconData icon;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
-      child: Text(name.isEmpty ? 'Hello' : 'Hello, $name', style: MT.body.copyWith(color: MC.muted)),
+    return Container(
+      width: 28,
+      height: 28,
+      decoration: const BoxDecoration(color: MC.lilac, shape: BoxShape.circle),
+      child: Icon(icon, size: 18, color: MC.purple),
+    );
+  }
+}
+
+/// "Offers & rewards  →" style row.
+class _ArrowRow extends StatelessWidget {
+  const _ArrowRow({required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        child: Row(
+          children: [
+            Expanded(child: Text(label, style: MT.cardTitle.copyWith(fontWeight: FontWeight.w500))),
+            const _ArrowCircle(icon: Icons.arrow_forward_rounded),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Figma "Notification" card: the latest notification on the home screen.
+class _NotificationCard extends StatelessWidget {
+  const _NotificationCard({required this.note, required this.onTap});
+
+  final AppNotification note;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return MCard(
+      color: MC.cardTint,
+      border: false,
+      padding: const EdgeInsets.all(20),
+      onTap: onTap,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Expanded(child: Text('Notification', style: MT.sectionTitle)),
+              if (!note.read) Container(width: 10, height: 10, decoration: const BoxDecoration(color: MC.orange, shape: BoxShape.circle)),
+            ],
+          ),
+          const SizedBox(height: 6),
+          if (note.title.isNotEmpty) Text(note.title, style: MT.body.copyWith(fontWeight: FontWeight.w600)),
+          if (note.body.isNotEmpty) Text(note.body, style: MT.body, maxLines: 3, overflow: TextOverflow.ellipsis),
+        ],
+      ),
+    );
+  }
+}
+
+/// Figma photo card: stock photo on top, title on a tinted panel below.
+class _PhotoCard extends StatelessWidget {
+  const _PhotoCard({required this.label, required this.onTap, required this.titleStyle, this.photo, this.image});
+
+  final String? photo;
+  final Widget? image;
+  final String label;
+  final TextStyle titleStyle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 220,
+      margin: const EdgeInsets.only(right: MS.gap),
+      child: Material(
+        color: MC.cardTint,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(MS.card)),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(height: 132, child: image ?? Photo(photo!, radius: 0)),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(label, style: titleStyle, maxLines: 2, overflow: TextOverflow.ellipsis),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -333,68 +418,119 @@ class _MagCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final cover = post.coverUrl;
     final src = cover == null ? null : (cover.startsWith('/') ? '${MundoriaConfig.apiBase}$cover' : cover);
-    return Container(
-      width: 240,
-      margin: const EdgeInsets.only(right: MS.gap),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(MS.card),
-        onTap: () => openExternalUrl('${MundoriaConfig.apiBase}/blog/${Uri.encodeComponent(post.slug)}'),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(MS.card),
-              child: SizedBox(
-                height: 150,
-                width: double.infinity,
-                child: src == null
-                    ? const ArtPhoto('blog_fresh', height: 150)
-                    : Image.network(
-                        src,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => const ArtPhoto('blog_fresh', height: 150),
-                      ),
-              ),
-            ),
-            const SizedBox(height: 8),
-            if (post.category != null) Text(post.category!.toUpperCase(), style: MT.kicker, maxLines: 1),
-            Text(post.title, style: MT.label, maxLines: 2, overflow: TextOverflow.ellipsis),
-          ],
-        ),
-      ),
+    const fallback = ArtPhoto('blog_fresh', height: 132, radius: 0);
+    return _PhotoCard(
+      label: post.title,
+      titleStyle: MT.body,
+      image: src == null ? fallback : Image.network(src, fit: BoxFit.cover, errorBuilder: (_, __, ___) => fallback),
+      onTap: () => openArticle(context, post),
     );
   }
 }
 
-class _PopularCard extends StatelessWidget {
-  const _PopularCard({required this.art, required this.label, required this.onTap});
+/// Opens a Mag article on the website, saying so if the phone can't.
+Future<void> openArticle(BuildContext context, MagPost post) async {
+  try {
+    await openExternalUrl('${MundoriaConfig.apiBase}/blog/${Uri.encodeComponent(post.slug)}');
+  } catch (_) {
+    if (context.mounted) showMessage(context, 'We couldn’t open this article. Please try again.');
+  }
+}
 
-  final String art;
-  final String label;
-  final VoidCallback onTap;
+/// "From the blog → See all": every published Mundoria Mag article.
+class BlogScreen extends StatefulWidget {
+  const BlogScreen({super.key, required this.repo});
+
+  final CustomerRepo repo;
+
+  @override
+  State<BlogScreen> createState() => _BlogScreenState();
+}
+
+class _BlogScreenState extends State<BlogScreen> {
+  late Future<List<MagPost>> _posts = widget.repo.magPosts(limit: 50);
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: 150,
-      margin: const EdgeInsets.only(right: MS.gap),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(MS.card),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    return FutureBuilder<List<MagPost>>(
+      future: _posts,
+      builder: (context, snapshot) {
+        final posts = snapshot.data;
+        return MPage(
+          title: 'From the blog',
           children: [
-            ArtPhoto(art, height: 120),
-            const SizedBox(height: 8),
-            Text(label, style: MT.label, maxLines: 2, overflow: TextOverflow.ellipsis),
+            const Text('From the blog', style: MT.display),
+            const SizedBox(height: 6),
+            const Text('Tips and stories from the Mundoria Mag.', style: MT.bodyMuted),
+            const SizedBox(height: 20),
+            if (snapshot.hasError)
+              MErrorView(message: '${snapshot.error}', onRetry: () => setState(() => _posts = widget.repo.magPosts(limit: 50)))
+            else if (posts == null)
+              const MLoading()
+            else if (posts.isEmpty)
+              const Text('No articles yet. Check back soon.', style: MT.bodyMuted)
+            else
+              for (final post in posts) _BlogRow(post: post),
           ],
+        );
+      },
+    );
+  }
+}
+
+class _BlogRow extends StatelessWidget {
+  const _BlogRow({required this.post});
+
+  final MagPost post;
+
+  @override
+  Widget build(BuildContext context) {
+    final cover = post.coverUrl;
+    final src = cover == null ? null : (cover.startsWith('/') ? '${MundoriaConfig.apiBase}$cover' : cover);
+    const fallback = ArtPhoto('blog_fresh', height: 80, radius: MS.button);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: MS.gap),
+      child: Material(
+        color: MC.cardTint,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(MS.card)),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => openArticle(context, post),
+          child: Padding(
+            padding: const EdgeInsets.all(10),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 112,
+                  height: 80,
+                  child: src == null
+                      ? fallback
+                      : ClipRRect(
+                          borderRadius: BorderRadius.circular(MS.button),
+                          child: Image.network(src, fit: BoxFit.cover, errorBuilder: (_, __, ___) => fallback),
+                        ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (post.category != null) Text(post.category!.toUpperCase(), style: MT.kicker, maxLines: 1),
+                      Text(post.title, style: MT.itemTitle, maxLines: 3, overflow: TextOverflow.ellipsis),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
   }
 }
 
-/// "Reviewed V2 / Discovery — House" and friends: the services in a group.
+/// Figma "House" / "Workspace" / "Recovery": the services in a group, each
+/// with its stock photo.
 class ServiceDiscovery extends StatelessWidget {
   const ServiceDiscovery({super.key, required this.repo, required this.group});
 
@@ -404,39 +540,42 @@ class ServiceDiscovery extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MPage(
-      title: group.title,
       children: [
-        Container(
-          height: 200,
-          decoration: BoxDecoration(color: MC.tile, borderRadius: BorderRadius.circular(MS.featureCard)),
-          child: Center(child: Art(group.art, height: 170)),
-        ),
-        const SizedBox(height: 20),
-        Text(group.title, style: MT.screenTitle),
+        Text(group.title, style: MT.display),
         const SizedBox(height: 6),
         Text(group.intro, style: MT.bodyMuted),
         const SizedBox(height: 20),
         for (final service in group.services)
-          MCard(
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => BookingFlow(repo: repo, service: service)),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+          Padding(
+            padding: const EdgeInsets.only(bottom: MS.gap),
+            child: Material(
+              color: MC.cardTint,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(MS.card)),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(builder: (_) => BookingFlow(repo: repo, service: service)),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(10),
+                  child: Row(
                     children: [
-                      Text(service.label, style: MT.cardTitle),
-                      const SizedBox(height: 4),
-                      Text(service.blurb, style: MT.caption),
-                      const SizedBox(height: 8),
-                      Text('From ${hoursLabel(service.hours)}', style: MT.label.copyWith(color: MC.purple)),
+                      Photo(servicePhoto(service), width: 112, height: 80),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(service.label, style: MT.cardTitle),
+                            const SizedBox(height: 2),
+                            Text(service.blurb, style: MT.bodyMuted),
+                          ],
+                        ),
+                      ),
                     ],
                   ),
                 ),
-                const Icon(Icons.chevron_right_rounded, color: MC.plum),
-              ],
+              ),
             ),
           ),
       ],

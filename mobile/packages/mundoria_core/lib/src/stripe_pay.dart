@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_stripe/flutter_stripe.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -74,12 +75,25 @@ Future<void> confirmSetupIntent({required String clientSecret}) async {
     );
   }
   Stripe.publishableKey = key;
+  if (applePayAvailable) Stripe.merchantIdentifier = MundoriaConfig.appleMerchantId;
   await Stripe.instance.applySettings();
   await Stripe.instance.initPaymentSheet(
     paymentSheetParameters: SetupPaymentSheetParameters(
       setupIntentClientSecret: clientSecret,
       merchantDisplayName: 'Mundoria',
+      // The sheet offers the phone's wallet above the card form.
+      googlePay: googlePayAvailable
+          ? PaymentSheetGooglePay(merchantCountryCode: 'GB', currencyCode: 'GBP', testEnv: key.startsWith('pk_test'))
+          : null,
+      applePay: applePayAvailable ? const PaymentSheetApplePay(merchantCountryCode: 'GB') : null,
     ),
   );
   await Stripe.instance.presentPaymentSheet();
 }
+
+/// Google Pay shows in the card sheet on Android phones.
+bool get googlePayAvailable => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+/// Apple Pay needs the merchant ID build setting (and the Xcode capability).
+bool get applePayAvailable =>
+    !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS && MundoriaConfig.appleMerchantId.isNotEmpty;

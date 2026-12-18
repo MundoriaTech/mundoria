@@ -21,8 +21,7 @@ bool slotAllowed(DateTime date, String time, {double hours = 0}) {
   return start.difference(DateTime.now()).inMinutes >= leadHours * 60;
 }
 
-bool dayAllowed(DateTime date, {double hours = 0}) =>
-    arrivalWindows.any((w) => w.times.any((t) => slotAllowed(date, t, hours: hours)));
+bool dayAllowed(DateTime date, {double hours = 0}) => arrivalWindows.any((w) => w.times.any((t) => slotAllowed(date, t, hours: hours)));
 
 /// "Scheduling / Calendar day" month grid with prev/next month.
 class MonthCalendar extends StatefulWidget {
@@ -54,6 +53,8 @@ class _MonthCalendarState extends State<MonthCalendar> {
     final now = DateTime.now();
     final canGoBack = _month.isAfter(DateTime(now.year, now.month));
     return MCard(
+      color: MC.cardTint,
+      border: false,
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
       child: Column(
         children: [
@@ -72,8 +73,7 @@ class _MonthCalendarState extends State<MonthCalendar> {
           ),
           Row(
             children: [
-              for (final day in const ['M', 'T', 'W', 'T', 'F', 'S', 'S'])
-                Expanded(child: Center(child: Text(day, style: MT.caption.copyWith(fontWeight: FontWeight.w600)))),
+              for (final day in const ['M', 'T', 'W', 'T', 'F', 'S', 'S']) Expanded(child: Center(child: Text(day, style: MT.label.copyWith(color: MC.muted)))),
             ],
           ),
           const SizedBox(height: 6),
@@ -89,23 +89,23 @@ class _MonthCalendarState extends State<MonthCalendar> {
                 Builder(builder: (context) {
                   final date = DateTime(_month.year, _month.month, d);
                   final enabled = widget.isEnabled(date);
-                  final selected = widget.selected != null &&
-                      widget.selected!.year == date.year &&
-                      widget.selected!.month == date.month &&
-                      widget.selected!.day == date.day;
+                  final selected =
+                      widget.selected != null && widget.selected!.year == date.year && widget.selected!.month == date.month && widget.selected!.day == date.day;
                   return InkResponse(
                     onTap: enabled ? () => widget.onSelect(date) : null,
                     radius: 22,
                     child: Container(
+                      // Figma: the chosen day gets an orange ring.
                       decoration: BoxDecoration(
-                        color: selected ? MC.purple : Colors.transparent,
+                        color: selected ? Colors.white : Colors.transparent,
                         shape: BoxShape.circle,
+                        border: selected ? Border.all(color: MC.orange, width: 1.5) : null,
                       ),
                       alignment: Alignment.center,
                       child: Text(
                         '$d',
-                        style: MT.label.copyWith(
-                          color: selected ? Colors.white : (enabled ? MC.plum : MC.divider),
+                        style: MT.body.copyWith(
+                          color: enabled ? MC.ink : const Color(0xFFC9C3D3),
                           fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                         ),
                       ),
@@ -159,51 +159,69 @@ class _ArrivalPickerState extends State<ArrivalPicker> {
         const Text('Preferred arrival times', style: MT.sectionTitle),
         Text(widget.multi ? 'Select more than one if you’re flexible.' : 'Choose your arrival time.', style: MT.bodyMuted),
         const SizedBox(height: 12),
-        Row(
-          children: [
-            for (var i = 0; i < arrivalWindows.length; i++) ...[
-              Expanded(
-                child: _WindowTab(
-                  label: () {
-                    final count = widget.times.where(arrivalWindows[i].times.contains).length;
-                    return count == 0 ? arrivalWindows[i].label : '${arrivalWindows[i].label} ($count)';
-                  }(),
-                  selected: _window == i,
-                  onTap: () => setState(() => _window = i),
+        Container(
+          padding: const EdgeInsets.all(4),
+          decoration: BoxDecoration(color: MC.cardTint, borderRadius: BorderRadius.circular(40)),
+          child: Row(
+            children: [
+              for (var i = 0; i < arrivalWindows.length; i++)
+                Expanded(
+                  child: _WindowTab(
+                    label: () {
+                      final count = widget.times.where(arrivalWindows[i].times.contains).length;
+                      return count == 0 ? arrivalWindows[i].label : '${arrivalWindows[i].label} ($count)';
+                    }(),
+                    selected: _window == i,
+                    onTap: () => setState(() => _window = i),
+                  ),
                 ),
-              ),
-              if (i < arrivalWindows.length - 1) const SizedBox(width: 8),
             ],
-          ],
+          ),
         ),
         const SizedBox(height: 12),
         if (date == null)
           const Text('Choose a date to see times.', style: MT.caption)
         else
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final time in window.times)
-                if (slotAllowed(date, time, hours: widget.hours))
-                  MPill(label: time, selected: widget.times.contains(time), onTap: () => widget.onToggleTime(time)),
-            ],
+          LayoutBuilder(
+            builder: (context, constraints) {
+              const gap = 8.0;
+              final width = (constraints.maxWidth - gap * 3) / 4;
+              final open = [
+                for (final time in window.times)
+                  if (slotAllowed(date, time, hours: widget.hours)) time
+              ];
+              if (open.isEmpty) return const Text('No times left in this part of the day. Try another.', style: MT.bodyMuted);
+              return Wrap(
+                spacing: gap,
+                runSpacing: gap,
+                children: [
+                  for (final time in open)
+                    SizedBox(
+                      width: width,
+                      child: _TimeChip(label: time, selected: widget.times.contains(time), onTap: () => widget.onToggleTime(time)),
+                    ),
+                ],
+              );
+            },
           ),
         if (date != null && widget.times.isNotEmpty) ...[
           const SizedBox(height: 16),
           MCard(
-            color: MC.porcelain,
-            border: false,
             child: Row(
               children: [
-                const Icon(Icons.event_available_outlined, color: MC.purple),
-                const SizedBox(width: 12),
+                Container(
+                  width: 28,
+                  height: 28,
+                  decoration: const BoxDecoration(color: Color(0xFFA196C6), shape: BoxShape.circle),
+                  child: const Icon(Icons.check_rounded, size: 18, color: Colors.white),
+                ),
+                const SizedBox(width: 14),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(longDate(isoDate(date)), style: MT.label),
-                      Text((List.of(widget.times)..sort()).join(' · '), style: MT.caption),
+                      Text(longDate(isoDate(date)), style: MT.cardTitle),
+                      Text((List.of(widget.times)..sort()).join(' · '), style: MT.bodyMuted),
                     ],
                   ),
                 ),
@@ -225,18 +243,61 @@ class _WindowTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: selected ? MC.selection : Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: selected ? MC.purple : MC.divider),
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: Material(
+        color: selected ? Colors.white : Colors.transparent,
+        shape: const StadiumBorder(),
+        child: InkWell(
+          onTap: onTap,
+          customBorder: const StadiumBorder(),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+            child: Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(label, style: MT.body.copyWith(color: selected ? MC.purple : MC.muted, fontWeight: FontWeight.w500)),
+              ),
+            ),
+          ),
+        ),
       ),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Center(child: Text(label, style: MT.label.copyWith(color: selected ? MC.purple : MC.plum))),
+    );
+  }
+}
+
+/// Figma arrival-time chip: tinted, white with an orange outline when chosen.
+class _TimeChip extends StatelessWidget {
+  const _TimeChip({required this.label, required this.selected, required this.onTap});
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: Material(
+        color: selected ? Colors.white : MC.cardTint,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(MS.button), side: selectionSide(selected)),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(MS.button),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: Text(label, style: MT.body.copyWith(color: MC.ink, fontWeight: FontWeight.w500)),
+                ),
+              ),
+            ),
+          ),
         ),
       ),
     );

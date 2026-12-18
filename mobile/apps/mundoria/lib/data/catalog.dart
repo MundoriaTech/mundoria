@@ -41,19 +41,21 @@ class ServiceGroup {
   final List<ServiceOption> services;
 }
 
+/// Figma home: House, Workspace and Recovery. Every service the website
+/// offers sits in one of them (moving home and short lets live under House).
 const serviceGroups = <ServiceGroup>[
   ServiceGroup(
     key: 'house',
     title: 'House',
-    art: 'svc_house',
-    intro: 'Everyday cleans, one-offs and deep cleans for your home.',
+    art: 'home_house',
+    intro: 'Everyday cleans, one-offs, deep cleans, moving home and short lets.',
     services: [
       ServiceOption(
         value: 'regular',
         label: 'Regular cleaning',
         category: 'residential',
         hours: 2,
-        blurb: 'The same trusted clean, weekly, fortnightly or monthly.',
+        blurb: 'Everyday upkeep, on a schedule that works for you.',
         schedule: ServiceSchedule.required,
         standard: 'essential',
       ),
@@ -62,7 +64,7 @@ const serviceGroups = <ServiceGroup>[
         label: 'One-off cleaning',
         category: 'residential',
         hours: 2.5,
-        blurb: 'A single clean whenever you need a reset.',
+        blurb: 'A helping hand when your home needs a reset.',
         schedule: ServiceSchedule.once,
       ),
       ServiceOption(
@@ -73,88 +75,30 @@ const serviceGroups = <ServiceGroup>[
         blurb: 'Top-to-bottom detail for kitchens, bathrooms and every corner.',
         schedule: ServiceSchedule.once,
       ),
-    ],
-  ),
-  ServiceGroup(
-    key: 'moving',
-    title: 'Moving in/out',
-    art: 'svc_moving',
-    intro: 'Hand back the keys or settle in to a spotless new place.',
-    services: [
-      ServiceOption(
-        value: 'end_of_tenancy',
-        label: 'End of tenancy cleaning',
-        category: 'moving_home',
-        hours: 6,
-        blurb: 'A thorough clean ready for your inventory check.',
-        schedule: ServiceSchedule.once,
-        standard: 'comprehensive',
-      ),
       ServiceOption(
         value: 'move_in',
-        label: 'Move-in / move-out cleaning',
+        label: 'Move-in / move-out',
         category: 'moving_home',
         hours: 5,
-        blurb: 'A fresh start before the boxes arrive, or after they leave.',
+        blurb: 'Ready to leave, or ready to arrive.',
         schedule: ServiceSchedule.once,
         standard: 'comprehensive',
       ),
-    ],
-  ),
-  ServiceGroup(
-    key: 'office',
-    title: 'Office and workplace',
-    art: 'svc_office',
-    intro: 'Reliable cleaning for teams, shops, schools and shared spaces.',
-    services: [
       ServiceOption(
-        value: 'office',
-        label: 'Office cleaning',
-        category: 'commercial',
-        hours: 3,
-        blurb: 'Desks, kitchens and washrooms kept fresh on your schedule.',
-        schedule: ServiceSchedule.required,
-        standard: 'essential',
+        value: 'end_of_tenancy',
+        label: 'End of tenancy',
+        category: 'moving_home',
+        hours: 6,
+        blurb: 'A checkout clean for landlord and agent standards.',
+        schedule: ServiceSchedule.once,
+        standard: 'comprehensive',
       ),
-      ServiceOption(
-        value: 'retail_hospitality',
-        label: 'Retail and hospitality',
-        category: 'commercial',
-        hours: 3,
-        blurb: 'Front-of-house and back-of-house, before or after opening.',
-        schedule: ServiceSchedule.required,
-        standard: 'essential',
-      ),
-      ServiceOption(
-        value: 'educational_facility',
-        label: 'Educational facility',
-        category: 'commercial',
-        hours: 4,
-        blurb: 'Classrooms and corridors cleaned around the timetable.',
-        schedule: ServiceSchedule.required,
-      ),
-      ServiceOption(
-        value: 'communal_area',
-        label: 'Communal areas',
-        category: 'commercial',
-        hours: 3,
-        blurb: 'Entrances, stairwells and shared spaces in shared buildings.',
-        schedule: ServiceSchedule.required,
-      ),
-    ],
-  ),
-  ServiceGroup(
-    key: 'airbnb',
-    title: 'Airbnb',
-    art: 'svc_airbnb',
-    intro: 'Guest-ready turnovers for short lets and serviced stays.',
-    services: [
       ServiceOption(
         value: 'airbnb_turnover',
-        label: 'Airbnb turnover',
+        label: 'Airbnb and short lets',
         category: 'short_term_rental',
         hours: 3,
-        blurb: 'A full reset between guests, linen and all.',
+        blurb: 'A turnover so the place is guest-ready.',
         // Turnovers repeat; the website offers no one-off option.
         schedule: ServiceSchedule.required,
       ),
@@ -169,9 +113,51 @@ const serviceGroups = <ServiceGroup>[
     ],
   ),
   ServiceGroup(
+    key: 'workspace',
+    title: 'Workspace',
+    art: 'home_workspace',
+    intro: 'Reliable cleaning for offices, shops, schools and shared spaces.',
+    services: [
+      ServiceOption(
+        value: 'office',
+        label: 'Office cleaning',
+        category: 'commercial',
+        hours: 3,
+        blurb: 'Desks, bathrooms and shared rooms.',
+        schedule: ServiceSchedule.required,
+        standard: 'essential',
+      ),
+      ServiceOption(
+        value: 'retail_hospitality',
+        label: 'Retail and hospitality',
+        category: 'commercial',
+        hours: 3,
+        blurb: 'Shops, cafés and guest areas.',
+        schedule: ServiceSchedule.required,
+        standard: 'essential',
+      ),
+      ServiceOption(
+        value: 'educational_facility',
+        label: 'Education',
+        category: 'commercial',
+        hours: 4,
+        blurb: 'Schools and learning spaces.',
+        schedule: ServiceSchedule.required,
+      ),
+      ServiceOption(
+        value: 'communal_area',
+        label: 'Communal areas',
+        category: 'commercial',
+        hours: 3,
+        blurb: 'Halls, stairs and shared blocks.',
+        schedule: ServiceSchedule.required,
+      ),
+    ],
+  ),
+  ServiceGroup(
     key: 'recovery',
-    title: 'Recovery cleaning',
-    art: 'svc_recovery',
+    title: 'Recovery',
+    art: 'home_recovery',
     intro: 'Gentle, practical help when life is a little harder.',
     services: [
       ServiceOption(
@@ -179,14 +165,14 @@ const serviceGroups = <ServiceGroup>[
         label: 'Pregnancy and postpartum',
         category: 'recovery',
         hours: 3,
-        blurb: 'Calm, careful cleaning before and after your baby arrives.',
+        blurb: 'Extra help around the house.',
       ),
       ServiceOption(
         value: 'hospital_discharge',
         label: 'Hospital discharge',
         category: 'recovery',
         hours: 5,
-        blurb: 'A comprehensive clean ready for coming home.',
+        blurb: 'A home ready for coming back.',
         schedule: ServiceSchedule.once,
         standard: 'comprehensive',
       ),
@@ -195,14 +181,22 @@ const serviceGroups = <ServiceGroup>[
         label: 'Bereavement support',
         category: 'recovery',
         hours: 4,
-        blurb: 'Respectful, practical support when you need it most.',
+        blurb: 'Gentle, practical help at a difficult time.',
       ),
     ],
   ),
 ];
 
-ServiceGroup groupFor(String key) =>
-    serviceGroups.firstWhere((group) => group.key == key, orElse: () => serviceGroups.first);
+/// Old group keys (before the Figma home) still open the right list.
+const _groupAliases = {'moving': 'house', 'airbnb': 'house', 'office': 'workspace'};
+
+ServiceGroup groupFor(String key) {
+  final wanted = _groupAliases[key] ?? key;
+  return serviceGroups.firstWhere((group) => group.key == wanted, orElse: () => serviceGroups.first);
+}
+
+/// Stock photo for a service (assets/photos), as on the website.
+String servicePhoto(ServiceOption service) => 'svc_${service.value}';
 
 /// Services the website no longer offers, rebooked as their closest match.
 const _retiredServices = {'holiday_let': 'airbnb_turnover', 'move_out': 'move_in'};
@@ -231,7 +225,7 @@ class ExtraOption {
 /// Extras add 30 minutes each, charged at the hourly rate.
 const extras = <ExtraOption>[
   ExtraOption('ironing', 'Ironing', 'extra_ironing', ['residential']),
-  ExtraOption('laundry', 'Laundry', 'extra_laundry', ['residential']),
+  ExtraOption('laundry', 'Laundry cleaning', 'extra_laundry', ['residential']),
   ExtraOption('inside_fridge', 'Fridge cleaning', 'extra_fridge',
       ['residential', 'moving_home', 'short_term_rental', 'recovery']),
   ExtraOption('inside_oven', 'Oven cleaning', 'extra_oven',
@@ -240,7 +234,7 @@ const extras = <ExtraOption>[
       ['residential', 'moving_home', 'commercial', 'short_term_rental', 'recovery']),
   ExtraOption('inside_cabinets', 'Cabinet cleaning', 'extra_cabinets', ['short_term_rental']),
   ExtraOption('balcony_patio', 'Patio cleaning', 'extra_patio', ['short_term_rental']),
-  ExtraOption('extra_bathroom_detail', 'Bathroom detail', 'extra_bathroom',
+  ExtraOption('extra_bathroom_detail', 'Bathroom cleaning', 'extra_bathroom',
       ['short_term_rental', 'recovery']),
   ExtraOption('linen_change', 'Linen change', 'extra_linen', ['short_term_rental']),
   ExtraOption('recovery_priority', 'Recovery priority care', 'extra_recovery', ['recovery']),
@@ -300,8 +294,8 @@ class FrequencyOption {
 }
 
 const frequencies = <FrequencyOption>[
-  FrequencyOption('weekly', 'Weekly', 'Every week, the same day and time'),
-  FrequencyOption('fortnightly', 'Fortnightly', 'Every other week'),
+  FrequencyOption('weekly', 'Weekly', 'Every week'),
+  FrequencyOption('fortnightly', 'Fortnightly', 'Every two weeks'),
   FrequencyOption('monthly', 'Monthly', 'Once a month'),
 ];
 
