@@ -58,10 +58,13 @@ for (const width of [390, 1280]) {
     await expect(faq).toContainText("15-minute increments");
     await expect(faq).not.toContainText(/&#|end-of- tenancy/);
     const carousel = page.getByRole("group", { name: "Customer reviews", exact: true });
+    await expect(carousel.getByText(/^(?:verified )?(?:mundoria )?(?:customer|booking)$/i)).toHaveCount(0);
     const slides = carousel.locator('[aria-roledescription="slide"]:not([aria-hidden])');
     const first = slides.first();
     await carousel.scrollIntoViewIfNeeded();
     await expect(first.getByRole("article")).toHaveCount(2);
+    await expect(first.getByRole("article").first()).toContainText("Hannah M.");
+    await expect(first.getByRole("article").first()).toContainText("First regular clean");
     const doubleQuote = 'svg[viewBox="0 0 64 48"]';
     await expect(first.locator(doubleQuote)).toHaveCount(1);
     await expect(first.locator(doubleQuote)).toBeVisible();

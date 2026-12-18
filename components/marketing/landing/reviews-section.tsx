@@ -146,25 +146,30 @@ function ReviewOriginalLink({ review }: { review: LandingReview }) {
   return review.reviewUrl ? <a className="mt-2 inline-block text-xs underline text-[#5a5470]" href={review.reviewUrl} rel="noopener noreferrer" target="_blank">View on {review.source === "google" ? "Google Maps" : "Trustpilot"}</a> : null;
 }
 
+const CUSTOMER_LABEL = /^(?:verified\s+)?(?:mundoria\s+)?(?:customer|booking)$/i;
+
 export function FeaturedReview({ className, paired, review }: {
   className?: string;
   paired?: boolean;
   review: LandingReview;
 }) {
+  const hideCustomerLabels = paired && review.source !== "google" && review.source !== "trustpilot";
+  const showAuthor = review.name && !(hideCustomerLabels && CUSTOMER_LABEL.test(review.name.trim()));
+  const showDetail = review.detail && !(hideCustomerLabels && CUSTOMER_LABEL.test(review.detail.trim()));
   return (
     <div className={className ?? "max-w-xl"}>
       {!paired && <QuoteMark />}
       <div className="flex flex-wrap items-center gap-3">
         <ReviewStars score={review.rating} />
-        <SourceBadge plain={paired} review={review} />
+        {!hideCustomerLabels && <SourceBadge plain={paired} review={review} />}
       </div>
       {review.title ? <p className="mt-3 font-semibold text-[#1c133b]">{review.title}</p> : null}
       <p className="mt-3 text-[1.15rem] font-medium leading-[1.45] tracking-[-0.015em] text-[#1c133b] sm:text-[1.35rem] sm:leading-[1.4]">
         {review.quote ? `“${review.quote}”` : "Rating only — no written comment."}
       </p>
-      <ReviewAuthor className="mt-8 text-base font-semibold text-[#1c133b]" review={review} />
-      {review.detail ? (
-        <p className="mt-1 text-sm text-[#6b6578]">{review.detail}</p>
+      {showAuthor && <ReviewAuthor className="mt-8 text-base font-semibold text-[#1c133b]" review={review} />}
+      {showDetail ? (
+        <p className={cn("text-sm text-[#6b6578]", showAuthor ? "mt-1" : "mt-8")}>{review.detail}</p>
       ) : null}
       <ReviewOriginalLink review={review} />
     </div>
