@@ -679,61 +679,52 @@ class _DurationStepState extends State<_DurationStep> {
   Widget build(BuildContext context) {
     final draft = widget.draft;
     final recommended = draft.recommendedHours;
-    final hours = draft.hours ?? recommended;
+    // Like the website, only the customer's tap picks a length: the
+    // recommendation is marked but never preselected.
+    final chosen = draft.hours;
+    final hours = chosen ?? recommended;
     return _StepScaffold(
-      onNext: () {
-        draft.hours = hours;
-        widget.onNext();
-      },
+      canContinue: chosen != null,
+      onNext: widget.onNext,
       children: [
         const MHeading('How long?', subtitle: 'Choose the time you need for your clean.'),
-        Container(
+        MCard(
           padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(color: MC.porcelain, borderRadius: BorderRadius.circular(MS.featureCard)),
           child: Row(
             children: [
-              const Art('duration', height: 72),
-              const SizedBox(width: 16),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text('RECOMMENDED FOR YOUR HOME', style: MT.kicker),
-                    Text(hoursLabel(recommended), style: MT.sectionTitle),
+                    const SizedBox(height: 4),
+                    Text(hoursLabel(recommended), style: MT.screenTitle),
+                    const SizedBox(height: 4),
                     const Text('Based on your property details.', style: MT.caption),
                   ],
                 ),
               ),
+              const SizedBox(width: 12),
+              const Art('duration', height: 72),
             ],
           ),
         ),
-        const SizedBox(height: 20),
-        const Text('Your cleaning duration', style: MT.label),
-        const SizedBox(height: 12),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            IconButton.outlined(
-              onPressed: hours > 2 ? () => setState(() => draft.hours = hours - 0.5) : null,
-              icon: const Icon(Icons.remove_rounded),
-            ),
-            SizedBox(width: 140, child: Text(hoursShort(hours), textAlign: TextAlign.center, style: MT.display)),
-            IconButton.filled(
-              style: IconButton.styleFrom(backgroundColor: MC.purple),
-              onPressed: hours < 12 ? () => setState(() => draft.hours = hours + 0.5) : null,
-              icon: const Icon(Icons.add_rounded),
-            ),
-          ],
+        const SizedBox(height: 8),
+        MDurationGrid(
+          options: durationOptions,
+          selected: chosen,
+          recommended: recommended,
+          onChanged: (value) => setState(() => draft.hours = value),
         ),
         const SizedBox(height: 16),
-        if (draft.freeHourLead && draft.freeHourService)
+        if (chosen != null && draft.freeHourLead && draft.freeHourService)
           MInfoBox(
             tone: MInfoTone.success,
             icon: Icons.card_giftcard_rounded,
             title: hours >= 2 && hours <= 11 ? '1 hour free on your first visit' : 'Book 2–11 hours for a free hour',
             text: 'Book a regular clean of 2 hours or more and your cleaner stays an extra hour on your first visit, free. You pay for the hours you choose.',
           ),
-        if (hours < recommended)
+        if (chosen != null && hours < recommended)
           const MInfoBox(
             tone: MInfoTone.warning,
             icon: Icons.schedule_rounded,
@@ -769,26 +760,45 @@ class _FrequencyStepState extends State<_FrequencyStep> {
       onNext: widget.onNext,
       canContinue: draft.pattern != null,
       children: [
-        const Center(child: Art('frequency', height: 110)),
-        const SizedBox(height: 8),
         const MHeading('How often?', subtitle: 'Choose a routine that works for you.'),
-        for (final option in frequencies)
+        // One-off first, as on the website (only where it allows one).
+        if (allowOnce)
           MOptionCard(
+            leading: const _CalendarTile(MC.peach),
+            title: 'One-off',
+            subtitle: 'Just this once',
+            selected: draft.pattern == 'one_off',
+            onTap: () => setState(() => draft.pattern = 'one_off'),
+          ),
+        for (final (i, option) in frequencies.indexed)
+          MOptionCard(
+            leading: _CalendarTile(const [MC.mint, MC.selection, MC.peach][i % 3]),
             title: option.label,
             subtitle: option.subtitle,
             selected: draft.pattern == option.value,
             onTap: () => setState(() => draft.pattern = option.value),
           ),
-        if (allowOnce)
-          MOptionCard(
-            title: 'Just once',
-            subtitle: 'A single clean',
-            selected: draft.pattern == 'one_off',
-            onTap: () => setState(() => draft.pattern = 'one_off'),
-          ),
         const SizedBox(height: 4),
         const MInfoBox(text: 'You can skip, pause or change your routine at any time from Manage booking.'),
       ],
+    );
+  }
+}
+
+/// Figma's frequency icon: the calendar on a soft coloured tile.
+class _CalendarTile extends StatelessWidget {
+  const _CalendarTile(this.color);
+
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 48,
+      height: 48,
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(MS.button)),
+      child: const Art('frequency', height: 32),
     );
   }
 }
@@ -1402,29 +1412,15 @@ class BookingReceivedScreen extends StatelessWidget {
       children: [
         const MStatusHero(
           art: 'booking_received',
+          centred: true,
           title: 'We’ve got your booking!',
           body: 'We’re finding the right cleaner for you. We’ll let you know as soon as someone accepts.',
         ),
-        const MSectionTitle('Your upcoming clean', top: 0),
-        MCard(
-          child: Row(
-            children: [
-              if (draft.date != null) MDateTile(date: draft.date!, color: MC.mauve),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(draft.service.label, style: MT.cardTitle),
-                    Text('${draft.times.join(' or ')} · ${hoursLabel(hours)}', style: MT.caption),
-                    const SizedBox(height: 6),
-                    const MStatusChip('Finding your cleaner', tone: MChipTone.warning, icon: Icons.hourglass_top_rounded),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
+        const MFindingCard(),
+        const MSectionTitle('Your upcoming clean', top: 8),
+        MDetailRow(icon: Icons.home_outlined, title: draft.service.label, subtitle: hoursLabel(hours)),
+        if (draft.date != null)
+          MDetailRow(icon: Icons.calendar_month_outlined, title: longDate(isoDate(draft.date!)), subtitle: draft.times.join(' or ')),
       ],
     );
   }

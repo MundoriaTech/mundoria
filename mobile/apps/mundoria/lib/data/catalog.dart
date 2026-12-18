@@ -155,6 +155,8 @@ const serviceGroups = <ServiceGroup>[
         category: 'short_term_rental',
         hours: 3,
         blurb: 'A full reset between guests, linen and all.',
+        // Turnovers repeat; the website offers no one-off option.
+        schedule: ServiceSchedule.required,
       ),
       ServiceOption(
         value: 'serviced_accommodation',
@@ -162,6 +164,7 @@ const serviceGroups = <ServiceGroup>[
         category: 'short_term_rental',
         hours: 3.5,
         blurb: 'Hotel-standard cleaning for serviced apartments.',
+        schedule: ServiceSchedule.required,
       ),
     ],
   ),

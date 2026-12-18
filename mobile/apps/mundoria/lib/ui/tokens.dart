@@ -15,6 +15,7 @@ class MC {
   static const lilac = Color(0xFFD6C5E6);
   static const sand = Color(0xFFE9DCCB);
   static const orchid = Color(0xFFDCCCE8);
+  static const mint = Color(0xFFDFEBDD);
   static const ink = Color(0xFF19171D);
   static const muted = Color(0xFF6C6479);
   static const divider = Color(0xFFE5E0EC);

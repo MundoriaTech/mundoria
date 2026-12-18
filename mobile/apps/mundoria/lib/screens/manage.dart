@@ -398,13 +398,11 @@ class _DurationScreenState extends State<DurationScreen> {
           ),
         ),
         const MSectionTitle('New cleaning duration', top: 12),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (var h = 2.0; h <= 8; h += 0.5)
-              MPill(label: hoursShort(h), selected: _hours == h, onTap: () => setState(() => _hours = h)),
-          ],
+        MDurationGrid(
+          // The website's change-duration choices: 2h to 11h in half hours.
+          options: [for (var h = 2.0; h <= 11; h += 0.5) h],
+          selected: _hours,
+          onChanged: (h) => setState(() => _hours = h),
         ),
         const SizedBox(height: 16),
         const MSectionTitle('Apply changes to', top: 4),

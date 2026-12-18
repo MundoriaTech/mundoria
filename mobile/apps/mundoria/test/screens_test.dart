@@ -221,6 +221,11 @@ void main() {
       if (titles.last == 'Any pets at home?') {
         await tapIn(find.text('No pets'));
       }
+      if (titles.last == 'How long?') {
+        // Like the website, nothing is preselected.
+        await tester.dragUntilVisible(find.text('3h'), find.byType(Scrollable).first, const Offset(0, -80));
+        await tapIn(find.text('3h'));
+      }
       if (titles.last == 'When suits you?') {
         // Pick the first enabled day well past the 48-hour notice and a time.
         final day = DateTime.now().add(const Duration(days: 5));

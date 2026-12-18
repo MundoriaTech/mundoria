@@ -116,8 +116,11 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
       bottom: _bottom(detail),
       children: [
         ..._content(detail),
-        const SizedBox(height: 8),
-        _HelpCard(onTap: () => _help(detail)),
+        // No cleaner has its own "Contact us" row.
+        if (detail.stage != Stage.noCleaner) ...[
+          const SizedBox(height: 8),
+          _HelpCard(onTap: () => _help(detail)),
+        ],
       ],
     );
   }
@@ -136,30 +139,13 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
           widgets.addAll(_proposal(d, proposal));
         } else {
           widgets.addAll([
-            MHeading(longDate(d.date), kicker: 'Your booking', subtitle: null),
-            const Text('Your next clean.', style: MT.screenTitle),
+            const SizedBox(height: 8),
+            Text(longDate(d.date), style: MT.caption),
+            const SizedBox(height: 4),
+            const Text('Your next clean.', style: MT.display),
             Text('${d.serviceName} · ${hoursLabel(d.hours)}', style: MT.bodyMuted),
             const SizedBox(height: 20),
-            const MCard(
-              radius: MS.featureCard,
-              color: MC.porcelain,
-              border: false,
-              child: Row(
-                children: [
-                  Art('find_cleaner', height: 64),
-                  SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Finding your cleaner', style: MT.cardTitle),
-                        Text('We’ll let you know as soon as someone accepts.', style: MT.caption),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            const MFindingCard(),
             const MSectionTitle('Booking progress', top: 12),
             const MSteps(steps: [
               MStep('Booking received', done: true),
@@ -173,8 +159,21 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
         widgets.addAll([
           const MStatusHero(
             art: 'cancellation',
+            centred: true,
             title: 'We couldn’t find a cleaner.',
             body: 'No cleaner accepted your requested appointment. No payment will be collected for this unmatched booking.',
+          ),
+          MDetailRow(
+            icon: Icons.calendar_month_outlined,
+            title: 'Choose another time',
+            subtitle: 'Try another date or arrival window',
+            onTap: () => _push(RebookFromDetail(repo: widget.repo, detail: d)),
+          ),
+          MDetailRow(
+            icon: Icons.help_outline_rounded,
+            title: 'Contact us',
+            subtitle: 'We can help you with your booking',
+            onTap: () => _push(SupportConversationScreen(repo: widget.repo, starter: 'About my booking ${d.reference} on ${dayMonth(d.date)}: ')),
           ),
         ]);
       case Stage.awaitingPayment:
@@ -497,7 +496,9 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
     }
     switch (d.stage) {
       case Stage.noCleaner:
-        return MButton('Choose another time', onPressed: () => _push(RebookFromDetail(repo: widget.repo, detail: d)));
+        // A fresh booking from the Book tab; "Choose another time" above
+        // keeps this booking's details.
+        return MButton('Book again', onPressed: () => Navigator.of(context).popUntil((route) => route.isFirst));
       case Stage.awaitingPayment:
         return MButton('Update payment method', busy: _busy, onPressed: () => _run(() => widget.repo.payVisit(d.id), done: 'Payment authorised.'));
       case Stage.awaitingConfirmation:

@@ -1093,6 +1093,7 @@ class MStatusHero extends StatelessWidget {
     this.body,
     this.kicker,
     this.background = MC.porcelain,
+    this.centred = false,
   });
 
   final String art;
@@ -1101,10 +1102,29 @@ class MStatusHero extends StatelessWidget {
   final String? kicker;
   final Color background;
 
+  /// Figma 13 / 14B / 12C: a large illustration on white, text centred.
+  final bool centred;
+
   @override
   Widget build(BuildContext context) {
     // Figma: simple confirmations use a small outline icon on white with
     // centred text; booking states use a scene illustration on a soft panel.
+    if (centred) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 8, bottom: 24),
+        child: Column(
+          children: [
+            Art(art, height: 170),
+            const SizedBox(height: 20),
+            Text(title, style: MT.display, textAlign: TextAlign.center),
+            if (body != null) ...[
+              const SizedBox(height: 10),
+              Text(body!, style: MT.bodyMuted, textAlign: TextAlign.center),
+            ],
+          ],
+        ),
+      );
+    }
     if (art.startsWith('status_')) {
       return Padding(
         padding: const EdgeInsets.only(top: 32, bottom: 24),
@@ -1367,4 +1387,156 @@ Future<bool> confirmAction(
     ),
   );
   return result == true;
+}
+
+/// Figma "Cleaning duration" chips, four to a row: "2h", "2h30" …
+/// The options come from the caller so booking and manage can follow
+/// the website's own lists.
+class MDurationGrid extends StatelessWidget {
+  const MDurationGrid({super.key, required this.options, required this.selected, required this.onChanged, this.recommended});
+
+  final List<double> options;
+  final double? selected;
+  final double? recommended;
+  final ValueChanged<double> onChanged;
+
+  static String label(double hours) {
+    final whole = hours.floor();
+    final minutes = ((hours - whole) * 60).round();
+    return minutes == 0 ? '${whole}h' : '${whole}h${minutes.toString().padLeft(2, '0')}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const gap = 8.0;
+        final width = (constraints.maxWidth - gap * 3) / 4;
+        return Wrap(
+          spacing: gap,
+          runSpacing: gap,
+          children: [
+            for (final option in options)
+              SizedBox(
+                width: width,
+                child: _DurationChip(
+                  label: label(option),
+                  selected: selected != null && (selected! - option).abs() < 0.01,
+                  recommended: recommended != null && (recommended! - option).abs() < 0.01,
+                  onTap: () => onChanged(option),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _DurationChip extends StatelessWidget {
+  const _DurationChip({required this.label, required this.selected, required this.recommended, required this.onTap});
+
+  final String label;
+  final bool selected;
+  final bool recommended;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      selected: selected,
+      button: true,
+      label: recommended ? '$label, recommended' : label,
+      excludeSemantics: true,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Material(
+            color: selected ? MC.purple : MC.tile,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(MS.button),
+              side: BorderSide(color: selected ? MC.purple : (recommended ? MC.lilac : MC.divider)),
+            ),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(MS.button),
+              onTap: onTap,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 44),
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(label, style: MT.label.copyWith(color: selected ? Colors.white : MC.ink)),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          if (recommended)
+            Positioned(
+              top: -7,
+              right: 4,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                decoration: BoxDecoration(color: MC.selection, borderRadius: BorderRadius.circular(4)),
+                child: Text('REC', style: MT.kicker.copyWith(fontSize: 9, color: MC.purple)),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Figma "Finding your cleaner" card: search icon, note and a three-part
+/// progress bar (received, matching, confirmed).
+class MFindingCard extends StatelessWidget {
+  const MFindingCard({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MCard(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: const BoxDecoration(color: MC.tile, shape: BoxShape.circle),
+                child: const Icon(Icons.search_rounded, color: MC.ink),
+              ),
+              const SizedBox(width: 12),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Finding your cleaner', style: MT.sectionTitle),
+                    Text('Matching in progress', style: MT.caption),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          const Text('We’ll email and text you as soon as a cleaner accepts.', style: MT.bodyMuted),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              for (final (i, color) in const [MC.purple, MC.lilac, MC.champagne].indexed) ...[
+                if (i > 0) const SizedBox(width: 6),
+                Expanded(
+                  child: Container(height: 4, decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(2))),
+                ),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 }
