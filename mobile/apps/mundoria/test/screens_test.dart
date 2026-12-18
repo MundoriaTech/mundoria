@@ -171,7 +171,7 @@ void main() {
     'rate': () => RateScreen(repo: repo, detail: detail(status: 'completed')),
     'tip': () => TipScreen(repo: repo, detail: detail(status: 'completed')),
     'payment confirmation': () => PaymentConfirmationScreen(repo: repo, detail: detail(status: 'completed', paymentStatus: 'released')),
-    'receipt': () => ReceiptScreen(detail: detail(status: 'completed', paymentStatus: 'released')),
+    'receipt': () => ReceiptScreen(repo: repo, detail: detail(status: 'completed', paymentStatus: 'released')),
     'sos': () => SosScreen(repo: repo, detail: detail(status: 'in_progress')),
     'report issue': () => ReportIssueFlow(repo: repo, detail: detail(status: 'completed')),
     'booking received': () => BookingReceivedScreen(

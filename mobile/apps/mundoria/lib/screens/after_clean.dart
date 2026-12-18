@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:mundoria_core/mundoria_core.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../data/catalog.dart';
 import '../data/format.dart';
@@ -266,7 +267,7 @@ class _PaymentConfirmationScreenState extends State<PaymentConfirmationScreen> {
           MDetailRow(
             icon: Icons.receipt_long_outlined,
             title: 'View receipt',
-            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ReceiptScreen(detail: d))),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ReceiptScreen(repo: widget.repo, detail: d))),
           ),
         if (d.paymentStatus == 'unpaid' && d.stage == Stage.completed)
           MButton('Pay now', busy: _busy, onPressed: () async {
@@ -306,17 +307,59 @@ class _PaymentConfirmationScreenState extends State<PaymentConfirmationScreen> {
       };
 }
 
-class ReceiptScreen extends StatelessWidget {
-  const ReceiptScreen({super.key, required this.detail});
+class ReceiptScreen extends StatefulWidget {
+  const ReceiptScreen({super.key, required this.repo, required this.detail});
 
+  final CustomerRepo repo;
   final BookingDetail detail;
 
   @override
+  State<ReceiptScreen> createState() => _ReceiptScreenState();
+}
+
+class _ReceiptScreenState extends State<ReceiptScreen> {
+  String? _busy;
+
+  Future<void> _run(String which, Future<void> Function() action) async {
+    setState(() => _busy = which);
+    try {
+      await action();
+    } on MundoriaApiException catch (error) {
+      if (mounted) showMessage(context, error.message);
+    } catch (_) {
+      if (mounted) showMessage(context, 'We couldn’t get your receipt. Please try again.');
+    } finally {
+      if (mounted) setState(() => _busy = null);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final d = detail;
+    final d = widget.detail;
     final extrasTotal = d.addOns.fold<int>(0, (sum, a) => sum + asInt(a['amountPence']));
     return MPage(
       title: 'Your receipt',
+      bottom: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          MButton(
+            'Download PDF',
+            busy: _busy == 'pdf',
+            onPressed: _busy != null ? null : () => _run('pdf', () => widget.repo.openInvoice(d.id)),
+          ),
+          const SizedBox(height: 8),
+          MButton.secondary(
+            'Share receipt',
+            busy: _busy == 'share',
+            onPressed: _busy != null
+                ? null
+                : () => _run('share', () async {
+                      final file = await widget.repo.downloadInvoice(d.id, d.reference);
+                      await Share.shareXFiles([XFile(file.path, mimeType: 'application/pdf')], subject: 'Mundoria receipt ${d.reference}');
+                    }),
+          ),
+        ],
+      ),
       children: [
         MCard(
           radius: MS.featureCard,

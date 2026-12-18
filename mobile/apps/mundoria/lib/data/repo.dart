@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:mundoria_core/mundoria_core.dart';
+import 'package:path_provider/path_provider.dart';
 
 import 'models.dart';
 
@@ -186,11 +189,31 @@ class CustomerRepo {
   /// Opens the booking's PDF invoice in the browser, through a 10-minute
   /// link the server signs for this customer (the browser can't send the
   /// app's sign-in).
-  Future<void> openInvoice(String id) async {
+  Future<void> openInvoice(String id) async => openExternalUrl(await _invoiceLink(id));
+
+  Future<String> _invoiceLink(String id) async {
     final result = asMap(await api.post('/api/bookings/$id/invoice/link', <String, dynamic>{}));
     final url = result['url'];
     if (url is! String || url.isEmpty) throw MundoriaApiException('Your invoice isn’t ready yet.');
-    await openExternalUrl(url);
+    return url;
+  }
+
+  /// Saves the booking's PDF receipt to the phone's temporary folder, for
+  /// sharing. Uses the same short-lived signed link as [openInvoice].
+  Future<File> downloadInvoice(String id, String reference) async {
+    final url = await _invoiceLink(id);
+    final client = HttpClient();
+    try {
+      final response = await (await client.getUrl(Uri.parse(url))).close();
+      if (response.statusCode != 200) throw MundoriaApiException('We couldn’t download your receipt. Please try again.');
+      final dir = await getTemporaryDirectory();
+      final safe = reference.replaceAll(RegExp(r'[^A-Za-z0-9-]'), '');
+      final file = File('${dir.path}/Mundoria-receipt-${safe.isEmpty ? id : safe}.pdf');
+      await response.pipe(file.openWrite());
+      return file;
+    } finally {
+      client.close();
+    }
   }
 
   /// Brings back a booking cancelled because the card hold failed: the

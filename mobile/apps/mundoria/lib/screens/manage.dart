@@ -1302,14 +1302,22 @@ class _CancelScreenState extends State<CancelScreen> {
       ),
       children: [
         const MHeading('Need to cancel?', subtitle: 'We understand. Sometimes plans change.'),
+        _Context(detail: widget.detail),
         if (widget.detail.isRecurring) ...[
-          const MSectionTitle('What would you like to cancel?', top: 0),
+          const MSectionTitle('What would you like to cancel?', top: 8),
           MOptionCard(title: 'This clean only', subtitle: longDate(widget.detail.date), selected: _scope == 'visit', onTap: () => setState(() => _scope = 'visit')),
           MOptionCard(title: 'All upcoming cleans', subtitle: 'End this routine', selected: _scope == 'series', onTap: () => setState(() => _scope = 'series')),
         ],
         const MSectionTitle('Is there a reason?', trailing: Text('Optional', style: MT.caption)),
-        for (final reason in cancelReasons)
-          MOptionCard(title: reason, selected: _reason == reason, onTap: () => setState(() => _reason = reason)),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final reason in cancelReasons)
+              MPill(label: reason, selected: _reason == reason, onTap: () => setState(() => _reason = _reason == reason ? null : reason)),
+          ],
+        ),
+        const SizedBox(height: 12),
         if (_reason == 'Other') MNoteField(controller: _other, hint: 'Tell us a little more', minLines: 2, optional: false),
         const SizedBox(height: 8),
         if (widget.detail.canReschedule)
