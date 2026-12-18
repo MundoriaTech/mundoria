@@ -24,8 +24,6 @@ class WelcomeScreen extends StatelessWidget {
                   child: Column(
                     children: [
                       SizedBox(height: 24),
-                      Art('brand_mark', height: 64),
-                      SizedBox(height: 10),
                       Art('brand_lockup', height: 36),
                       SizedBox(height: 24),
                       Art('cleaning_in_progress', height: 170),
