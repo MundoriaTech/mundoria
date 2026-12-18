@@ -10,6 +10,46 @@ export 'tokens.dart';
 // Page scaffolds
 // ---------------------------------------------------------------------------
 
+/// On tablets and other wide screens, keeps the app at phone width in the
+/// middle of the screen instead of stretching cards and buttons edge to edge.
+/// Screens below see a [maxWidth]-wide MediaQuery, so they lay out exactly as
+/// on a large phone.
+class PhoneWidth extends StatelessWidget {
+  const PhoneWidth({super.key, required this.child});
+
+  static const maxWidth = 600.0;
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final mq = MediaQuery.of(context);
+    if (mq.size.width <= maxWidth) return child;
+    final side = (mq.size.width - maxWidth) / 2;
+    EdgeInsets trim(EdgeInsets e) => e.copyWith(
+          left: (e.left - side).clamp(0, double.infinity),
+          right: (e.right - side).clamp(0, double.infinity),
+        );
+    return ColoredBox(
+      color: MC.porcelain,
+      child: Center(
+        child: SizedBox(
+          width: maxWidth,
+          child: MediaQuery(
+            data: mq.copyWith(
+              size: Size(maxWidth, mq.size.height),
+              padding: trim(mq.padding),
+              viewPadding: trim(mq.viewPadding),
+              viewInsets: trim(mq.viewInsets),
+            ),
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// A flow page: "Booking header" (back · purple title · close), a scrolling
 /// body with 20px margins and an optional pinned action area.
 class MPage extends StatelessWidget {
@@ -675,14 +715,25 @@ class MArtGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GridView.count(
-      crossAxisCount: 2,
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      mainAxisSpacing: MS.gap,
-      crossAxisSpacing: MS.gap,
-      childAspectRatio: aspect,
-      children: children,
+    // Tiles keep their designed shape at normal text size and grow taller by
+    // the extra height of about three lines of text on larger text settings.
+    final grown = MediaQuery.textScalerOf(context).scale(MT.label.fontSize!) - MT.label.fontSize!;
+    final extra = grown > 0 ? grown * MT.label.height! * 3 : 0.0;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final tileWidth = (constraints.maxWidth - MS.gap) / 2;
+        return GridView(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 2,
+            mainAxisSpacing: MS.gap,
+            crossAxisSpacing: MS.gap,
+            mainAxisExtent: tileWidth / aspect + extra,
+          ),
+          children: children,
+        );
+      },
     );
   }
 }

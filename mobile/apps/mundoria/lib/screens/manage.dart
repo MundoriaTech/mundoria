@@ -384,13 +384,15 @@ class _DurationScreenState extends State<DurationScreen> {
             children: [
               const Art('duration', height: 56),
               const SizedBox(width: 12),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('CURRENT DURATION', style: MT.kicker),
-                  Text(hoursLabel(d.hours), style: MT.sectionTitle),
-                  Text(d.serviceName, style: MT.caption),
-                ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('CURRENT DURATION', style: MT.kicker),
+                    Text(hoursLabel(d.hours), style: MT.sectionTitle),
+                    Text(d.serviceName, style: MT.caption),
+                  ],
+                ),
               ),
             ],
           ),

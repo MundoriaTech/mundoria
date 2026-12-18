@@ -73,8 +73,14 @@ class _BookHomeState extends State<BookHome> {
               children: [
                 Row(
                   children: [
-                    const Art('brand_lockup', height: 30),
-                    const Spacer(),
+                    // The logo shrinks before the Sign in button does, for large text settings.
+                    const Expanded(
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: FittedBox(fit: BoxFit.scaleDown, child: Art('brand_lockup', height: 30)),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
                     if (_guest)
                       MButton.text(
                         'Sign in',
@@ -137,7 +143,8 @@ class _BookHomeState extends State<BookHome> {
                 ],
                 const MSectionTitle('From the blog'),
                 SizedBox(
-                  height: 214,
+                  // Photo + two lines of title, growing with the phone's font size.
+                  height: 150 + 8 + _twoLines(context) + 16,
                   child: ListView(
                     scrollDirection: Axis.horizontal,
                     children: const [
@@ -149,7 +156,7 @@ class _BookHomeState extends State<BookHome> {
                 ),
                 const MSectionTitle('Popular services'),
                 SizedBox(
-                  height: 176,
+                  height: 120 + 8 + _twoLines(context) + 8,
                   child: ListView(
                     scrollDirection: Axis.horizontal,
                     children: [
@@ -169,6 +176,10 @@ class _BookHomeState extends State<BookHome> {
     );
   }
 }
+
+/// Height of two lines of [MT.label] at the phone's font size, so the
+/// fixed-height carousels don't cut their titles off on larger text settings.
+double _twoLines(BuildContext context) => MediaQuery.textScalerOf(context).scale(MT.label.fontSize!) * MT.label.height! * 2;
 
 class _HomeData {
   const _HomeData({this.next, this.last, required this.hasHistory, required this.unread});
@@ -306,7 +317,7 @@ class _PopularCard extends StatelessWidget {
           children: [
             ArtPhoto(art, height: 120),
             const SizedBox(height: 8),
-            Text(label, style: MT.label),
+            Text(label, style: MT.label, maxLines: 2, overflow: TextOverflow.ellipsis),
           ],
         ),
       ),

@@ -25,6 +25,7 @@ class MundoriaApp extends StatelessWidget {
       title: 'Mundoria',
       debugShowCheckedModeBanner: false,
       theme: customerTheme(),
+      builder: (context, child) => PhoneWidth(child: child!),
       home: ListenableBuilder(
         listenable: session,
         builder: (context, _) {

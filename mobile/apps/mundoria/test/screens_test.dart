@@ -15,6 +15,7 @@ import 'package:mundoria/screens/manage.dart';
 import 'package:mundoria/screens/prepare.dart';
 import 'package:mundoria/screens/support.dart';
 import 'package:mundoria/ui/theme.dart';
+import 'package:mundoria/ui/widgets.dart';
 import 'package:mundoria_core/mundoria_core.dart';
 
 /// Renders every screen that can be built without the network, at the
@@ -98,10 +99,17 @@ void main() {
   }
 
   Future<void> pump(WidgetTester tester, Widget screen) async {
-    tester.view.physicalSize = const Size(1170, 2532);
+    // Defaults to the Figma reference size; override with
+    // --dart-define=SCREEN=360x780 --dart-define=TEXT_SCALE=1.3
+    const screenSize = String.fromEnvironment('SCREEN', defaultValue: '390x844');
+    const textScale = String.fromEnvironment('TEXT_SCALE', defaultValue: '1');
+    final parts = screenSize.split('x').map(double.parse).toList();
     tester.view.devicePixelRatio = 3;
+    tester.view.physicalSize = Size(parts[0] * 3, parts[1] * 3);
+    tester.platformDispatcher.textScaleFactorTestValue = double.parse(textScale);
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(MaterialApp(theme: customerTheme(), home: screen));
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpWidget(MaterialApp(theme: customerTheme(), builder: (context, child) => PhoneWidth(child: child!), home: screen));
     await tester.pump(const Duration(milliseconds: 300));
   }
 
@@ -109,6 +117,7 @@ void main() {
     'sign in': () => SignInScreen(session: session),
     'create account': () => CreateAccountScreen(session: session),
     'forgot password': () => ForgotPasswordScreen(session: session),
+    'home (signed out)': () => Scaffold(body: BookHome(repo: repo)),
     'discovery house': () => ServiceDiscovery(repo: repo, group: groupFor('house')),
     'discovery office': () => ServiceDiscovery(repo: repo, group: groupFor('office')),
     'matching': () => BookingDetailScreen(repo: repo, bookingId: 'x', initial: detail(status: 'pending_match', cleaner: false)),
@@ -181,44 +190,55 @@ void main() {
   testWidgets('booking flow steps render and advance', (tester) async {
     await pump(tester, BookingFlow(repo: repo, service: serviceFor('regular')!));
     // Address step: type a new address.
+    // Scroll each field into view first: on short screens with large text
+    // the later fields aren't built until scrolled to.
     final fields = find.byType(TextField);
-    await tester.enterText(fields.at(0), '24 Example Road');
-    await tester.enterText(fields.at(1), 'B1 1AA');
-    await tester.pump();
+    for (final (i, value) in const [(0, '24 Example Road'), (1, 'B1 1AA'), (2, 'Birmingham')]) {
+      await tester.dragUntilVisible(fields.at(i), find.byType(Scrollable).first, const Offset(0, -80));
+      await tester.enterText(fields.at(i), value);
+    }
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, 3000));
+    await tester.pump(const Duration(milliseconds: 600));
+    // Like a person would: bring the target to the middle of the screen
+    // (clear of the sticky Continue bar), let it settle, then tap.
+    Future<void> tapIn(Finder finder) async {
+      final element = tester.element(finder);
+      if (Scrollable.maybeOf(element) != null) {
+        await Scrollable.ensureVisible(element, alignment: 0.5);
+      }
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.tap(finder);
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+
     final titles = <String>[];
     for (var i = 0; i < 12; i++) {
       final heading = find.byWidgetPredicate((w) => w is Text && (w.style?.fontSize ?? 0) >= 28);
       if (heading.evaluate().isNotEmpty) titles.add((heading.evaluate().first.widget as Text).data ?? '');
       if (titles.last == 'Any pets at home?') {
-        await tester.tap(find.text('No pets'));
-        await tester.pump();
+        await tapIn(find.text('No pets'));
       }
       if (titles.last == 'When suits you?') {
         // Pick the first enabled day well past the 48-hour notice and a time.
         final day = DateTime.now().add(const Duration(days: 5));
         if (day.month != DateTime.now().add(const Duration(days: 2)).month) {
           final nextMonth = find.byIcon(Icons.chevron_right_rounded).first;
-          await tester.ensureVisible(nextMonth);
-          await tester.tap(nextMonth);
-          await tester.pump();
+          await tapIn(nextMonth);
         }
         final dayCell = find.text('${day.day}').last;
-        await tester.ensureVisible(dayCell);
-        await tester.tap(dayCell);
-        await tester.pump();
+        await tapIn(dayCell);
         final slot = find.text('09:00').first;
-        await tester.ensureVisible(slot);
-        await tester.tap(slot);
-        await tester.pump();
+        await tapIn(slot);
       }
       final next = find.text('Continue').evaluate().isNotEmpty ? find.text('Continue') : find.text('Skip');
       if (next.evaluate().isEmpty) break;
-      await tester.tap(next.last);
-      await tester.pump(const Duration(milliseconds: 400));
+      await tapIn(next.last);
+      await tester.pump(const Duration(milliseconds: 600));
       expect(tester.takeException(), isNull);
     }
     expect(titles, containsAllInOrder(['Where should we come?', 'Tell us about the rooms.', 'Anything extra?', 'What should we bring?', 'Any pets at home?', 'How long?', 'How often?', 'When suits you?', 'Anything we should know?']));
-    expect(find.text('Ready to book?'), findsOneWidget);
+    // Signed out, so Review and book asks for an account first.
+    expect(find.text('Almost there.'), findsOneWidget);
   });
 }
 

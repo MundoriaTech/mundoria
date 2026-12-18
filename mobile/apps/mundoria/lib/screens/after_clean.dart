@@ -130,7 +130,9 @@ class _RateScreenState extends State<RateScreen> {
           children: [
             for (var i = 1; i <= 5; i++)
               IconButton(
-                iconSize: 44,
+                // 48px per star so all five fit on a 320px-wide phone.
+                iconSize: 40,
+                padding: const EdgeInsets.all(4),
                 onPressed: () => setState(() => _stars = i),
                 icon: Icon(i <= _stars ? Icons.star_rounded : Icons.star_outline_rounded, color: MC.gold),
               ),
