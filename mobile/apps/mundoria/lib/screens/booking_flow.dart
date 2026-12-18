@@ -638,9 +638,10 @@ class _PetsStepState extends State<_PetsStep> {
       children: [
         const MHeading('Any pets at home?', subtitle: 'This helps us find the right cleaner for your home.'),
         MArtGrid(
+          aspect: 0.87,
           children: [
-            MArtTile(art: 'pets_yes', label: 'Yes, I do', selected: draft.hasPets == true, onTap: () => setState(() => draft.hasPets = true)),
-            MArtTile(art: 'pets_no', label: 'No pets', selected: draft.hasPets == false, onTap: () => setState(() => draft.hasPets = false)),
+            MPhotoTile(art: 'pets_yes', label: 'Yes, I do', selected: draft.hasPets == true, onTap: () => setState(() => draft.hasPets = true)),
+            MPhotoTile(art: 'pets_no', label: 'No pets', selected: draft.hasPets == false, onTap: () => setState(() => draft.hasPets = false)),
           ],
         ),
         if (draft.hasPets == true) ...[

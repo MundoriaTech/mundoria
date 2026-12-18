@@ -172,7 +172,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
       case Stage.noCleaner:
         widgets.addAll([
           const MStatusHero(
-            art: 'status_search',
+            art: 'cancellation',
             title: 'We couldn’t find a cleaner.',
             body: 'No cleaner accepted your requested appointment. No payment will be collected for this unmatched booking.',
           ),
@@ -411,7 +411,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
     final ended = DateTime.tryParse(d.actualEnd ?? '')?.toLocal();
     return [
       const MStatusHero(
-        art: 'status_check',
+        art: 'cleaning_in_progress',
         kicker: 'Cleaning completed',
         title: 'Hello, fresh space.',
         body: 'Your clean is complete. We hope you’re enjoying your freshly cleaned home.',

@@ -673,7 +673,7 @@ class MArtTile extends StatelessWidget {
                   _Tick(selected: selected),
                 ],
               ),
-              Expanded(child: Center(child: Art(art, height: 76))),
+              Expanded(child: Center(child: Art(art, height: 104))),
               const SizedBox(height: 8),
               Text(label, style: MT.label, maxLines: 2),
               if (subtitle != null) Text(subtitle!, style: MT.caption, maxLines: 2),
@@ -702,6 +702,47 @@ class _Tick extends StatelessWidget {
         border: Border.all(color: selected ? MC.purple : MC.lilac, width: 1.5),
       ),
       child: selected ? const Icon(Icons.check_rounded, size: 16, color: Colors.white) : null,
+    );
+  }
+}
+
+/// Figma "08 — Pets at home": the artwork fills the whole card, with the
+/// label and tick sitting on it.
+class MPhotoTile extends StatelessWidget {
+  const MPhotoTile({super.key, required this.art, required this.label, required this.selected, required this.onTap});
+
+  final String art;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: MC.tile,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(MS.card),
+        side: BorderSide(color: selected ? MC.purple : Colors.transparent, width: 1.5),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(child: Art(art, fit: BoxFit.cover)),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+              child: Row(
+                children: [
+                  Expanded(child: Text(label, style: MT.label, maxLines: 2)),
+                  _Tick(selected: selected),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -1068,6 +1109,28 @@ class MStatusHero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Figma: simple confirmations use a small outline icon on white with
+    // centred text; booking states use a scene illustration on a soft panel.
+    if (art.startsWith('status_')) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 32, bottom: 24),
+        child: Column(
+          children: [
+            Art(art, height: 56),
+            const SizedBox(height: 20),
+            if (kicker != null) ...[
+              Text(kicker!.toUpperCase(), style: MT.kicker, textAlign: TextAlign.center),
+              const SizedBox(height: 6),
+            ],
+            Text(title, style: MT.screenTitle, textAlign: TextAlign.center),
+            if (body != null) ...[
+              const SizedBox(height: 8),
+              Text(body!, style: MT.bodyMuted, textAlign: TextAlign.center),
+            ],
+          ],
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.only(top: 8, bottom: 20),
       child: Column(
