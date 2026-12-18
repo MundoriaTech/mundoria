@@ -19,17 +19,22 @@ import {
   MUNDORIA_IDENTITY,
   companyRegistrationSentence,
 } from "@/lib/seo/identity";
+import { cn } from "@/lib/utils";
 
 export function LandingFooter({
   cleanerHref,
+  compact = false,
 }: {
   cleanerHref: string;
+  compact?: boolean;
 }) {
   const cleanerLoginHref = appRouteOrSetup("/login/cleaner");
   const popularSeoServices = popularMarketingServices(4);
 
-  const linkClass =
-    "text-base font-medium text-muted-foreground transition hover:text-[#312c79]";
+  const linkClass = cn(
+    "font-medium text-muted-foreground transition hover:text-[#312c79]",
+    compact ? "text-[13px]" : "text-base",
+  );
 
   const footerSections: {
     title: string;
@@ -83,12 +88,21 @@ export function LandingFooter({
   ];
 
   return (
-    <footer className="reveal-on-scroll-soft border-t border-border bg-white px-4 pb-[max(4rem,env(safe-area-inset-bottom))] pt-14 sm:px-8 sm:py-16">
-      <div className="mx-auto max-w-7xl">
-        <div className="grid gap-8 border-b border-border pb-10 sm:grid-cols-2 sm:gap-10 sm:pb-12 lg:grid-cols-[1.2fr_repeat(4,minmax(0,1fr))]">
+    <footer className={cn(
+      "border-t border-border bg-white px-4 sm:px-8",
+      compact ? "pb-6 pt-10 sm:pt-12" : "reveal-on-scroll-soft pb-[max(4rem,env(safe-area-inset-bottom))] pt-14 sm:py-16",
+    )}>
+      <div className={cn("mx-auto", compact ? "max-w-[1184px]" : "max-w-7xl")}>
+        <div className={cn(
+          "grid gap-8 border-b border-border sm:grid-cols-2 lg:grid-cols-[1.2fr_repeat(4,minmax(0,1fr))]",
+          compact ? "pb-7 sm:gap-8" : "pb-10 sm:gap-10 sm:pb-12",
+        )}>
           <div className="sm:col-span-2 lg:col-span-1">
             <LandingLogo href="/" />
-            <p className="mt-5 max-w-xl text-pretty text-base font-light leading-7 text-muted-foreground sm:mt-6 sm:text-[17px]">
+            <p className={cn(
+              "max-w-xl text-pretty text-muted-foreground",
+              compact ? "mt-3 text-[13px] leading-5" : "mt-5 text-base font-light leading-7 sm:mt-6 sm:text-[17px]",
+            )}>
               Mundoria connects UK customers with independent cleaning
               professionals for regular cleaning, deep cleans, Airbnb turnovers
               and tenancy handovers.
@@ -97,10 +111,10 @@ export function LandingFooter({
 
           {footerSections.map((section) => (
             <div className="min-w-0" key={section.title}>
-              <h2 className="text-[15px] font-bold uppercase tracking-[0.16em] text-[#414141]">
+              <h2 className={cn("font-bold uppercase text-[#414141]", compact ? "text-xs tracking-wide" : "text-[15px] tracking-[0.16em]")}>
                 {section.title}
               </h2>
-              <ul className="mt-4 space-y-3 sm:mt-5">
+              <ul className={compact ? "mt-3 space-y-1.5" : "mt-4 space-y-3 sm:mt-5"}>
                 {section.links.map((item) => (
                   <li key={`${section.title}-${item.label}`}>
                     {"action" in item ? (
@@ -126,10 +140,13 @@ export function LandingFooter({
         </div>
 
         <FooterPayments />
-        <div className="flex flex-col gap-5 pt-8 text-base font-medium text-muted-foreground lg:flex-row lg:items-center lg:justify-between">
+        <div className={cn(
+          "flex flex-col gap-5 font-medium text-muted-foreground lg:flex-row lg:items-center lg:justify-between",
+          compact ? "pt-4 text-xs" : "pt-8 text-base",
+        )}>
           <div>
             <p>© 2026 {MUNDORIA_IDENTITY.legalName}. All rights reserved.</p>
-            <p className="mt-2 max-w-2xl text-pretty text-sm leading-6">
+            <p className={cn("mt-2 max-w-2xl text-pretty", compact ? "text-xs leading-5" : "text-sm leading-6")}>
               {companyRegistrationSentence()} Tel: {MUNDORIA_IDENTITY.phone}
             </p>
           </div>

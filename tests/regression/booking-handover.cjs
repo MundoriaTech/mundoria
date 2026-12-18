@@ -846,7 +846,7 @@ await check('HANDOVER-13','Continuation opens with blocked browser storage','Ser
  const steps=flow.getFlowSteps({...scope.blankDraft,...sameDay},{entryLock:undefined,includeCleanerChoice:false,signedIn:false});
  return {prepared:state.prepared,tokenRetained:state.token===sameDay.resumeToken,addressId:state.draft.addressId,step:steps[state.step],pass:state.hydrated&&state.prepared&&state.draft.addressId===A&&state.draft.scheduledTime==='15:00'&&steps[state.step]==='auth'};
 });
-for (const [id, entry] of [['AUTH-RETURN-01', '?fresh=1&service=regular'], ['AUTH-RETURN-02', '?category=residential']]) {
+for (const [id, entry] of [['AUTH-RETURN-01', '?fresh=1&service=regular'], ['AUTH-RETURN-02', '?category=residential'], ['AUTH-RETURN-03', '?service=regular&postcode=BS3+1AA&quoteAddress=1&returnTo=%2Fbook-2-get-1-free']]) {
 await check(id,'Sign in at the account step after opening '+entry,'Page refresh keeps the booking and lands on checkout',async()=>{
  const relative='components/customer/booking-wizard.tsx';const source=fs.readFileSync(path.join(root,relative),'utf8');const tree=ts.createSourceFile(relative,source,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);let effect;
  function visit(node){if(ts.isCallExpression(node)&&node.expression.getText(tree)==='useEffect'&&node.arguments[0]?.getText(tree).includes('if (!fresh && resumeToken && initialDraft)'))effect=node.arguments[0].getText(tree);ts.forEachChild(node,visit);}visit(tree);
@@ -858,7 +858,7 @@ await check(id,'Sign in at the account step after opening '+entry,'Page refresh 
  const session=new Map([['mundoria-booking-auth-return','1']]);
  const seed=entry.includes('service=')?{serviceCategory:'residential',serviceType:'regular',frequencyChosen:false,isRecurring:false,recurrencePattern:null}:{serviceCategory:'residential',serviceType:null,frequencyChosen:false,isRecurring:false,recurrencePattern:null};
  const noop=()=>{};
- const scope={URL,URLSearchParams,JSON,Number,Boolean,allowBookingPersist:false,persistBookingRef:{current:false},returningFromAuthRef:{current:null},fresh:entry.includes('fresh=1'),resumeToken:null,initialDraft:seed,resumePrepared:false,blankDraft,getFlowSteps:flow.getFlowSteps,resolveFlowStepIndex:flow.resolveFlowStepIndex,isBookingFlowStepId:flow.isBookingFlowStepId,isoDateOrEmpty:v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)?v:'',defaultServiceForCategory:()=>'regular',entryLock:entry.includes('service=')?'service':'category',knownCleaners:[],previousCleaner:null,customerEmail:'qa@seed.mundoria.local',userId:U,
+ const scope={URL,URLSearchParams,JSON,Number,Boolean,allowBookingPersist:false,persistBookingRef:{current:false},returningFromAuthRef:{current:null},fresh:entry.includes('fresh=1'),initialPostcode:new URLSearchParams(entry).get('postcode'),resumeToken:null,initialDraft:seed,resumePrepared:false,blankDraft,getFlowSteps:flow.getFlowSteps,resolveFlowStepIndex:flow.resolveFlowStepIndex,isBookingFlowStepId:flow.isBookingFlowStepId,isoDateOrEmpty:v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)?v:'',defaultServiceForCategory:()=>'regular',entryLock:entry.includes('service=')?'service':'category',knownCleaners:[],previousCleaner:null,customerEmail:'qa@seed.mundoria.local',userId:U,
   BOOKING_DRAFT_KEY:'mundoria-booking-draft-v2',BOOKING_STEP_KEY:'mundoria-booking-step-v5',
   hasBookingAuthReturn:()=>session.get('mundoria-booking-auth-return')==='1',clearBookingAuthReturn:()=>session.delete('mundoria-booking-auth-return'),
   readStoredAddressFields:()=>({addressId:null,guestAddress:saved.guestAddress}),clearBookingStorage:()=>{local.delete('mundoria-booking-draft-v2');local.delete('mundoria-booking-step-v5');},
@@ -868,7 +868,7 @@ await check(id,'Sign in at the account step after opening '+entry,'Page refresh 
  vm.runInNewContext(ts.transpileModule('const run='+effect+';run();',{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText,scope);
  const steps=flow.getFlowSteps(state.draft,{entryLock:scope.entryLock,includeCleanerChoice:false,signedIn:true});
  const d=state.draft;
- return {step:steps[state.step],duration:d.estimatedDurationHours,bedrooms:d.numBedrooms,date:d.scheduledDate,pattern:d.recurrencePattern,service:d.serviceType,pass:state.hydrated===true&&steps[state.step]==='checkout'&&d.estimatedDurationHours===3&&d.numBedrooms===2&&d.scheduledDate==='2027-01-15'&&d.scheduledTime==='10:00'&&d.recurrencePattern==='weekly'&&d.serviceType==='regular'};
+ return {step:steps[state.step],duration:d.estimatedDurationHours,bedrooms:d.numBedrooms,date:d.scheduledDate,pattern:d.recurrencePattern,service:d.serviceType,pass:state.hydrated===true&&steps[state.step]==='checkout'&&d.guestAddress?.postcode===saved.guestAddress.postcode&&d.estimatedDurationHours===3&&d.numBedrooms===2&&d.scheduledDate==='2027-01-15'&&d.scheduledTime==='10:00'&&d.recurrencePattern==='weekly'&&d.serviceType==='regular'};
 });
 }
 await check('HANDOVER-14','Prepared draft contains another customer saved address','Server page does not expose that address',async()=>{const c=preparedContext();c.state.address.customer_id=other;const rendered=await c.load('app/booking/new/page.tsx').default({searchParams:{draft:sameDay.resumeToken,step:'auth'}});return {addressCount:rendered.props.initialAddresses.length,pass:rendered.props.initialAddresses.length===0};});

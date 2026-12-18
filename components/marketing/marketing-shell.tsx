@@ -50,10 +50,14 @@ export async function MarketingShell({
   children,
   className,
   loginHref,
+  navbarDecoration,
+  quoteHref,
 }: {
   children: ReactNode;
   className?: string;
   loginHref?: string;
+  navbarDecoration?: ReactNode;
+  quoteHref?: string;
 }) {
   const bookingHref = appRouteOrSetup("/booking/new");
   const offerBookingHref = appRouteOrSetup("/booking/new?category=residential");
@@ -63,14 +67,20 @@ export async function MarketingShell({
   // SEO location page dynamic and stall static generation (~4500 routes).
   // LandingNavbar resolves the viewer on the client instead.
   return (
-    <main className={cn("min-h-screen bg-background text-foreground", className)}>
+    <main className={cn(
+      "min-h-screen bg-background text-foreground",
+      navbarDecoration && "[--marketing-nav-extra-top:2.875rem] sm:[--marketing-nav-extra-top:3.625rem]",
+      className,
+    )}>
       <LandingNavbar
         customerHref={bookingHref}
+        decoration={navbarDecoration}
         loginHref={loginHref}
+        quoteHref={quoteHref}
         viewer={null}
       />
       {children}
-      <LandingFooter cleanerHref={cleanerHref} />
+      <LandingFooter cleanerHref={cleanerHref} compact={Boolean(quoteHref)} />
       <SupportMessengerLauncher />
       <Suspense fallback={null}>
         <FreeHourOfferPopup bookingHref={offerBookingHref} />

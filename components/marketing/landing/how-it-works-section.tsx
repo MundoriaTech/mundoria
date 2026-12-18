@@ -23,14 +23,17 @@ const cards = [
 export function HowItWorksSection({
   cardBodies,
   heading,
+  pricingFirst = false,
 }: {
   /** Per-page card text (same titles/icons, local wording). */
   cardBodies?: readonly [string, string, string];
   heading?: string;
+  pricingFirst?: boolean;
 } = {}) {
   const resolvedCards = cardBodies
     ? cards.map((card, index) => ({ ...card, body: cardBodies[index]! }))
     : cards;
+  const orderedCards = pricingFirst ? [...resolvedCards.slice(1), resolvedCards[0]!] : resolvedCards;
   return (
     <ScrollReveal
       as="section"
@@ -50,7 +53,7 @@ export function HowItWorksSection({
         </h2>
 
         <div className="mt-10 grid items-stretch gap-x-12 gap-y-8 px-6 sm:mt-12 sm:grid-cols-3 sm:gap-x-16 sm:px-8">
-          {resolvedCards.map(({ body, icon, title }) => (
+          {orderedCards.map(({ body, icon, title }) => (
             <article
               className="relative flex h-full items-center rounded-[1.5rem] bg-[#f5ede3] py-6 pl-11 pr-5 sm:pl-12 sm:pr-6"
               key={title}

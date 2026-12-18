@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Pencil, Plus, Trash2, X } from "lucide-react";
+import { Check, MapPin, Pencil, Plus, Trash2, X } from "lucide-react";
 import {
   useEffect,
   useId,
@@ -27,6 +27,7 @@ import {
   composeStreetLine,
 } from "@/lib/customer/address-completeness";
 import { createBrowserClient } from "@/lib/supabase/client";
+import { cn } from "@/lib/utils";
 import type { Address } from "@/types/customer";
 
 export interface AddressFormValues {
@@ -284,12 +285,17 @@ function addressFormValuesFromAddress(
   address: Address,
   localOnly: boolean,
 ): AddressFormValues {
-  const searchLine = [address.address_line_1, address.city, address.postcode]
-    .map((part) => part?.trim())
-    .filter(Boolean)
-    .join(", ");
+  const searchParts = address.address_line_1.split(",").map((part) => part.trim()).filter(Boolean);
+  const city = address.city.trim();
+  const postcode = address.postcode.trim();
+  if (city && !searchParts.some((part) => part.toLowerCase() === city.toLowerCase())) {
+    searchParts.push(city);
+  }
+  if (postcode && !searchParts.some((part) => part.replace(/\s/g, "").toUpperCase() === postcode.replace(/\s/g, "").toUpperCase())) {
+    searchParts.push(postcode);
+  }
   return {
-    address_line_1: searchLine || address.address_line_1,
+    address_line_1: searchParts.join(", "),
     address_line_2: address.address_line_2 ?? "",
     city: address.city,
     is_default: address.is_default,
@@ -309,28 +315,35 @@ export function AddressForm({
   address,
   bare = false,
   compact = false,
+  initialPostcode = "",
   localOnly = false,
   onClearSelection,
   onSaved,
+  searchAppearance = "form",
 }: {
   address?: Address | null;
   /** Address field only, for the named-cleaner arrival screen. */
   bare?: boolean;
   compact?: boolean;
+  initialPostcode?: string;
   /** Collect address in-memory (no sign-in / API). Used in guest booking. */
   localOnly?: boolean;
   /** Fired when the user edits the search field away from a loaded saved address. */
   onClearSelection?: () => void;
   onSaved: (address: Address) => void;
+  searchAppearance?: "form" | "hero";
   /** @deprecated Ownership comes from the authenticated session via /api/addresses */
   userId?: string;
 }) {
   const [values, setValues] = useState<AddressFormValues>(() =>
     address
       ? addressFormValuesFromAddress(address, localOnly)
-      : localOnly
-        ? { ...emptyAddress, label: "" }
-        : emptyAddress,
+      : {
+          ...emptyAddress,
+          address_line_1: initialPostcode,
+          label: localOnly ? "" : emptyAddress.label,
+          postcode: initialPostcode,
+        },
   );
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -352,6 +365,7 @@ export function AddressForm({
     if (!address || nextId === syncedAddressIdRef.current) return;
     syncedAddressIdRef.current = nextId;
     setValues(addressFormValuesFromAddress(address, localOnly));
+    setDetail({ auto: false, house: "", needed: false, street: "" });
     setError(null);
   }, [address, localOnly]);
 
@@ -535,7 +549,9 @@ export function AddressForm({
         {mapsKey ? (
           <AddressAutocompleteInput
             apiKey={mapsKey}
+            appearance={searchAppearance}
             id={addressFieldId}
+            initialQuery={address ? undefined : initialPostcode}
             label={addressLabel}
             onPlaceSelected={(place, typed) => {
               if (loadedAddressId && onClearSelection) {
@@ -638,7 +654,7 @@ export function AddressForm({
       </div>
 
       {detail.needed && !detail.auto ? (
-        <div className="space-y-4">
+        <div className={cn("space-y-4", searchAppearance === "hero" && "rounded-2xl bg-white p-3")}>
           <FormField htmlFor={`${addressFieldId}-house`} label="House or flat number / name" plain>
             <Input
               autoComplete="address-line1"
@@ -780,22 +796,28 @@ function houseDetailFor(
 }
 
 export function AddressAutocompleteInput({
-  apiKey, id, label, onPlaceSelected, onQueryChange, value,
+  apiKey, appearance = "form", id, initialQuery, label, onPlaceSelected, onQueryChange, value,
 }: {
   apiKey: string; id: string; label: string;
+  appearance?: "form" | "hero";
+  initialQuery?: string;
   onPlaceSelected: (place: GeoapifyFeature, typed?: GeoapifyParsedQuery | null) => void;
   onQueryChange: (value: string) => void; value: string;
 }) {
   const [suggestions, setSuggestions] = useState<GeoapifyFeature[]>([]);
   const parsedQueryRef = useRef<GeoapifyParsedQuery | null>(null);
-  // Only typing starts a search. A formatted selection must not search again.
-  const [query, setQuery] = useState<string | null>(null);
+  // A postcode passed from a quote can start a search. A formatted selection
+  // must not search again.
+  const [query, setQuery] = useState<string | null>(initialQuery || null);
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [active, setActive] = useState(-1);
+  const autocompleteRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listId = `${id}-suggestions`;
+  const showMenu = open && query !== null && query === value;
+  const hero = appearance === "hero";
 
   useEffect(() => {
     parsedQueryRef.current = null;
@@ -832,6 +854,18 @@ export function AddressAutocompleteInput({
     if (active >= 0) document.getElementById(`${listId}-${active}`)?.scrollIntoView({ block: "nearest" });
   }, [active, listId]);
 
+  useEffect(() => {
+    if (!hero || !showMenu) return;
+    function dismissOutside(event: PointerEvent) {
+      if (event.target instanceof Node && !autocompleteRef.current?.contains(event.target)) {
+        setOpen(false);
+        setActive(-1);
+      }
+    }
+    document.addEventListener("pointerdown", dismissOutside);
+    return () => document.removeEventListener("pointerdown", dismissOutside);
+  }, [hero, showMenu]);
+
   function select(place: GeoapifyFeature) {
     const typed = parsedQueryRef.current;
     setQuery(null); setOpen(false); setSuggestions([]); setActive(-1);
@@ -839,10 +873,15 @@ export function AddressAutocompleteInput({
     onPlaceSelected(place, typed);
     inputRef.current?.blur();
   }
-  const showMenu = open && query !== null && query === value;
-  return <div className="min-w-0">
-    <FormField htmlFor={id} label={label} plain>
-      <Input autoComplete="off" autoCapitalize="words" enterKeyHint="done" spellCheck={false} id={id} ref={inputRef} required value={value} placeholder=" "
+  const field = (
+      <Input autoComplete="off" autoCapitalize="words" enterKeyHint="done" spellCheck={false} id={id} ref={inputRef} required value={value}
+        className={hero ? cn(
+          "h-[3.25rem] rounded-full border-white !bg-transparent pl-11 pr-4 font-medium !text-white caret-white",
+          "placeholder:text-white placeholder:opacity-100 max-[360px]:placeholder:text-sm [text-shadow:0_1px_3px_#1c133b,0_0_6px_#1c133b]",
+          "focus-visible:ring-[#ffdc90] focus-visible:ring-offset-2 focus-visible:ring-offset-[#221632]",
+          "autofill:!shadow-none autofill:!caret-white autofill:![-webkit-text-fill-color:white]",
+        ) : undefined}
+        placeholder={hero ? "Search by postcode or address" : " "}
         role="combobox" aria-autocomplete="list" aria-expanded={showMenu} aria-controls={showMenu ? listId : undefined}
         aria-activedescendant={showMenu && active >= 0 ? `${listId}-${active}` : undefined}
         onFocus={() => {
@@ -875,10 +914,19 @@ export function AddressAutocompleteInput({
           }
         }}
       />
-    </FormField>
-    {/* Keep results in document flow: the page (or containing sheet) scrolls as
-        one surface. No body portal, upward flipping or keyboard coordinates. */}
-    {showMenu ? <div className="mt-1 bg-white">
+  );
+  return <div className={cn("min-w-0", hero && "relative")} ref={autocompleteRef}>
+    {hero ? (
+      <div className="relative">
+        <label className="sr-only" htmlFor={id}>{label}</label>
+        <MapPin aria-hidden className="pointer-events-none absolute left-4 top-1/2 size-[1.125rem] -translate-y-1/2 text-white drop-shadow-[0_1px_3px_#1c133b]" />
+        {field}
+      </div>
+    ) : <FormField htmlFor={id} label={label} plain>{field}</FormField>}
+    {showMenu ? <div className={cn(
+      "mt-1 bg-white",
+      hero && "absolute inset-x-0 top-full z-20 max-h-[min(17rem,40dvh)] overflow-y-auto overscroll-contain rounded-2xl shadow-lg",
+    )}>
       <div role="status" aria-live="polite">
         {loading ? <div className="space-y-2 px-5 py-3"><span className="sr-only">Searching addresses…</span><div aria-hidden className="h-4 w-4/5 animate-pulse rounded bg-muted" /><div aria-hidden className="h-3 w-1/2 animate-pulse rounded bg-muted" /></div> : null}
         {fetchError && !loading ? <p className="px-5 py-3 text-sm text-amber-800">{fetchError}</p> : null}

@@ -78,17 +78,21 @@ const NAV_LINK_CLASS =
 export function LandingNavbar({
   accountMenuItems,
   customerHref,
+  decoration,
   faqNav,
   headerExtra,
   loginHref: loginHrefProp,
+  quoteHref,
   viewer: initialViewer = null,
 }: {
   accountMenuItems?: AccountMenuItem[];
   customerHref: string;
+  decoration?: React.ReactNode;
   /** When set, centre nav shows FAQ category dropdowns instead of service menus. */
   faqNav?: FaqNavMenu[];
   headerExtra?: React.ReactNode;
   loginHref?: string;
+  quoteHref?: string;
   viewer?: MarketingViewer;
 }) {
   const configured = hasSupabasePublicConfig();
@@ -98,7 +102,7 @@ export function LandingNavbar({
   const isFaqNav = Boolean(faqNav?.length);
   const showForCleanersCta = !isFaqNav && viewer?.role !== "cleaner";
   const [mobileOpen, setMobileOpen] = useState(false);
-  const hidden = useLandingNavScrollHide(mobileOpen);
+  const hidden = useLandingNavScrollHide(mobileOpen, { hideOnMobile: Boolean(quoteHref) });
 
   useEffect(() => {
     setViewer(initialViewer);
@@ -160,11 +164,13 @@ export function LandingNavbar({
     >
       <div
         className={cn(
-          "pointer-events-auto relative mx-auto flex w-full max-w-[1040px] -translate-y-0.5 items-center justify-between gap-3 shadow-[0_18px_48px_rgba(28,19,59,0.28)] sm:gap-6",
+          "pointer-events-auto relative mx-auto flex w-full -translate-y-0.5 items-center justify-between gap-3 shadow-[0_18px_48px_rgba(28,19,59,0.28)] sm:gap-6",
+          quoteHref ? "max-w-[1184px] gap-2 sm:gap-2" : "max-w-[1040px]",
+          quoteHref && viewer && "max-lg:flex-wrap max-lg:gap-y-1 max-lg:[--landing-nav-pill-h:6.5rem]",
           hidden && "pointer-events-none",
         )}
         style={{
-          backgroundColor: "#e8e0f9",
+          backgroundColor: quoteHref ? "#f4eefb" : "#e8e0f9",
           borderRadius: LANDING_NAV_PILL_RADIUS,
           height: LANDING_NAV_PILL_H,
           paddingLeft: "1.25rem",
@@ -173,51 +179,57 @@ export function LandingNavbar({
           paddingBottom: "0.5rem",
         }}
       >
+        {decoration}
         <LandingLogo
-          className="h-6 w-auto shrink-0 min-[380px]:h-7 sm:h-8"
+          className={quoteHref ? "h-[18px] min-[360px]:h-[22px] min-[400px]:h-7 sm:h-8" : "h-6 w-auto shrink-0 min-[380px]:h-7 sm:h-8"}
           href="/"
           priority
         />
 
-        <nav
-          aria-label={isFaqNav ? "FAQ categories" : "Primary navigation"}
-          className="hidden min-w-0 flex-1 items-center justify-center gap-1 lg:flex xl:gap-2"
-        >
-          {isFaqNav
-            ? faqNav!.map((menu) => (
-                <FaqNavDropdown key={menu.id} menu={menu} />
-              ))
-            : landingCategoryNav.map((menu) => (
-                <CategoryNavDropdown
-                  customerHref={customerHref}
-                  key={menu.label}
-                  menu={menu}
-                />
-              ))}
-          {!isFaqNav
-            ? landingNavLinks.map(([label, href]) =>
-                href.startsWith("mailto:") ? (
-                  <a
-                    className={cn(NAV_LINK_CLASS, "px-2 py-1")}
-                    href={href}
-                    key={label}
-                  >
-                    {label}
-                  </a>
-                ) : (
-                  <Link
-                    className={cn(NAV_LINK_CLASS, "px-2 py-1")}
-                    href={href}
-                    key={label}
-                  >
-                    {label}
-                  </Link>
-                ),
-              )
-            : null}
-        </nav>
+        {!quoteHref && (
+          <nav
+            aria-label={isFaqNav ? "FAQ categories" : "Primary navigation"}
+            className="hidden min-w-0 flex-1 items-center justify-center gap-1 lg:flex xl:gap-2"
+          >
+            {isFaqNav
+              ? faqNav!.map((menu) => (
+                  <FaqNavDropdown key={menu.id} menu={menu} />
+                ))
+              : landingCategoryNav.map((menu) => (
+                  <CategoryNavDropdown
+                    customerHref={customerHref}
+                    key={menu.label}
+                    menu={menu}
+                  />
+                ))}
+            {!isFaqNav
+              ? landingNavLinks.map(([label, href]) =>
+                  href.startsWith("mailto:") ? (
+                    <a
+                      className={cn(NAV_LINK_CLASS, "px-2 py-1")}
+                      href={href}
+                      key={label}
+                    >
+                      {label}
+                    </a>
+                  ) : (
+                    <Link
+                      className={cn(NAV_LINK_CLASS, "px-2 py-1")}
+                      href={href}
+                      key={label}
+                    >
+                      {label}
+                    </Link>
+                  ),
+                )
+              : null}
+          </nav>
+        )}
 
-        <div className="hidden shrink-0 items-center gap-2 lg:flex">
+        <div className={cn(
+          "hidden shrink-0 items-center gap-2 lg:flex",
+          quoteHref && "ml-auto flex empty:hidden",
+        )}>
           {headerExtra}
           {viewer ? <NotificationBell userId={viewer.id} /> : null}
           {viewer ? (
@@ -231,7 +243,7 @@ export function LandingNavbar({
               profile={viewer}
             />
           ) : null}
-          {showForCleanersCta ? (
+          {!quoteHref && showForCleanersCta ? (
             <Link
               className="inline-flex h-9 items-center justify-center rounded-full bg-[#1c133b] px-4 text-[12px] font-semibold text-white transition hover:bg-[#1c133b]/90"
               href="/for-cleaners"
@@ -239,7 +251,7 @@ export function LandingNavbar({
               For cleaners
             </Link>
           ) : null}
-          {!viewer ? (
+          {!viewer && !quoteHref ? (
             <Link
               className="inline-flex h-9 items-center justify-center rounded-full bg-[#c79c66] px-4 text-[12px] font-semibold text-[#1c133b] transition hover:bg-[#c79c66]/90"
               href={loginHref}
@@ -249,16 +261,30 @@ export function LandingNavbar({
           ) : null}
         </div>
 
-        <MobileNav
-          accountHref={accountHref}
-          customerHref={customerHref}
-          faqNav={faqNav}
-          loginHref={loginHref}
-          mobileOpen={mobileOpen}
-          onMobileOpenChange={setMobileOpen}
-          showForCleanersCta={showForCleanersCta}
-          viewer={viewer}
-        />
+        {quoteHref ? (
+          <div className={cn(
+            "flex shrink-0 items-center gap-2 whitespace-nowrap text-[11px] min-[360px]:text-xs sm:text-sm",
+            viewer && "max-lg:w-full max-lg:justify-end",
+          )}>
+            <Link className="inline-flex h-10 items-center font-medium text-[#1c133b] hover:text-[#312c79] sm:px-3 lg:text-xs xl:text-[13px]" href="/help">
+              Need help?
+            </Link>
+            <Link className="inline-flex h-10 items-center justify-center rounded-full bg-[#1c133b] px-2.5 font-semibold text-white hover:bg-[#382552] min-[360px]:px-3 sm:px-6" href={quoteHref}>
+              Book a clean
+            </Link>
+          </div>
+        ) : (
+          <MobileNav
+            accountHref={accountHref}
+            customerHref={customerHref}
+            faqNav={faqNav}
+            loginHref={loginHref}
+            mobileOpen={mobileOpen}
+            onMobileOpenChange={setMobileOpen}
+            showForCleanersCta={showForCleanersCta}
+            viewer={viewer}
+          />
+        )}
       </div>
     </header>
   );

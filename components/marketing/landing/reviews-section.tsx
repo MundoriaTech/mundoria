@@ -47,11 +47,11 @@ const MOTION_CLASS: Record<
   },
 };
 
-function QuoteMark({ className }: { className?: string }) {
+export function QuoteMark() {
   return (
     <svg
       aria-hidden
-      className={cn("text-[#6a45b8]", className)}
+      className="mb-5 h-10 w-14 text-[#6a45b8] sm:h-12 sm:w-[4.25rem]"
       fill="currentColor"
       height="48"
       viewBox="0 0 64 48"
@@ -93,21 +93,28 @@ function ReviewStars({ score }: { score: number | null | undefined }) {
   );
 }
 
-/** Where a review came from: a verified Mundoria booking or Google. */
-function SourceBadge({ review }: { review: LandingReview }) {
+function SourceBadge({ review, plain }: { review: LandingReview; plain?: boolean }) {
+  const style = plain ? "text-xs font-medium text-[#524096]" : "rounded-full px-2.5 py-1 text-xs";
+  if (review.source === "customer") {
+    return (
+      <span className={cn(style, "font-medium text-[#524096]", !plain && "bg-[#f3eef8]")}>
+        Mundoria customer
+      </span>
+    );
+  }
   if (review.source === "trustpilot") {
-    return <span className="inline-flex items-center gap-1.5 rounded-full border border-[#e8eaed] bg-white px-2.5 py-1 text-xs"><TrustpilotMark /></span>;
+    return <span className={cn(style, "inline-flex items-center gap-1.5", !plain && "border border-[#e8eaed] bg-white")}><TrustpilotMark /></span>;
   }
   if (review.source === "google") {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-full border border-[#e8eaed] bg-white px-2.5 py-1 text-xs font-medium text-[#3c4043]">
+      <span className={cn(style, "inline-flex items-center gap-1.5 font-medium text-[#3c4043]", !plain && "border border-[#e8eaed] bg-white")}>
         <GoogleMark className="h-3.5 w-3.5" />
-        Google review
+        Google Maps
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full bg-[#f3eef8] px-2.5 py-1 text-xs font-medium text-[#524096]">
+    <span className={cn(style, "inline-flex items-center gap-1.5 font-medium text-[#524096]", !plain && "bg-[#f3eef8]")}>
       <BadgeCheck aria-hidden className="h-3.5 w-3.5" strokeWidth={2} />
       Verified Mundoria booking
     </span>
@@ -139,21 +146,30 @@ function ReviewOriginalLink({ review }: { review: LandingReview }) {
   return review.reviewUrl ? <a className="mt-2 inline-block text-xs underline text-[#5a5470]" href={review.reviewUrl} rel="noopener noreferrer" target="_blank">View on {review.source === "google" ? "Google Maps" : "Trustpilot"}</a> : null;
 }
 
-function FeaturedReview({ review }: { review: LandingReview }) {
+const CUSTOMER_LABEL = /^(?:verified\s+)?(?:mundoria\s+)?(?:customer|booking)$/i;
+
+export function FeaturedReview({ className, paired, review }: {
+  className?: string;
+  paired?: boolean;
+  review: LandingReview;
+}) {
+  const hideCustomerLabels = paired && review.source !== "google" && review.source !== "trustpilot";
+  const showAuthor = review.name && !(hideCustomerLabels && CUSTOMER_LABEL.test(review.name.trim()));
+  const showDetail = review.detail && !(hideCustomerLabels && CUSTOMER_LABEL.test(review.detail.trim()));
   return (
-    <div className="max-w-xl">
-      <QuoteMark className="h-10 w-14 sm:h-12 sm:w-[4.25rem]" />
-      <div className="mt-5 flex flex-wrap items-center gap-3">
+    <div className={className ?? "max-w-xl"}>
+      {!paired && <QuoteMark />}
+      <div className="flex flex-wrap items-center gap-3">
         <ReviewStars score={review.rating} />
-        <SourceBadge review={review} />
+        {!hideCustomerLabels && <SourceBadge plain={paired} review={review} />}
       </div>
       {review.title ? <p className="mt-3 font-semibold text-[#1c133b]">{review.title}</p> : null}
       <p className="mt-3 text-[1.15rem] font-medium leading-[1.45] tracking-[-0.015em] text-[#1c133b] sm:text-[1.35rem] sm:leading-[1.4]">
         {review.quote ? `“${review.quote}”` : "Rating only — no written comment."}
       </p>
-      <ReviewAuthor className="mt-8 text-base font-semibold text-[#1c133b]" review={review} />
-      {review.detail ? (
-        <p className="mt-1 text-sm text-[#6b6578]">{review.detail}</p>
+      {showAuthor && <ReviewAuthor className="mt-8 text-base font-semibold text-[#1c133b]" review={review} />}
+      {showDetail ? (
+        <p className={cn("text-sm text-[#6b6578]", showAuthor ? "mt-1" : "mt-8")}>{review.detail}</p>
       ) : null}
       <ReviewOriginalLink review={review} />
     </div>
@@ -175,7 +191,7 @@ function StackedReview({
       </div>
       {review.title ? <p className="mt-2 font-semibold text-[#1c133b]">{review.title}</p> : null}
       <p className="mt-2 text-[0.98rem] leading-7 text-[#1c133b] sm:text-[1.05rem] sm:leading-7">
-        “{review.quote}”
+        {review.quote ? `“${review.quote}”` : "Rating only — no written comment."}
       </p>
       <ReviewAuthor className="mt-4 text-sm font-semibold text-[#1c133b]" review={review} />
       {review.detail ? (
@@ -267,15 +283,7 @@ function ReviewWindow({
   );
 }
 
-export function ReviewsSection({
-  description,
-  heading = "Cleaning reviews in Birmingham",
-  reviews: ownReviews = [],
-}: {
-  description?: string;
-  heading?: string;
-  reviews?: LandingReview[];
-}) {
+export function useLandingReviewSources(ownReviews: LandingReview[]) {
   // Alternate sources without filtering by star rating.
   // Google reviews are shown word for word and credited to their author.
   const { data: google } = useGoogleReviews();
@@ -309,6 +317,19 @@ export function ReviewsSection({
     if (fromGoogle[i]) reviews.push(fromGoogle[i]);
     if (fromTrustpilot[i]) reviews.push(fromTrustpilot[i]);
   }
+  return { fromBookings, google, reviews: uniqueReviews(reviews), trustpilot };
+}
+
+export function ReviewsSection({
+  description,
+  heading = "Cleaning reviews in Birmingham",
+  reviews: ownReviews = [],
+}: {
+  description?: string;
+  heading?: string;
+  reviews?: LandingReview[];
+}) {
+  const { fromBookings, google, reviews, trustpilot } = useLandingReviewSources(ownReviews);
   // Our own score, kept separate from Google's (never merged into one figure).
   const rated = fromBookings.filter((review) => (review.rating ?? 0) > 0);
   const ownAverage = rated.length
@@ -317,7 +338,7 @@ export function ReviewsSection({
 
   const filterId = useId();
   const [ratingFilter, setRatingFilter] = useState("all");
-  const unique = uniqueReviews(reviews).filter((review) => ratingFilter === "all" || (ratingFilter === "4-5" ? review.rating === 4 || review.rating === 5 : review.rating === Number(ratingFilter)));
+  const unique = reviews.filter((review) => ratingFilter === "all" || (ratingFilter === "4-5" ? review.rating === 4 || review.rating === 5 : review.rating === Number(ratingFilter)));
   const canRotate = unique.length > 1;
 
   const [offset, setOffset] = useState(0);

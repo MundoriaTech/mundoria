@@ -11,6 +11,7 @@ import {
   SERVICE_CATEGORIES,
 } from "@/lib/customer/services";
 import type { BookingEntryLock } from "@/lib/customer/booking-flow";
+import { normalizeUkPostcode } from "@/lib/customer/uk-postcode";
 import {
   type HistoryRatingMood,
   type HistoryVisit,
@@ -122,6 +123,7 @@ export default async function NewBookingPage({
     fresh?: string;
     cleaner?: string;
     keep?: string;
+    postcode?: string;
     cover?: string;
     pro?: string;
     rebook?: string;
@@ -365,6 +367,7 @@ export default async function NewBookingPage({
       fresh={fresh}
       initialAddresses={addresses}
       initialDraft={initialDraft}
+      initialPostcode={searchParams.draft || searchParams.rebook ? null : normalizeUkPostcode(searchParams.postcode)}
       knownCleaners={knownCleaners}
       previousCleaner={previousCleaner}
       profileNeedsPhone={profileNeedsPhone}

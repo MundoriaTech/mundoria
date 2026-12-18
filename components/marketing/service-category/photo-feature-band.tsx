@@ -4,9 +4,11 @@ import { HowItWorksSection } from "@/components/marketing/landing/how-it-works-s
 export function PhotoFeatureBand({
   cardBodies,
   heading,
+  pricingFirst,
 }: {
   cardBodies?: readonly [string, string, string];
   heading?: string;
+  pricingFirst?: boolean;
 } = {}) {
-  return <HowItWorksSection cardBodies={cardBodies} heading={heading} />;
+  return <HowItWorksSection cardBodies={cardBodies} heading={heading} pricingFirst={pricingFirst} />;
 }
