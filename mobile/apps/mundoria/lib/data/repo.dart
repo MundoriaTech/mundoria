@@ -302,6 +302,22 @@ class CustomerRepo {
     return asMaps(rows).map(MagPost.fromRow).where((post) => post.title.isNotEmpty && post.slug.isNotEmpty).toList();
   }
 
+  /// Published customer Help Centre articles, in the website's order.
+  Future<List<HelpArticle>> helpArticles() async {
+    final rows = await session.client
+        .from('help_articles')
+        .select('title, slug, summary, body, topic, sort_order, collection:help_collections!inner(audience, sort_order)')
+        .eq('published', true)
+        .inFilter('collection.audience', ['customers', 'both'])
+        .order('sort_order', ascending: true);
+    final list = asMaps(rows);
+    list.sort((a, b) {
+      final byCollection = asInt(asMap(a['collection'])['sort_order']).compareTo(asInt(asMap(b['collection'])['sort_order']));
+      return byCollection != 0 ? byCollection : asInt(a['sort_order']).compareTo(asInt(b['sort_order']));
+    });
+    return list.map(HelpArticle.fromRow).where((a) => a.title.isNotEmpty).toList();
+  }
+
   /// Null when the account can be deleted now, otherwise the reason it can't.
   Future<String?> accountDeletionBlocker() async {
     final result = asMap(await api.get('/api/account/delete'));

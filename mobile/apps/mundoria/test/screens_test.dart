@@ -10,6 +10,7 @@ import 'package:mundoria/screens/after_clean.dart';
 import 'package:mundoria/screens/auth.dart';
 import 'package:mundoria/screens/booking_detail.dart';
 import 'package:mundoria/screens/booking_flow.dart';
+import 'package:mundoria/screens/help.dart';
 import 'package:mundoria/screens/home.dart';
 import 'package:mundoria/screens/manage.dart';
 import 'package:mundoria/screens/offers.dart';
@@ -121,6 +122,14 @@ void main() {
     'home (signed out)': () => Scaffold(body: BookHome(repo: repo)),
     'offers (signed out)': () => OffersRewardsScreen(repo: repo),
     'refer a friend': () => const ReferFriendScreen(code: 'MUN4F7K2Q'),
+    'help centre (offline)': () => HelpCentreScreen(repo: repo),
+    'help article': () => HelpArticleScreen(repo: repo, all: const [], article: const HelpArticle(
+          title: 'How do I cancel my booking?',
+          slug: 'cancel',
+          topic: 'Booking issues',
+          summary: 'Cancel from Manage booking, free up to 24 hours before.',
+          body: 'You can cancel any upcoming clean from **Manage booking**.\n\n## Before you cancel\n- Check the date\n- Think about [rescheduling](/help/article/reschedule) instead\n\n> **Tip:** cancelling 24 hours or more before is free.\n\n| Notice | Charge |\n| --- | --- |\n| 24 hours or more | Free |\n| Under 24 hours | 50% |\n\n1. Open the booking\n2. Tap Cancel',
+        )),
     'discovery house': () => ServiceDiscovery(repo: repo, group: groupFor('house')),
     'discovery office': () => ServiceDiscovery(repo: repo, group: groupFor('office')),
     'matching': () => BookingDetailScreen(repo: repo, bookingId: 'x', initial: detail(status: 'pending_match', cleaner: false)),

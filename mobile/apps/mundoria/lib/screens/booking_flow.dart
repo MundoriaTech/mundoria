@@ -31,6 +31,9 @@ class BookingDraft {
   final Set<String> extras = {};
   final Set<String> supplies = {};
   bool? hasPets;
+  /// Recovery services only (same as the website's "Recovery preferences").
+  final Set<String> priorityAreas = {};
+  String? propertyCondition;
   String petTypes = '';
   double? hours;
   String? pattern;
@@ -75,7 +78,7 @@ class BookingDraft {
       'preferSameCleaner': true,
       'preferredCleanerId': preferredCleanerId,
       'promoCode': promo.trim(),
-      'propertyCondition': null,
+      'propertyCondition': service.category == 'recovery' ? propertyCondition : null,
       'recurrencePattern': repeats ? pattern : null,
       'customRecurrenceDates': <String>[],
       'scheduledDate': date == null ? '' : isoDate(date!),
@@ -87,7 +90,7 @@ class BookingDraft {
       'selectedAddOns': [...extras, ...supplies],
       'serviceCategory': service.category,
       'serviceType': service.value,
-      'specialAttentionAreas': <String>[],
+      'specialAttentionAreas': service.category == 'recovery' ? priorityAreas.toList() : <String>[],
       'specialInstructions': note.trim(),
       'keysPolicy': null,
       'hasPets': hasPets,
@@ -100,7 +103,7 @@ class BookingDraft {
   }
 }
 
-enum _Step { address, rooms, extras, supplies, pets, duration, frequency, when, cleaner, note, review }
+enum _Step { address, rooms, extras, supplies, pets, duration, preferences, frequency, when, cleaner, note, review }
 
 class BookingFlow extends StatefulWidget {
   const BookingFlow({super.key, required this.repo, required this.service, this.prefill});
@@ -168,6 +171,7 @@ class _BookingFlowState extends State<BookingFlow> {
         _Step.supplies,
         if (!draft.service.isCommercial) _Step.pets,
         _Step.duration,
+        if (draft.service.category == 'recovery') _Step.preferences,
         if (draft.service.schedule != ServiceSchedule.once) _Step.frequency,
         _Step.when,
         if (_cleaners.isNotEmpty) _Step.cleaner,
@@ -241,7 +245,7 @@ class _BookingFlowState extends State<BookingFlow> {
   /// Figma booking header: the section of the booking this step belongs to.
   static String _section(_Step step) => switch (step) {
         _Step.address || _Step.rooms => 'Your property',
-        _Step.extras || _Step.supplies || _Step.duration => 'Your clean',
+        _Step.extras || _Step.supplies || _Step.duration || _Step.preferences => 'Your clean',
         _Step.pets || _Step.frequency || _Step.when => 'Your appointment',
         _Step.cleaner || _Step.note || _Step.review => 'Review and book',
       };
@@ -260,6 +264,8 @@ class _BookingFlowState extends State<BookingFlow> {
         return _PetsStep(draft: draft, onNext: _next);
       case _Step.duration:
         return _DurationStep(draft: draft, onNext: _next);
+      case _Step.preferences:
+        return _PreferencesStep(draft: draft, onNext: _next);
       case _Step.frequency:
         return _FrequencyStep(draft: draft, onNext: _next);
       case _Step.when:
@@ -732,6 +738,68 @@ class _DurationStepState extends State<_DurationStep> {
           )
         else
           const MInfoBox(text: 'Allow enough time for your selected extras.'),
+      ],
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Recovery preferences (website step for pregnancy, hospital discharge and
+// bereavement support). At least one priority area, as on the website.
+// ---------------------------------------------------------------------------
+
+class _PreferencesStep extends StatefulWidget {
+  const _PreferencesStep({required this.draft, required this.onNext});
+
+  final BookingDraft draft;
+  final VoidCallback onNext;
+
+  @override
+  State<_PreferencesStep> createState() => _PreferencesStepState();
+}
+
+class _PreferencesStepState extends State<_PreferencesStep> {
+  static const _areas = ['Kitchen', 'Bathrooms', 'Bedrooms', 'Living areas', 'Hallways / access', 'Laundry area'];
+  static const _access = [
+    ('maintained', 'Easy to get in and move around'),
+    ('extra_attention', 'Please take extra care moving around'),
+    ('neglected', 'The home needs a bigger first clean'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final draft = widget.draft;
+    return _StepScaffold(
+      onNext: widget.onNext,
+      canContinue: draft.priorityAreas.isNotEmpty,
+      children: [
+        const MHeading(
+          'Recovery preferences',
+          subtitle: 'Tell us what matters most for this visit. This is cleaning support, not healthcare.',
+        ),
+        const MSectionTitle('Priority areas', top: 0, trailing: Text('Choose at least one', style: MT.caption)),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final area in _areas)
+              MPill(
+                label: area,
+                selected: draft.priorityAreas.contains(area),
+                onTap: () => setState(() => draft.priorityAreas.contains(area) ? draft.priorityAreas.remove(area) : draft.priorityAreas.add(area)),
+              ),
+          ],
+        ),
+        const MSectionTitle('Getting into the home', trailing: Text('Optional', style: MT.caption)),
+        const Text('Tell us if the cleaner needs to take extra care moving around, or if this first visit needs more time.', style: MT.bodyMuted),
+        const SizedBox(height: 12),
+        for (final (value, label) in _access)
+          MOptionCard(
+            title: label,
+            selected: draft.propertyCondition == value,
+            onTap: () => setState(() => draft.propertyCondition = draft.propertyCondition == value ? null : value),
+          ),
+        const MInfoBox(text: 'You can add products, fragrance and other notes for your cleaner in a later step.'),
       ],
     );
   }

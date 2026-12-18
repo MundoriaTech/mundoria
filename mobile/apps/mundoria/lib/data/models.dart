@@ -375,3 +375,22 @@ class Voucher {
         _ => 'Promo',
       };
 }
+
+/// A customer Help Centre article (the website's /help).
+class HelpArticle {
+  const HelpArticle({required this.title, required this.slug, required this.summary, required this.body, required this.topic});
+
+  factory HelpArticle.fromRow(Map<String, dynamic> row) => HelpArticle(
+        title: asStr(row['title']) ?? '',
+        slug: asStr(row['slug']) ?? '',
+        summary: asStr(row['summary']) ?? '',
+        body: asStr(row['body']) ?? '',
+        topic: asStr(row['topic']) ?? 'More help',
+      );
+
+  final String title;
+  final String slug;
+  final String summary;
+  final String body;
+  final String topic;
+}

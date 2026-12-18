@@ -7,6 +7,7 @@ import '../data/repo.dart';
 import '../ui/widgets.dart';
 import 'booking_detail.dart';
 import 'cleaner_profile.dart';
+import 'help.dart';
 import 'offers.dart';
 import 'support.dart';
 
@@ -66,7 +67,7 @@ class AccountScreen extends StatelessWidget {
               const Text('ASSISTANCE', style: MT.kicker),
               MMenuRow(icon: Icons.support_agent_rounded, label: 'Contact Mundoria support', onTap: () => _open(context, SupportConversationScreen(repo: repo))),
               MMenuRow(icon: Icons.fact_check_outlined, label: 'My support cases', onTap: () => _open(context, CasesScreen(repo: repo))),
-              MMenuRow(icon: Icons.help_outline_rounded, label: 'Help centre', onTap: () => openExternalUrl('${MundoriaConfig.apiBase}/help')),
+              MMenuRow(icon: Icons.help_outline_rounded, label: 'Help centre', onTap: () => _open(context, HelpCentreScreen(repo: repo))),
               const SizedBox(height: 16),
               MButton.secondary(
                 'Log out',
