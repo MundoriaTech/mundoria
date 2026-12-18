@@ -7,6 +7,7 @@ import '../data/repo.dart';
 import '../ui/widgets.dart';
 import 'booking_detail.dart';
 import 'cleaner_profile.dart';
+import 'contact.dart';
 import 'help.dart';
 import 'offers.dart';
 import 'support.dart';
@@ -65,9 +66,10 @@ class AccountScreen extends StatelessWidget {
               MMenuRow(icon: Icons.card_giftcard_rounded, label: 'Offers & rewards', onTap: () => _open(context, OffersRewardsScreen(repo: repo))),
               const SizedBox(height: 16),
               const Text('ASSISTANCE', style: MT.kicker),
-              MMenuRow(icon: Icons.support_agent_rounded, label: 'Contact Mundoria support', onTap: () => _open(context, SupportConversationScreen(repo: repo))),
+              MMenuRow(icon: Icons.support_agent_rounded, label: 'Contact us', onTap: () => _open(context, ContactUsScreen(repo: repo))),
               MMenuRow(icon: Icons.fact_check_outlined, label: 'My support cases', onTap: () => _open(context, CasesScreen(repo: repo))),
               MMenuRow(icon: Icons.help_outline_rounded, label: 'Help centre', onTap: () => _open(context, HelpCentreScreen(repo: repo))),
+              MMenuRow(icon: Icons.policy_outlined, label: 'Legal and privacy', onTap: () => _open(context, const LegalScreen())),
               const SizedBox(height: 16),
               MButton.secondary(
                 'Log out',
@@ -81,17 +83,6 @@ class AccountScreen extends StatelessWidget {
                 child: MButton.text('Delete account', onPressed: () => _open(context, DeleteAccountScreen(repo: repo))),
               ),
               const SizedBox(height: 16),
-              Center(
-                child: Wrap(
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    InkWell(onTap: () => openExternalUrl('${MundoriaConfig.apiBase}/terms'), child: Text('Terms of service', style: MT.caption.copyWith(color: MC.purple))),
-                    const Text('  ·  ', style: MT.caption),
-                    InkWell(onTap: () => openExternalUrl('${MundoriaConfig.apiBase}/privacy'), child: Text('Privacy policy', style: MT.caption.copyWith(color: MC.purple))),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 4),
               const Center(child: Text('Version 1.0.0', style: MT.caption)),
             ],
           );

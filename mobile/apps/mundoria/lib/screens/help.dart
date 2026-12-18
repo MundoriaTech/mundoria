@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:mundoria_core/mundoria_core.dart';
 
 import '../data/models.dart';
 import '../data/repo.dart';
 import '../ui/editorial.dart';
 import '../ui/widgets.dart';
-import 'support.dart';
+import 'contact.dart';
 
 /// "46–49 — Help centre": the website's customer Help Centre articles,
 /// searchable and grouped by topic, read in the app.
@@ -224,21 +223,18 @@ class _StillNeedHelp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final signedIn = repo.session.profile != null;
     return Padding(
       padding: const EdgeInsets.only(top: 20),
       child: MCard(
         color: MC.porcelain,
         border: false,
-        onTap: () => signedIn
-            ? Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SupportConversationScreen(repo: repo)))
-            : openExternalUrl('${MundoriaConfig.apiBase}/contact'),
-        child: MDetailRow(
+        onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ContactUsScreen(repo: repo))),
+        child: const MDetailRow(
           icon: Icons.support_agent_rounded,
           title: 'Still need help?',
-          subtitle: signedIn ? 'Message the Mundoria team' : 'Contact the Mundoria team',
+          subtitle: 'Chat, email, call or request a callback',
           padding: EdgeInsets.zero,
-          trailing: const Icon(Icons.chevron_right_rounded, color: MC.ink),
+          trailing: Icon(Icons.chevron_right_rounded, color: MC.ink),
         ),
       ),
     );

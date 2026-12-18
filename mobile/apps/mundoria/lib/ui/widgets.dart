@@ -1299,17 +1299,29 @@ class MErrorView extends StatelessWidget {
   final String message;
   final VoidCallback? onRetry;
 
+  /// Network failures read like "SocketException: Failed host lookup…";
+  /// those get "64 — Offline" instead of a technical message.
+  static bool looksOffline(String message) => RegExp(
+        r'SocketException|Failed host lookup|ClientException|Connection (refused|reset|closed|failed)|Network is unreachable|No address associated|timed out',
+        caseSensitive: false,
+      ).hasMatch(message);
+
   @override
   Widget build(BuildContext context) {
+    final offline = looksOffline(message);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 32),
       child: Column(
         children: [
           const Art('status_alert', height: 96),
           const SizedBox(height: 12),
-          const Text('Something went wrong', style: MT.cardTitle),
+          Text(offline ? 'You’re offline.' : 'Something went wrong', style: MT.cardTitle),
           const SizedBox(height: 4),
-          Text(message, textAlign: TextAlign.center, style: MT.bodyMuted),
+          Text(
+            offline ? 'Check your connection and try again. Your latest information may not be available.' : message,
+            textAlign: TextAlign.center,
+            style: MT.bodyMuted,
+          ),
           if (onRetry != null) ...[
             const SizedBox(height: 16),
             MButton.secondary('Try again', onPressed: onRetry, expand: false),

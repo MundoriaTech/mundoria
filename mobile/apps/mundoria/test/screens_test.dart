@@ -10,7 +10,9 @@ import 'package:mundoria/screens/after_clean.dart';
 import 'package:mundoria/screens/auth.dart';
 import 'package:mundoria/screens/booking_detail.dart';
 import 'package:mundoria/screens/booking_flow.dart';
+import 'package:mundoria/screens/contact.dart';
 import 'package:mundoria/screens/help.dart';
+import 'package:mundoria/screens/welcome.dart';
 import 'package:mundoria/screens/home.dart';
 import 'package:mundoria/screens/manage.dart';
 import 'package:mundoria/screens/offers.dart';
@@ -123,6 +125,12 @@ void main() {
     'offers (signed out)': () => OffersRewardsScreen(repo: repo),
     'refer a friend': () => const ReferFriendScreen(code: 'MUN4F7K2Q'),
     'help centre (offline)': () => HelpCentreScreen(repo: repo),
+    'contact us': () => ContactUsScreen(repo: repo),
+    'request callback': () => CallbackScreen(repo: repo),
+    'legal': () => const LegalScreen(),
+    'welcome': () => WelcomeScreen(onGetStarted: () {}, onSignIn: () {}),
+    'notification permission': () => const NotificationPermissionScreen(),
+    'offline error': () => Scaffold(body: ListView(children: const [MErrorView(message: 'ClientException with SocketException: Failed host lookup', onRetry: _noop)])),
     'help article': () => HelpArticleScreen(repo: repo, all: const [], article: const HelpArticle(
           title: 'How do I cancel my booking?',
           slug: 'cancel',
@@ -266,3 +274,5 @@ extension on BookingDetail {
     return BookingDetail(copy);
   }
 }
+
+void _noop() {}

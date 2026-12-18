@@ -33,6 +33,19 @@ class MundoriaApi {
     return jsonDecode(response.body);
   }
 
+  /// POST that works signed in or out (e.g. callback requests).
+  Future<dynamic> postPublic(String path, Map<String, dynamic> body) async {
+    final token = session.client.auth.currentSession?.accessToken;
+    final response = await http.post(
+      Uri.parse('${MundoriaConfig.apiBase}$path'),
+      headers: {'content-type': 'application/json', if (token != null) 'authorization': 'Bearer $token'},
+      body: jsonEncode(body),
+    );
+    _throwIfNeeded(response);
+    if (response.body.isEmpty) return {};
+    return jsonDecode(response.body);
+  }
+
   Future<dynamic> post(String path, [Map<String, dynamic>? body]) =>
       _send('POST', path, body);
 

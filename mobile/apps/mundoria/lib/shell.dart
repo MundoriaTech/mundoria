@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:mundoria_core/mundoria_core.dart';
 
+import 'data/flags.dart';
 import 'data/repo.dart';
 import 'screens/account.dart';
 import 'screens/booking_detail.dart';
@@ -10,6 +11,7 @@ import 'screens/bookings.dart';
 import 'screens/home.dart';
 import 'screens/messages.dart';
 import 'screens/support.dart';
+import 'screens/welcome.dart';
 import 'ui/widgets.dart';
 
 /// The four tabs from the Figma "Navigation / Bottom tabs" component:
@@ -35,7 +37,10 @@ class CustomerShellState extends State<CustomerShell> {
     super.initState();
     pushTapped.addListener(_openPush);
     // A tap that opened the app arrives before this screen exists.
-    WidgetsBinding.instance.addPostFrameCallback((_) => _openPush());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _openPush();
+      _askForNotifications();
+    });
   }
 
   @override
@@ -69,6 +74,13 @@ class CustomerShellState extends State<CustomerShell> {
                 : BookingDetailScreen(repo: repo, bookingId: bookingId);
     if (screen == null) return;
     Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
+  }
+
+  /// Once per phone, after signing in: explain, then the system prompt.
+  void _askForNotifications() {
+    if (!mounted || !pushAvailable || pushPermissionGranted || AppFlags.instance.pushAsked) return;
+    AppFlags.instance.markPushAsked();
+    Navigator.of(context).push(MaterialPageRoute<void>(fullscreenDialog: true, builder: (_) => const NotificationPermissionScreen()));
   }
 
   void goTo(int index, {bool refresh = false}) {
