@@ -18,10 +18,9 @@ test("mobile offer puts the code below the quote and slides the navbar with scro
   await expect(header).not.toBeInViewport();
   await page.evaluate(() => window.scrollTo({ top: 200, behavior: "instant" }));
   await expect(header).toBeInViewport({ ratio: 1 });
-  await page.getByRole("button", { name: "Open menu" }).click();
-  await expect(page.getByRole("dialog", { name: "Site navigation" })).toBeVisible();
-  await page.evaluate(() => window.scrollTo({ top: 500, behavior: "instant" }));
-  await expect(header).toHaveCSS("transform", "none");
+  await header.getByRole("link", { name: "Book a clean" }).click();
+  await expect(page).toHaveURL(/#get-a-quote$/);
+  await expect(quote).toBeInViewport();
 });
 
 for (const width of [390, 1280]) {
@@ -112,9 +111,23 @@ test("the offer keeps each provider's rating separate and removes service menus"
   await expect(ratings.getByRole("link", { name: /Trustpilot/ })).toContainText("4.2/5");
   await expect(ratings.getByRole("listitem").filter({ hasText: "Mundoria" })).toContainText("4.5/5");
   await expect(ratings).not.toContainText(/reviews/i);
-  await page.setViewportSize({ width: 375, height: 812 });
-  await page.getByRole("button", { name: "Open menu" }).click();
-  const menu = page.getByRole("dialog", { name: "Site navigation" });
-  await expect(menu.getByRole("heading", { name: "Services", exact: true })).toHaveCount(0);
-  await expect(menu.getByRole("link", { name: "Book a clean" })).toHaveAttribute("href", "#get-a-quote");
+  const header = page.locator("main > header");
+  for (const width of [320, 375, 390, 768, 1280]) {
+    await page.setViewportSize({ width, height: 812 });
+    const logo = header.getByRole("link", { name: "Mundoria home" });
+    const help = header.getByRole("link", { name: "Need help?" });
+    const book = header.getByRole("link", { name: "Book a clean" });
+    await expect(logo).toBeVisible();
+    await expect(help).toHaveAttribute("href", "/help");
+    await expect(book).toHaveAttribute("href", "#get-a-quote");
+    await expect(header.getByRole("link", { name: "Log in" })).toHaveCount(0);
+    await expect(header.getByRole("button", { name: "Open menu" })).toHaveCount(0);
+    const [brand, support, booking] = await Promise.all([logo, help, book].map(link =>
+      link.evaluate(el => el.getBoundingClientRect().toJSON()),
+    ));
+    expect(brand.right).toBeLessThan(support.left);
+    expect(support.right).toBeLessThan(booking.left);
+    expect(booking.right).toBeLessThanOrEqual(width - 16);
+    expect(support.top).toBe(booking.top);
+  }
 });

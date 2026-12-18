@@ -165,7 +165,8 @@ export function LandingNavbar({
       <div
         className={cn(
           "pointer-events-auto relative mx-auto flex w-full -translate-y-0.5 items-center justify-between gap-3 shadow-[0_18px_48px_rgba(28,19,59,0.28)] sm:gap-6",
-          quoteHref ? "max-w-[1184px]" : "max-w-[1040px]",
+          quoteHref ? "max-w-[1184px] gap-2 sm:gap-2" : "max-w-[1040px]",
+          quoteHref && viewer && "max-lg:flex-wrap max-lg:gap-y-1 max-lg:[--landing-nav-pill-h:6.5rem]",
           hidden && "pointer-events-none",
         )}
         style={{
@@ -180,7 +181,7 @@ export function LandingNavbar({
       >
         {decoration}
         <LandingLogo
-          className="h-6 w-auto shrink-0 min-[380px]:h-7 sm:h-8"
+          className={quoteHref ? "h-[18px] min-[360px]:h-[22px] min-[400px]:h-7 sm:h-8" : "h-6 w-auto shrink-0 min-[380px]:h-7 sm:h-8"}
           href="/"
           priority
         />
@@ -225,7 +226,10 @@ export function LandingNavbar({
           </nav>
         )}
 
-        <div className="hidden shrink-0 items-center gap-2 lg:flex">
+        <div className={cn(
+          "hidden shrink-0 items-center gap-2 lg:flex",
+          quoteHref && "ml-auto flex empty:hidden",
+        )}>
           {headerExtra}
           {viewer ? <NotificationBell userId={viewer.id} /> : null}
           {viewer ? (
@@ -239,14 +243,7 @@ export function LandingNavbar({
               profile={viewer}
             />
           ) : null}
-          {quoteHref ? (
-            <>
-              <Link className={cn(NAV_LINK_CLASS, "px-3 py-2")} href="/help">Need help?</Link>
-              <Link className="inline-flex h-10 items-center justify-center rounded-full bg-[#1c133b] px-6 text-sm font-semibold text-white hover:bg-[#382552]" href={quoteHref}>
-                Book a clean
-              </Link>
-            </>
-          ) : showForCleanersCta ? (
+          {!quoteHref && showForCleanersCta ? (
             <Link
               className="inline-flex h-9 items-center justify-center rounded-full bg-[#1c133b] px-4 text-[12px] font-semibold text-white transition hover:bg-[#1c133b]/90"
               href="/for-cleaners"
@@ -264,17 +261,30 @@ export function LandingNavbar({
           ) : null}
         </div>
 
-        <MobileNav
-          accountHref={accountHref}
-          customerHref={customerHref}
-          faqNav={faqNav}
-          loginHref={loginHref}
-          mobileOpen={mobileOpen}
-          onMobileOpenChange={setMobileOpen}
-          quoteHref={quoteHref}
-          showForCleanersCta={showForCleanersCta}
-          viewer={viewer}
-        />
+        {quoteHref ? (
+          <div className={cn(
+            "flex shrink-0 items-center gap-2 whitespace-nowrap text-[11px] min-[360px]:text-xs sm:text-sm",
+            viewer && "max-lg:w-full max-lg:justify-end",
+          )}>
+            <Link className="inline-flex h-10 items-center font-medium text-[#1c133b] hover:text-[#312c79] sm:px-3 lg:text-xs xl:text-[13px]" href="/help">
+              Need help?
+            </Link>
+            <Link className="inline-flex h-10 items-center justify-center rounded-full bg-[#1c133b] px-2.5 font-semibold text-white hover:bg-[#382552] min-[360px]:px-3 sm:px-6" href={quoteHref}>
+              Book a clean
+            </Link>
+          </div>
+        ) : (
+          <MobileNav
+            accountHref={accountHref}
+            customerHref={customerHref}
+            faqNav={faqNav}
+            loginHref={loginHref}
+            mobileOpen={mobileOpen}
+            onMobileOpenChange={setMobileOpen}
+            showForCleanersCta={showForCleanersCta}
+            viewer={viewer}
+          />
+        )}
       </div>
     </header>
   );
@@ -565,7 +575,6 @@ function MobileNav({
   viewer,
   mobileOpen,
   onMobileOpenChange,
-  quoteHref,
   showForCleanersCta,
 }: {
   customerHref: string;
@@ -575,7 +584,6 @@ function MobileNav({
   viewer: Pick<Profile, "id" | "full_name" | "avatar_url" | "role"> | null;
   mobileOpen: boolean;
   onMobileOpenChange: (open: boolean) => void;
-  quoteHref?: string;
   showForCleanersCta: boolean;
 }) {
   return (
@@ -625,7 +633,6 @@ function MobileNav({
         loginHref={loginHref}
         mobileOpen={mobileOpen}
         onClose={() => onMobileOpenChange(false)}
-        quoteHref={quoteHref}
         showForCleanersCta={showForCleanersCta}
         variant={faqNav?.length ? "faq" : "marketing"}
         viewerDashboard={Boolean(viewer)}
