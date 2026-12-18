@@ -1,6 +1,7 @@
 library mundoria_core;
 
 export 'src/api.dart';
+export 'src/app_update.dart';
 export 'src/config.dart';
 export 'src/labels.dart';
 export 'src/media.dart';

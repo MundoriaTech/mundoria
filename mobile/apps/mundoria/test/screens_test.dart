@@ -128,6 +128,7 @@ void main() {
     'contact us': () => ContactUsScreen(repo: repo),
     'request callback': () => CallbackScreen(repo: repo),
     'legal': () => const LegalScreen(),
+    'update required': () => const UpdateRequiredPage(update: RequiredUpdate('https://example.com')),
     'booking error': () => BookingErrorScreen(repo: repo),
     'welcome': () => WelcomeScreen(onGetStarted: () {}, onSignIn: () {}),
     'notification permission': () => const NotificationPermissionScreen(),

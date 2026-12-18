@@ -83,7 +83,12 @@ class AccountScreen extends StatelessWidget {
                 child: MButton.text('Delete account', onPressed: () => _open(context, DeleteAccountScreen(repo: repo))),
               ),
               const SizedBox(height: 16),
-              const Center(child: Text('Version 1.0.0', style: MT.caption)),
+              Center(
+                child: FutureBuilder<String>(
+                  future: installedAppVersion(),
+                  builder: (context, v) => Text(v.data == null || v.data!.isEmpty ? '' : 'Version ${v.data}', style: MT.caption),
+                ),
+              ),
             ],
           );
         },

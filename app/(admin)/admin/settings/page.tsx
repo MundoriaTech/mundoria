@@ -1,7 +1,9 @@
+import { AppVersionsForm } from "@/components/admin/app-versions-form";
 import { DocumentSettingsForm } from "@/components/admin/document-settings-form";
 import { SettingsForm } from "@/components/admin/settings-form";
 import { currentAdminAccess } from "@/lib/admin/page-access";
 import { normalizeDocumentSettings } from "@/lib/finance-docs/settings";
+import { normalizeAppVersions } from "@/lib/mobile/app-versions";
 import { createAdminClient } from "@/lib/supabase/admin";
 import Link from "next/link";
 
@@ -26,6 +28,7 @@ export default async function AdminSettingsPage() {
       </p>
       <SettingsForm initial={settings} />
       {access.finance ? <DocumentSettingsForm initial={normalizeDocumentSettings(settings?.document_settings)} /> : null}
+      <AppVersionsForm initial={normalizeAppVersions(settings?.app_versions)} />
     </div>
   );
 }

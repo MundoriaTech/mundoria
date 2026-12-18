@@ -42,6 +42,7 @@ dependencies:
   path_provider: ^2.1.4
   record: ^5.1.2
   share_plus: ^10.1.4
+  in_app_review: ^2.0.10
 
 dev_dependencies:
   flutter_test:

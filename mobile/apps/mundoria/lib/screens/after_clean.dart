@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:in_app_review/in_app_review.dart';
 import 'package:mundoria_core/mundoria_core.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../data/catalog.dart';
+import '../data/flags.dart';
 import '../data/format.dart';
 import '../data/models.dart';
 import '../data/repo.dart';
@@ -42,11 +46,26 @@ class _RateScreenState extends State<RateScreen> {
     try {
       await widget.repo.rate(widget.detail.id, mood: _moods[_stars]!, highlights: _highlights.toList(), comment: _comment.text.trim());
       setState(() => _done = true);
+      if (_stars == 5) unawaited(_askForStoreRating());
     } on MundoriaApiException catch (error) {
       if (mounted) showMessage(context, error.message);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  /// After a 5-star clean, the official App Store / Google Play rating
+  /// prompt. Everyone sees the same prompt; unhappy customers already
+  /// have "Report an issue" for putting things right.
+  Future<void> _askForStoreRating() async {
+    if (!AppFlags.instance.mayAskForReview) return;
+    try {
+      final review = InAppReview.instance;
+      if (!await review.isAvailable()) return;
+      await AppFlags.instance.markReviewAsked();
+      await Future<void>.delayed(const Duration(milliseconds: 800));
+      await review.requestReview();
+    } catch (_) {}
   }
 
   @override

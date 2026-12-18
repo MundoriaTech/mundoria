@@ -16,7 +16,19 @@ Future<void> main() async {
   askForPushOnSignIn = false;
   await AppFlags.load();
   final session = MundoriaSession(expectedRole: 'customer');
+  // The version check runs alongside sign-in so it adds no wait.
+  final update = checkRequiredUpdate('customer');
   await session.start();
+  final required = await update;
+  if (required != null) {
+    runApp(MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: customerTheme(),
+      builder: (context, child) => PhoneWidth(child: child!),
+      home: UpdateRequiredPage(update: required),
+    ));
+    return;
+  }
   runApp(MundoriaApp(session: session));
 }
 

@@ -28,6 +28,20 @@ class AppFlags {
   bool get welcomeSeen => _values['welcomeSeen'] == true;
   bool get pushAsked => _values['pushAsked'] == true;
 
+  /// The store rating prompt: at most once every 120 days from our side
+  /// (Apple and Google also limit how often it really appears).
+  bool get mayAskForReview {
+    final last = DateTime.tryParse('${_values['reviewAskedAt'] ?? ''}');
+    return _file != null && (last == null || DateTime.now().difference(last).inDays >= 120);
+  }
+
+  Future<void> markReviewAsked() async {
+    _values['reviewAskedAt'] = DateTime.now().toIso8601String();
+    try {
+      await _file?.writeAsString(jsonEncode(_values));
+    } catch (_) {}
+  }
+
   Future<void> markWelcomeSeen() => _set('welcomeSeen');
   Future<void> markPushAsked() => _set('pushAsked');
 

@@ -6,7 +6,13 @@ import 'shell.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final session = MundoriaSession(expectedRole: 'cleaner');
+  final update = checkRequiredUpdate('pro');
   await session.start();
+  final required = await update;
+  if (required != null) {
+    runApp(MaterialApp(theme: mundoriaTheme(), home: UpdateRequiredPage(update: required)));
+    return;
+  }
   runApp(MundoriaProApp(session: session));
 }
 
