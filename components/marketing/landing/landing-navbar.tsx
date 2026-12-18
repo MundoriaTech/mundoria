@@ -109,7 +109,7 @@ export function LandingNavbar({
   }, [initialViewer]);
 
   useEffect(() => {
-    if (!configured) return;
+    if (quoteHref || !configured) return;
 
     let cancelled = false;
 
@@ -151,7 +151,7 @@ export function LandingNavbar({
     return () => {
       cancelled = true;
     };
-  }, [configured]);
+  }, [configured, quoteHref]);
 
   return (
     <header
@@ -166,7 +166,6 @@ export function LandingNavbar({
         className={cn(
           "pointer-events-auto relative mx-auto flex w-full -translate-y-0.5 items-center justify-between gap-3 shadow-[0_18px_48px_rgba(28,19,59,0.28)] sm:gap-6",
           quoteHref ? "max-w-[1184px] gap-2 sm:gap-2" : "max-w-[1040px]",
-          quoteHref && viewer && "max-lg:flex-wrap max-lg:gap-y-1 max-lg:[--landing-nav-pill-h:6.5rem]",
           hidden && "pointer-events-none",
         )}
         style={{
@@ -226,46 +225,42 @@ export function LandingNavbar({
           </nav>
         )}
 
-        <div className={cn(
-          "hidden shrink-0 items-center gap-2 lg:flex",
-          quoteHref && "ml-auto flex empty:hidden",
-        )}>
-          {headerExtra}
-          {viewer ? <NotificationBell userId={viewer.id} /> : null}
-          {viewer ? (
-            <AccountMenu
-              items={
-                accountMenuItems ??
-                (viewer.role === "cleaner"
-                  ? CLEANER_ACCOUNT_MENU
-                  : CUSTOMER_ACCOUNT_MENU)
-              }
-              profile={viewer}
-            />
-          ) : null}
-          {!quoteHref && showForCleanersCta ? (
-            <Link
-              className="inline-flex h-9 items-center justify-center rounded-full bg-[#1c133b] px-4 text-[12px] font-semibold text-white transition hover:bg-[#1c133b]/90"
-              href="/for-cleaners"
-            >
-              For cleaners
-            </Link>
-          ) : null}
-          {!viewer && !quoteHref ? (
-            <Link
-              className="inline-flex h-9 items-center justify-center rounded-full bg-[#c79c66] px-4 text-[12px] font-semibold text-[#1c133b] transition hover:bg-[#c79c66]/90"
-              href={loginHref}
-            >
-              Log in
-            </Link>
-          ) : null}
-        </div>
+        {!quoteHref && (
+          <div className="hidden shrink-0 items-center gap-2 lg:flex">
+            {headerExtra}
+            {viewer ? <NotificationBell userId={viewer.id} /> : null}
+            {viewer ? (
+              <AccountMenu
+                items={
+                  accountMenuItems ??
+                  (viewer.role === "cleaner"
+                    ? CLEANER_ACCOUNT_MENU
+                    : CUSTOMER_ACCOUNT_MENU)
+                }
+                profile={viewer}
+              />
+            ) : null}
+            {showForCleanersCta ? (
+              <Link
+                className="inline-flex h-9 items-center justify-center rounded-full bg-[#1c133b] px-4 text-[12px] font-semibold text-white transition hover:bg-[#1c133b]/90"
+                href="/for-cleaners"
+              >
+                For cleaners
+              </Link>
+            ) : null}
+            {!viewer ? (
+              <Link
+                className="inline-flex h-9 items-center justify-center rounded-full bg-[#c79c66] px-4 text-[12px] font-semibold text-[#1c133b] transition hover:bg-[#c79c66]/90"
+                href={loginHref}
+              >
+                Log in
+              </Link>
+            ) : null}
+          </div>
+        )}
 
         {quoteHref ? (
-          <div className={cn(
-            "flex shrink-0 items-center gap-2 whitespace-nowrap text-[11px] min-[360px]:text-xs sm:text-sm",
-            viewer && "max-lg:w-full max-lg:justify-end",
-          )}>
+          <div className="flex shrink-0 items-center gap-2 whitespace-nowrap text-[11px] min-[360px]:text-xs sm:text-sm">
             <Link className="inline-flex h-10 items-center font-medium text-[#1c133b] hover:text-[#312c79] sm:px-3 lg:text-xs xl:text-[13px]" href="/help">
               Need help?
             </Link>

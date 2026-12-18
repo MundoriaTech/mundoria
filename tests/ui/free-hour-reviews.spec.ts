@@ -52,9 +52,12 @@ for (const width of [390, 1280]) {
     const address = page.locator("#get-a-quote [role=combobox]");
     // Address search only renders when Geoapify is configured.
     if (await address.count()) {
-      await expect(address).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-      await expect(address).toHaveCSS("color", "rgb(255, 255, 255)");
-      expect(await address.evaluate(el => getComputedStyle(el, "::placeholder").color)).toBe("rgb(255, 255, 255)");
+      await expect(address).toHaveCSS("background-color", "rgb(255, 255, 255)");
+      await expect(address).toHaveCSS("color", "rgb(28, 19, 59)");
+      expect(await address.evaluate(el => getComputedStyle(el, "::placeholder").color)).toBe("rgb(111, 106, 130)");
+      await address.focus();
+      await expect(address).toHaveCSS("background-color", "rgb(255, 255, 255)");
+      await address.blur();
     }
     await expect(page.getByText("No commitment", { exact: true })).toHaveCount(0);
     const faq = page.locator("section").filter({
@@ -134,8 +137,8 @@ test("the offer keeps each provider's rating separate and removes service menus"
     await expect(logo).toBeVisible();
     await expect(help).toHaveAttribute("href", "/help");
     await expect(book).toHaveAttribute("href", "#get-a-quote");
-    await expect(header.getByRole("link", { name: "Log in" })).toHaveCount(0);
-    await expect(header.getByRole("button", { name: "Open menu" })).toHaveCount(0);
+    await expect(header.locator("a")).toHaveCount(3);
+    await expect(header.locator("button")).toHaveCount(0);
     const [brand, support, booking] = await Promise.all([logo, help, book].map(link =>
       link.evaluate(el => el.getBoundingClientRect().toJSON()),
     ));

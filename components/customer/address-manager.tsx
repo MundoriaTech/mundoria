@@ -876,10 +876,9 @@ export function AddressAutocompleteInput({
   const field = (
       <Input autoComplete="off" autoCapitalize="words" enterKeyHint="done" spellCheck={false} id={id} ref={inputRef} required value={value}
         className={hero ? cn(
-          "h-[3.25rem] rounded-full border-white !bg-transparent pl-11 pr-4 font-medium !text-white caret-white",
-          "placeholder:text-white placeholder:opacity-100 max-[360px]:placeholder:text-sm [text-shadow:0_1px_3px_#1c133b,0_0_6px_#1c133b]",
+          "h-[3.25rem] rounded-full border-0 !bg-white pl-11 pr-4 max-[360px]:placeholder:text-sm",
           "focus-visible:ring-[#ffdc90] focus-visible:ring-offset-2 focus-visible:ring-offset-[#221632]",
-          "autofill:!shadow-none autofill:!caret-white autofill:![-webkit-text-fill-color:white]",
+          "autofill:!shadow-[inset_0_0_0_1000px_white]",
         ) : undefined}
         placeholder={hero ? "Search by postcode or address" : " "}
         role="combobox" aria-autocomplete="list" aria-expanded={showMenu} aria-controls={showMenu ? listId : undefined}
@@ -919,7 +918,7 @@ export function AddressAutocompleteInput({
     {hero ? (
       <div className="relative">
         <label className="sr-only" htmlFor={id}>{label}</label>
-        <MapPin aria-hidden className="pointer-events-none absolute left-4 top-1/2 size-[1.125rem] -translate-y-1/2 text-white drop-shadow-[0_1px_3px_#1c133b]" />
+        <MapPin aria-hidden className="pointer-events-none absolute left-4 top-1/2 size-[1.125rem] -translate-y-1/2 text-[#6a45b8]" />
         {field}
       </div>
     ) : <FormField htmlFor={id} label={label} plain>{field}</FormField>}
