@@ -13,6 +13,7 @@ import '../ui/widgets.dart';
 import 'account.dart';
 import 'auth.dart';
 import 'booking_detail.dart';
+import 'contact.dart';
 
 /// Everything the customer has chosen so far.
 class BookingDraft {
@@ -1211,7 +1212,12 @@ class _ReviewStepState extends State<_ReviewStep> {
     } on MundoriaApiException catch (error) {
       setState(() => _error = error.message);
     } catch (error) {
-      setState(() => _error = stripeSheetClosed(error) ? 'The card step was closed. Your booking hasn’t been made.' : '$error');
+      if (stripeSheetClosed(error)) {
+        setState(() => _error = 'The card step was closed. Your booking hasn’t been made.');
+      } else if (mounted) {
+        // The request may or may not have reached us ("12C — Booking error").
+        Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => BookingErrorScreen(repo: widget.repo)));
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -1448,6 +1454,56 @@ class _PayRow extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 12C — Booking error
+// ---------------------------------------------------------------------------
+
+/// Shown when sending the booking failed in a way that leaves it unclear
+/// whether it went through (dropped connection). Checking first avoids a
+/// double booking.
+class BookingErrorScreen extends StatelessWidget {
+  const BookingErrorScreen({super.key, required this.repo});
+
+  final CustomerRepo repo;
+
+  @override
+  Widget build(BuildContext context) {
+    return MPage(
+      title: 'Review and book',
+      bottom: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          MButton('Check my bookings', onPressed: () {
+            final shell = CustomerShell.of(context);
+            Navigator.of(context).popUntil((route) => route.isFirst);
+            shell?.goTo(2, refresh: true);
+          }),
+          const SizedBox(height: 8),
+          MButton.secondary('Back to booking', onPressed: () => Navigator.of(context).pop()),
+        ],
+      ),
+      children: [
+        const MStatusHero(
+          art: 'booking_support',
+          centred: true,
+          title: 'We couldn’t complete your request.',
+          body: 'Please check your bookings before submitting again, in case it went through.',
+        ),
+        MCard(
+          onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ContactUsScreen(repo: repo))),
+          child: const MDetailRow(
+            icon: Icons.help_outline_rounded,
+            title: 'Need a hand?',
+            subtitle: 'Contact Mundoria support',
+            padding: EdgeInsets.zero,
+            trailing: Icon(Icons.chevron_right_rounded, color: MC.ink),
+          ),
+        ),
+      ],
     );
   }
 }

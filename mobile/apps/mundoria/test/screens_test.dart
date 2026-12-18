@@ -128,6 +128,7 @@ void main() {
     'contact us': () => ContactUsScreen(repo: repo),
     'request callback': () => CallbackScreen(repo: repo),
     'legal': () => const LegalScreen(),
+    'booking error': () => BookingErrorScreen(repo: repo),
     'welcome': () => WelcomeScreen(onGetStarted: () {}, onSignIn: () {}),
     'notification permission': () => const NotificationPermissionScreen(),
     'offline error': () => Scaffold(body: ListView(children: const [MErrorView(message: 'ClientException with SocketException: Failed host lookup', onRetry: _noop)])),
