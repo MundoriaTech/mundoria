@@ -213,15 +213,16 @@ class MButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final enabled = onPressed != null && !busy;
     final (bg, fg, border) = switch (kind) {
-      MButtonKind.primary => (MC.purple, Colors.white, Colors.transparent),
+      // Figma "Button / Primary": near-black; "Secondary": white, thin dark border.
+      MButtonKind.primary => (MC.ink, Colors.white, Colors.transparent),
       MButtonKind.dark => (MC.ink, Colors.white, Colors.transparent),
-      MButtonKind.secondary => (Colors.white, MC.plum, MC.plum),
+      MButtonKind.secondary => (Colors.white, MC.ink, MC.ink),
       MButtonKind.danger => (Colors.white, MC.error, MC.error),
       MButtonKind.text => (Colors.transparent, MC.purple, Colors.transparent),
     };
     final disabledBg = kind == MButtonKind.text || kind == MButtonKind.secondary
         ? bg
-        : MC.lilac;
+        : _disabledGrey;
     final child = busy
         ? SizedBox(
             width: 22,
@@ -240,7 +241,7 @@ class MButton extends StatelessWidget {
                   label,
                   textAlign: TextAlign.center,
                   style: MT.action.copyWith(
-                    color: enabled ? (kind == MButtonKind.primary || kind == MButtonKind.dark ? fg : fg) : (kind == MButtonKind.text ? MC.muted : Colors.white),
+                    color: enabled ? (kind == MButtonKind.primary || kind == MButtonKind.dark ? fg : fg) : (kind == MButtonKind.text ? MC.muted : _disabledText),
                     decoration: kind == MButtonKind.text ? TextDecoration.underline : null,
                     decorationColor: MC.purple,
                   ),
@@ -250,7 +251,8 @@ class MButton extends StatelessWidget {
           );
     final button = Material(
       color: enabled ? bg : disabledBg,
-      shape: StadiumBorder(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(kind == MButtonKind.text ? 22 : MS.button),
         side: BorderSide(color: enabled ? border : (border == Colors.transparent ? border : MC.divider)),
       ),
       clipBehavior: Clip.antiAlias,
@@ -267,6 +269,10 @@ class MButton extends StatelessWidget {
     return expand ? SizedBox(width: double.infinity, child: button) : button;
   }
 }
+
+// Figma "Button / Disabled".
+const _disabledGrey = Color(0xFFDADADD);
+const _disabledText = Color(0xFF6E6B73);
 
 /// Round icon button, e.g. the notification bell in headers.
 class MIconCircle extends StatelessWidget {
@@ -692,17 +698,8 @@ class _Tick extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 150),
-      width: 24,
-      height: 24,
-      decoration: BoxDecoration(
-        color: selected ? MC.purple : Colors.white,
-        shape: BoxShape.circle,
-        border: Border.all(color: selected ? MC.purple : MC.lilac, width: 1.5),
-      ),
-      child: selected ? const Icon(Icons.check_rounded, size: 16, color: Colors.white) : null,
-    );
+    // Figma "Booking check" / "Booking circle" icons.
+    return Image.asset(selected ? 'assets/icons/tick_on.png' : 'assets/icons/tick_off.png', width: 24, height: 24);
   }
 }
 

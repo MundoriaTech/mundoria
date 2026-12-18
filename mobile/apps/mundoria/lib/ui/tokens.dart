@@ -112,4 +112,5 @@ class MS {
   static const featureCard = 20.0;
   static const sheet = 24.0;
   static const action = 56.0;
+  static const button = 8.0;
 }

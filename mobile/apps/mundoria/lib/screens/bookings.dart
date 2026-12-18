@@ -257,11 +257,11 @@ class _BookingCard extends StatelessWidget {
                   child: OutlinedButton(
                     onPressed: onOpen,
                     style: OutlinedButton.styleFrom(
-                      shape: const StadiumBorder(),
-                      side: const BorderSide(color: MC.divider),
-                      foregroundColor: MC.purple,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(MS.button)),
+                      side: const BorderSide(color: MC.ink),
+                      foregroundColor: MC.ink,
                     ),
-                    child: Text(past ? 'View details' : 'View booking', style: MT.label.copyWith(color: MC.purple)),
+                    child: Text(past ? 'View details' : 'View booking', style: MT.label.copyWith(color: MC.ink)),
                   ),
                 ),
               ],

@@ -209,9 +209,9 @@ class _BookingFlowState extends State<BookingFlow> {
       child: Scaffold(
         appBar: AppBar(
           automaticallyImplyLeading: false,
-          leading: IconButton(icon: const Icon(Icons.arrow_back_rounded, color: MC.plum), onPressed: _back),
-          title: Text(step == _Step.review ? 'Review and book' : draft.service.label),
-          actions: [IconButton(icon: const Icon(Icons.close_rounded, color: MC.plum), onPressed: _close)],
+          leading: IconButton(icon: const Icon(Icons.arrow_back_rounded, color: MC.ink), onPressed: _back),
+          title: Text(_section(step)),
+          actions: [IconButton(icon: const Icon(Icons.close_rounded, color: MC.ink), onPressed: _close)],
           bottom: PreferredSize(
             preferredSize: const Size.fromHeight(4),
             child: Padding(
@@ -221,7 +221,7 @@ class _BookingFlowState extends State<BookingFlow> {
                 child: LinearProgressIndicator(
                   value: (_index + 1) / _steps.length,
                   minHeight: 4,
-                  backgroundColor: MC.selection,
+                  backgroundColor: MC.divider,
                 ),
               ),
             ),
@@ -237,6 +237,14 @@ class _BookingFlowState extends State<BookingFlow> {
       ),
     );
   }
+
+  /// Figma booking header: the section of the booking this step belongs to.
+  static String _section(_Step step) => switch (step) {
+        _Step.address || _Step.rooms => 'Your property',
+        _Step.extras || _Step.supplies || _Step.duration => 'Your clean',
+        _Step.pets || _Step.frequency || _Step.when => 'Your appointment',
+        _Step.cleaner || _Step.note || _Step.review => 'Review and book',
+      };
 
   Widget _body(_Step step) {
     switch (step) {
@@ -291,7 +299,6 @@ class _StepScaffold extends StatelessWidget {
         ),
         Container(
           padding: const EdgeInsets.fromLTRB(MS.margin, 12, MS.margin, 12),
-          decoration: const BoxDecoration(border: Border(top: BorderSide(color: MC.divider))),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
