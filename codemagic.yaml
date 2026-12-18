@@ -1,0 +1,103 @@
+# Codemagic iPhone builds for the two Flutter apps in mobile/.
+# Each workflow builds a signed release IPA and uploads it to TestFlight.
+# Builds only start by hand from the Codemagic dashboard (no push triggers).
+#
+# One-time setup in Codemagic (see mobile/CODEMAGIC.md):
+#   - App Store Connect API key integration named "Mundoria ASC"
+#   - Environment group "mundoria_app" with SUPABASE_URL, SUPABASE_ANON_KEY,
+#     STRIPE_PUBLISHABLE_KEY, ONESIGNAL_APP_ID
+
+definitions:
+  ios_environment: &ios_environment
+    flutter: 3.24.5
+    xcode: latest
+    cocoapods: default
+    groups:
+      - mundoria_app
+
+  scripts:
+    - &check_variables
+      name: Check build variables
+      script: |
+        set -e
+        for name in SUPABASE_URL SUPABASE_ANON_KEY STRIPE_PUBLISHABLE_KEY ONESIGNAL_APP_ID; do
+          if [ -z "$(printenv "$name")" ]; then
+            echo "Missing $name. Add it to the mundoria_app environment group." >&2
+            exit 1
+          fi
+        done
+    - &get_packages
+      name: Get Flutter packages
+      script: |
+        cd "$APP_DIR"
+        flutter pub get
+    - &use_profiles
+      name: Apply signing profiles
+      script: xcode-project use-profiles --project "$APP_DIR/ios/Runner.xcodeproj"
+    - &build_ipa
+      name: Build IPA
+      script: |
+        set -e
+        cd "$APP_DIR"
+        flutter build ipa --release \
+          --build-number="$BUILD_NUMBER" \
+          --export-options-plist=/Users/builder/export_options.plist \
+          --dart-define=SUPABASE_URL="$SUPABASE_URL" \
+          --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY" \
+          --dart-define=API_BASE="$API_BASE" \
+          --dart-define=STRIPE_PUBLISHABLE_KEY="$STRIPE_PUBLISHABLE_KEY" \
+          --dart-define=ONESIGNAL_APP_ID="$ONESIGNAL_APP_ID"
+
+  publishing: &testflight
+    app_store_connect:
+      auth: integration
+      submit_to_testflight: true
+
+workflows:
+  mundoria-ios:
+    name: Mundoria (customer) - iOS TestFlight
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    integrations:
+      app_store_connect: Mundoria ASC
+    environment:
+      <<: *ios_environment
+      vars:
+        APP_DIR: mobile/apps/mundoria
+        API_BASE: https://www.mundoria.co.uk
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: uk.co.mundoria.app
+    scripts:
+      - *check_variables
+      - *get_packages
+      - *use_profiles
+      - *build_ipa
+    artifacts:
+      - mobile/apps/mundoria/build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing: *testflight
+
+  mundoria-pro-ios:
+    name: Mundoria Pro (cleaner) - iOS TestFlight
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    integrations:
+      app_store_connect: Mundoria ASC
+    environment:
+      <<: *ios_environment
+      vars:
+        APP_DIR: mobile/apps/mundoria_pro
+        API_BASE: https://www.mundoria.co.uk
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: uk.co.mundoria.pro
+    scripts:
+      - *check_variables
+      - *get_packages
+      - *use_profiles
+      - *build_ipa
+    artifacts:
+      - mobile/apps/mundoria_pro/build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing: *testflight

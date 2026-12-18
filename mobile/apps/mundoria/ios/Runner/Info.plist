@@ -24,6 +24,8 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Mundoria does not track you. Location is only requested if you use a feature that needs it.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Mundoria uses photos you choose for visit messages.</string>
 	<key>NSCameraUsageDescription</key>
