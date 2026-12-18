@@ -130,9 +130,9 @@ class _BookingFlowState extends State<BookingFlow> {
   }
 
   Future<void> _loadSaved() async {
-    widget.repo.freeHourOfferEligible().then((eligible) {
+    widget.repo.freeHourOfferEligible().catchError((_) => false).then((eligible) {
       if (mounted && eligible) setState(() => draft.freeHourLead = true);
-    }).catchError((_) => false);
+    });
     try {
       final results = await Future.wait([widget.repo.addresses(), widget.repo.previousCleaners()]);
       if (!mounted) return;

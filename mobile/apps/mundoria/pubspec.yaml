@@ -56,6 +56,8 @@ dev_dependencies:
 # app_links 6.4+ reads Flutter's Android Gradle extension, which Flutter 3.24 does not provide.
 dependency_overrides:
   app_links: 6.3.3
+  # record 5.2 pulls record_linux 0.7.x, which no longer matches record_platform_interface 1.6 and breaks every build.
+  record_linux: ^1.0.0
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
