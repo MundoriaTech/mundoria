@@ -84,7 +84,7 @@ class MPage extends StatelessWidget {
         automaticallyImplyLeading: false,
         leading: showBack && canPop
             ? IconButton(
-                icon: const Icon(Icons.arrow_back_rounded, color: MC.plum),
+                icon: const Icon(Icons.arrow_back_rounded, color: MC.ink),
                 onPressed: () => Navigator.of(context).maybePop(),
               )
             : null,
@@ -93,7 +93,7 @@ class MPage extends StatelessWidget {
           ...?actions,
           if (onClose != null)
             IconButton(
-              icon: const Icon(Icons.close_rounded, color: MC.plum),
+              icon: const Icon(Icons.close_rounded, color: MC.ink),
               onPressed: onClose,
             ),
         ],
@@ -110,10 +110,7 @@ class MPage extends StatelessWidget {
             ),
             if (bottom != null)
               Container(
-                decoration: const BoxDecoration(
-                  color: Colors.white,
-                  border: Border(top: BorderSide(color: MC.divider)),
-                ),
+                color: background,
                 padding: const EdgeInsets.fromLTRB(MS.margin, 12, MS.margin, 12),
                 child: bottom,
               ),

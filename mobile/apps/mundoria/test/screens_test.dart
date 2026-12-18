@@ -12,6 +12,7 @@ import 'package:mundoria/screens/booking_detail.dart';
 import 'package:mundoria/screens/booking_flow.dart';
 import 'package:mundoria/screens/home.dart';
 import 'package:mundoria/screens/manage.dart';
+import 'package:mundoria/screens/offers.dart';
 import 'package:mundoria/screens/prepare.dart';
 import 'package:mundoria/screens/support.dart';
 import 'package:mundoria/ui/theme.dart';
@@ -118,6 +119,8 @@ void main() {
     'create account': () => CreateAccountScreen(session: session),
     'forgot password': () => ForgotPasswordScreen(session: session),
     'home (signed out)': () => Scaffold(body: BookHome(repo: repo)),
+    'offers (signed out)': () => OffersRewardsScreen(repo: repo),
+    'refer a friend': () => const ReferFriendScreen(code: 'MUN4F7K2Q'),
     'discovery house': () => ServiceDiscovery(repo: repo, group: groupFor('house')),
     'discovery office': () => ServiceDiscovery(repo: repo, group: groupFor('office')),
     'matching': () => BookingDetailScreen(repo: repo, bookingId: 'x', initial: detail(status: 'pending_match', cleaner: false)),

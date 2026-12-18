@@ -237,6 +237,48 @@ class CustomerRepo {
     return result['eligible'] == true;
   }
 
+  /// The first-visit offer waiting on this account: a free hour, or a
+  /// percentage off the first clean (which replaces the free hour), exactly
+  /// as the website works it out.
+  Future<({int freeHours, int percentOff})> firstVisitOffer() async {
+    final result = asMap(await api.get('/api/bookings/first-visit-offer'));
+    return (freeHours: asInt(result['freeHours']), percentOff: asInt(result['percentOff']));
+  }
+
+  /// The customer's usable voucher codes, as on the website's Payments page.
+  Future<List<Voucher>> vouchers() async {
+    final rows = await session.client
+        .from('promo_codes')
+        .select('code, discount_value, uses_count, max_uses, kind, valid_until, is_active')
+        .eq('owner_user_id', _uid)
+        .eq('is_active', true)
+        .order('created_at', ascending: false);
+    final now = DateTime.now();
+    return asMaps(rows)
+        .where((row) => row['max_uses'] == null || asInt(row['uses_count']) < asInt(row['max_uses']))
+        .where((row) {
+          final until = DateTime.tryParse(asStr(row['valid_until']) ?? '');
+          return until == null || until.isAfter(now);
+        })
+        .map(Voucher.fromRow)
+        .toList();
+  }
+
+  // -------------------------------------------------------------------------
+  // Mundoria Mag
+  // -------------------------------------------------------------------------
+
+  /// Latest published Mag articles, straight from the website's blog table.
+  Future<List<MagPost>> magPosts({int limit = 6}) async {
+    final rows = await session.client
+        .from('blog_posts')
+        .select('title, slug, excerpt, category, cover_url')
+        .eq('published', true)
+        .order('published_at', ascending: false)
+        .limit(limit);
+    return asMaps(rows).map(MagPost.fromRow).where((post) => post.title.isNotEmpty && post.slug.isNotEmpty).toList();
+  }
+
   /// Null when the account can be deleted now, otherwise the reason it can't.
   Future<String?> accountDeletionBlocker() async {
     final result = asMap(await api.get('/api/account/delete'));

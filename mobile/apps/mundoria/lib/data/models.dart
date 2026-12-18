@@ -332,3 +332,46 @@ class SupportCase {
   Map<String, dynamic> get service => asMap(json['service']);
   DateTime get createdAt => DateTime.tryParse('${json['createdAt']}')?.toLocal() ?? DateTime.now();
 }
+
+/// A published Mundoria Mag article (the website's /blog).
+class MagPost {
+  const MagPost({required this.title, required this.slug, this.excerpt, this.category, this.coverUrl});
+
+  factory MagPost.fromRow(Map<String, dynamic> row) => MagPost(
+        title: asStr(row['title']) ?? '',
+        slug: asStr(row['slug']) ?? '',
+        excerpt: asStr(row['excerpt']),
+        category: asStr(row['category']),
+        coverUrl: asStr(row['cover_url']),
+      );
+
+  final String title;
+  final String slug;
+  final String? excerpt;
+  final String? category;
+  final String? coverUrl;
+}
+
+/// One of the customer's own voucher codes (referral reward or welcome gift).
+class Voucher {
+  const Voucher({required this.code, required this.pence, required this.kind, this.validUntil});
+
+  factory Voucher.fromRow(Map<String, dynamic> row) => Voucher(
+        code: asStr(row['code']) ?? '',
+        pence: asInt(row['discount_value']),
+        kind: asStr(row['kind']) ?? '',
+        validUntil: asStr(row['valid_until']),
+      );
+
+  final String code;
+  final int pence;
+  final String kind;
+  final String? validUntil;
+
+  /// Same names as the website's Payments page.
+  String get label => switch (kind) {
+        'referral_reward' => 'Referral reward',
+        'referral_invite' => 'Welcome gift',
+        _ => 'Promo',
+      };
+}

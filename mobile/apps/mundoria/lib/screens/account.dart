@@ -7,6 +7,7 @@ import '../data/repo.dart';
 import '../ui/widgets.dart';
 import 'booking_detail.dart';
 import 'cleaner_profile.dart';
+import 'offers.dart';
 import 'support.dart';
 
 /// "41 — My account".
@@ -60,8 +61,7 @@ class AccountScreen extends StatelessWidget {
               MMenuRow(icon: Icons.receipt_long_outlined, label: 'Payments & receipts', onTap: () => _open(context, ReceiptsScreen(repo: repo))),
               MMenuRow(icon: Icons.favorite_border_rounded, label: 'Favourite cleaners', onTap: () => _open(context, FavouritesScreen(repo: repo))),
               MMenuRow(icon: Icons.notifications_none_rounded, label: 'Notifications', onTap: () => _open(context, NotificationsScreen(repo: repo))),
-              if (profile?.referralCode != null && profile!.referralCode!.isNotEmpty)
-                MMenuRow(icon: Icons.card_giftcard_rounded, label: 'Refer a friend', value: profile.referralCode, onTap: () => _open(context, ProfileScreen(repo: repo))),
+              MMenuRow(icon: Icons.card_giftcard_rounded, label: 'Offers & rewards', onTap: () => _open(context, OffersRewardsScreen(repo: repo))),
               const SizedBox(height: 16),
               const Text('ASSISTANCE', style: MT.kicker),
               MMenuRow(icon: Icons.support_agent_rounded, label: 'Contact Mundoria support', onTap: () => _open(context, SupportConversationScreen(repo: repo))),

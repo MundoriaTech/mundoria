@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mundoria_core/mundoria_core.dart';
 
 import '../data/catalog.dart';
 import '../data/format.dart';
@@ -10,6 +11,7 @@ import 'auth.dart';
 import 'booking_detail.dart';
 import 'booking_flow.dart';
 import 'manage.dart';
+import 'offers.dart';
 
 /// "01/02/03 Book": new customer, returning customer, clean today.
 class BookHome extends StatefulWidget {
@@ -23,6 +25,8 @@ class BookHome extends StatefulWidget {
 
 class _BookHomeState extends State<BookHome> {
   late Future<_HomeData> _future = _load();
+  // The Mag loads on its own so a slow blog never holds up booking.
+  late final Future<List<MagPost>> _mag = widget.repo.magPosts().catchError((_) => <MagPost>[]);
 
   bool get _guest => widget.repo.session.profile == null;
 
@@ -103,9 +107,11 @@ class _BookHomeState extends State<BookHome> {
                 if (data == null && snapshot.connectionState != ConnectionState.done)
                   const MLoading()
                 else if (data?.next == null) ...[
+                  if (!_guest) _Hello(name: widget.repo.session.profile!.firstName),
                   const Text('What do you need?', style: MT.display),
                   const SizedBox(height: 20),
                 ] else ...[
+                  if (!_guest) _Hello(name: widget.repo.session.profile!.firstName),
                   const Text('Book', style: MT.display),
                   const SizedBox(height: 16),
                   _NextCleanCard(booking: data!.next!, today: cleanToday, repo: widget.repo, onChanged: _refresh),
@@ -141,18 +147,47 @@ class _BookHomeState extends State<BookHome> {
                     ),
                   ),
                 ],
-                const MSectionTitle('From the blog'),
-                SizedBox(
-                  // Photo + two lines of title, growing with the phone's font size.
-                  height: 150 + 8 + _twoLines(context) + 16,
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
-                    children: const [
-                      _BlogCard(art: 'blog_fresh', title: 'Keeping your home fresh between cleans'),
-                      _BlogCard(art: 'blog_guests', title: 'Getting your space ready for guests'),
-                      _BlogCard(art: 'pop_oneoff', title: 'Getting ready for your first clean'),
-                    ],
+                const SizedBox(height: 12),
+                InkWell(
+                  onTap: () => Navigator.of(context)
+                      .push(MaterialPageRoute<void>(builder: (_) => OffersRewardsScreen(repo: widget.repo)))
+                      .then((_) => _refresh()),
+                  child: const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 14),
+                    child: Row(
+                      children: [
+                        Expanded(child: Text('Offers & rewards', style: MT.cardTitle)),
+                        Icon(Icons.chevron_right_rounded, color: MC.ink),
+                      ],
+                    ),
                   ),
+                ),
+                FutureBuilder<List<MagPost>>(
+                  future: _mag,
+                  builder: (context, mag) {
+                    final posts = mag.data ?? const <MagPost>[];
+                    if (posts.isEmpty) return const SizedBox.shrink();
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        MSectionTitle(
+                          'From the Mundoria Mag',
+                          trailing: InkWell(
+                            onTap: () => openExternalUrl('${MundoriaConfig.apiBase}/blog'),
+                            child: Text('See all', style: MT.label.copyWith(color: MC.purple)),
+                          ),
+                        ),
+                        SizedBox(
+                          // Photo + category + two lines of title, growing with the phone's font size.
+                          height: 150 + 8 + _twoLines(context) * 1.5 + 16,
+                          child: ListView(
+                            scrollDirection: Axis.horizontal,
+                            children: [for (final post in posts) _MagCard(post: post)],
+                          ),
+                        ),
+                      ],
+                    );
+                  },
                 ),
                 const MSectionTitle('Popular services'),
                 SizedBox(
@@ -274,24 +309,58 @@ class _ServiceGrid extends StatelessWidget {
   }
 }
 
-class _BlogCard extends StatelessWidget {
-  const _BlogCard({required this.art, required this.title});
+class _Hello extends StatelessWidget {
+  const _Hello({required this.name});
 
-  final String art;
-  final String title;
+  final String name;
 
   @override
   Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Text(name.isEmpty ? 'Hello' : 'Hello, $name', style: MT.body.copyWith(color: MC.muted)),
+    );
+  }
+}
+
+/// A Mundoria Mag article, opening on the website.
+class _MagCard extends StatelessWidget {
+  const _MagCard({required this.post});
+
+  final MagPost post;
+
+  @override
+  Widget build(BuildContext context) {
+    final cover = post.coverUrl;
+    final src = cover == null ? null : (cover.startsWith('/') ? '${MundoriaConfig.apiBase}$cover' : cover);
     return Container(
       width: 240,
       margin: const EdgeInsets.only(right: MS.gap),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ArtPhoto(art, height: 150),
-          const SizedBox(height: 8),
-          Text(title, style: MT.label, maxLines: 2, overflow: TextOverflow.ellipsis),
-        ],
+      child: InkWell(
+        borderRadius: BorderRadius.circular(MS.card),
+        onTap: () => openExternalUrl('${MundoriaConfig.apiBase}/blog/${Uri.encodeComponent(post.slug)}'),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(MS.card),
+              child: SizedBox(
+                height: 150,
+                width: double.infinity,
+                child: src == null
+                    ? const ArtPhoto('blog_fresh', height: 150)
+                    : Image.network(
+                        src,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => const ArtPhoto('blog_fresh', height: 150),
+                      ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            if (post.category != null) Text(post.category!.toUpperCase(), style: MT.kicker, maxLines: 1),
+            Text(post.title, style: MT.label, maxLines: 2, overflow: TextOverflow.ellipsis),
+          ],
+        ),
       ),
     );
   }
