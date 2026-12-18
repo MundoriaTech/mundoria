@@ -57,6 +57,7 @@ class AccountScreen extends StatelessWidget {
               MMenuRow(icon: Icons.person_outline_rounded, label: 'Personal information', onTap: () => _open(context, ProfileScreen(repo: repo))),
               MMenuRow(icon: Icons.place_outlined, label: 'Saved addresses', onTap: () => _open(context, AddressesScreen(repo: repo))),
               MMenuRow(icon: Icons.credit_card_rounded, label: 'Payment methods', onTap: () => _open(context, PaymentMethodsScreen(repo: repo))),
+              MMenuRow(icon: Icons.receipt_long_outlined, label: 'Payments & receipts', onTap: () => _open(context, ReceiptsScreen(repo: repo))),
               MMenuRow(icon: Icons.favorite_border_rounded, label: 'Favourite cleaners', onTap: () => _open(context, FavouritesScreen(repo: repo))),
               MMenuRow(icon: Icons.notifications_none_rounded, label: 'Notifications', onTap: () => _open(context, NotificationsScreen(repo: repo))),
               if (profile?.referralCode != null && profile!.referralCode!.isNotEmpty)
@@ -195,6 +196,74 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
           ),
           if (_error != null) MInfoBox(text: _error!, tone: MInfoTone.error),
         ],
+      ],
+    );
+  }
+}
+
+/// Payments & receipts: every invoice and refund credit note (same list as
+/// the website), each opening as a PDF.
+class ReceiptsScreen extends StatefulWidget {
+  const ReceiptsScreen({super.key, required this.repo});
+
+  final CustomerRepo repo;
+
+  @override
+  State<ReceiptsScreen> createState() => _ReceiptsScreenState();
+}
+
+class _ReceiptsScreenState extends State<ReceiptsScreen> {
+  late Future<List<Map<String, dynamic>>> _future = widget.repo.documents();
+  String? _opening;
+
+  Future<void> _open(String id) async {
+    setState(() => _opening = id);
+    try {
+      await widget.repo.openDocument(id);
+    } catch (error) {
+      if (mounted) showMessage(context, '$error');
+    } finally {
+      if (mounted) setState(() => _opening = null);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MPage(
+      title: 'Payments & receipts',
+      children: [
+        FutureBuilder<List<Map<String, dynamic>>>(
+          future: _future,
+          builder: (context, snapshot) {
+            if (snapshot.hasError) {
+              return MErrorView(message: '${snapshot.error}', onRetry: () => setState(() => _future = widget.repo.documents()));
+            }
+            final docs = snapshot.data;
+            if (docs == null) return const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator()));
+            if (docs.isEmpty) {
+              return const MEmpty(
+                art: 'payment_receipt',
+                title: 'No receipts yet.',
+                body: 'Your invoice appears here once payment is taken, usually the day after your clean.',
+              );
+            }
+            return Column(
+              children: [
+                for (final doc in docs)
+                  MDetailRow(
+                    icon: doc['doc_type'] == 'credit_note' ? Icons.undo_rounded : Icons.picture_as_pdf_outlined,
+                    title: '${doc['doc_type'] == 'credit_note' ? 'Refund credit note' : 'Invoice'} ${doc['number'] ?? ''}'.trim(),
+                    subtitle: [
+                      fullDate(asStr(doc['issued_at'])?.substring(0, 10)),
+                      money(asInt(doc['total_pence'])),
+                      if (_opening == '${doc['id']}') 'Opening…',
+                    ].where((part) => part.isNotEmpty).join(' · '),
+                    onTap: _opening == null ? () => _open('${doc['id']}') : null,
+                  ),
+              ],
+            );
+          },
+        ),
       ],
     );
   }

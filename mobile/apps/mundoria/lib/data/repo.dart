@@ -162,6 +162,20 @@ class CustomerRepo {
     }
   }
 
+  /// Invoices and refund credit notes, newest first (website: Payments &
+  /// receipts).
+  Future<List<Map<String, dynamic>>> documents() async {
+    final list = asMap(await api.get('/api/documents'))['documents'];
+    return list is List ? list.map(asMap).toList() : const [];
+  }
+
+  /// Opens one document's PDF in the browser through a 10-minute signed link.
+  Future<void> openDocument(String id) async {
+    final url = asStr(asMap(await api.post('/api/documents/$id/link', <String, dynamic>{}))['url']);
+    if (url == null || url.isEmpty) throw MundoriaApiException('This document isn’t available.');
+    await openExternalUrl(url);
+  }
+
   /// UK address suggestions (same Geoapify search as the website).
   Future<List<Map<String, dynamic>>> lookupAddress(String query) async {
     final result = asMap(await api.getPublic('/api/addresses/lookup?q=${Uri.encodeQueryComponent(query)}'));

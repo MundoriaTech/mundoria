@@ -42,3 +42,19 @@ test("no links are issued when the signing secret is missing", () => {
     if (previous !== undefined) process.env.CRON_SECRET = previous;
   }
 });
+
+test("a document link can't be used for an invoice, or for another document", async () => {
+  const { signDownloadLink, verifyDownloadLink } = await import("../../lib/invoices/invoice-link");
+  const previous = process.env.CRON_SECRET;
+  process.env.CRON_SECRET = "test-secret";
+  try {
+    const now = Date.UTC(2026, 11, 17, 12);
+    const token = signDownloadLink("document", BOOKING, USER, now);
+    assert.equal(verifyDownloadLink("document", BOOKING, token, now), USER);
+    assert.equal(verifyDownloadLink("invoice", BOOKING, token, now), null);
+    assert.equal(verifyDownloadLink("document", OTHER_BOOKING, token, now), null);
+  } finally {
+    if (previous === undefined) delete process.env.CRON_SECRET;
+    else process.env.CRON_SECRET = previous;
+  }
+});
