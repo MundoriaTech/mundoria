@@ -37,30 +37,28 @@ export function FreeHourQuote() {
 
   return (
     <div className="mt-4 scroll-mt-28 sm:mt-5" id="get-a-quote">
-      <div className="grid gap-2.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
-        <div className="min-w-0">
-          {mapsKey ? (
-            <div className="text-[#1c133b]">
-              <AddressForm
-                address={address}
-                bare
-                compact
-                localOnly
-                searchAppearance="hero"
-                onClearSelection={() => { setAddress(null); setError(false); }}
-                onSaved={selected => { setAddress(selected); setError(false); }}
-              />
-            </div>
-          ) : null}
-          <FreeHourCode />
-        </div>
+      <div className="grid gap-2.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start sm:gap-y-1">
+        {mapsKey ? (
+          <div className="min-w-0 text-[#1c133b]">
+            <AddressForm
+              address={address}
+              bare
+              compact
+              localOnly
+              searchAppearance="hero"
+              onClearSelection={() => { setAddress(null); setError(false); }}
+              onSaved={selected => { setAddress(selected); setError(false); }}
+            />
+          </div>
+        ) : null}
         <button
-          className="min-h-[3.25rem] rounded-full border border-white bg-transparent px-4 text-sm font-bold text-white transition hover:bg-white/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
+          className="min-h-[3.25rem] rounded-full border border-white bg-transparent px-4 text-sm font-bold text-white transition hover:bg-white/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white sm:col-start-2 sm:row-start-1"
           onClick={startQuote}
           type="button"
         >
           Get a quote, no commitment
         </button>
+        <FreeHourCode />
       </div>
       {error ? <p className="mt-2 text-sm text-[#ffdfad]" role="alert">Choose your full address from the suggestions.</p> : null}
     </div>
@@ -88,7 +86,7 @@ function FreeHourCode() {
   }
 
   return (
-    <div className="mt-1">
+    <div className="min-w-0 sm:col-start-1">
       <button
         className="group inline-flex min-h-11 max-w-full items-center gap-2.5 rounded-full text-left text-xs font-medium text-[#fff6e8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
         onClick={() => void copyCode()}

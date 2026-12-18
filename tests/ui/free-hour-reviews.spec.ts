@@ -1,5 +1,29 @@
 import { expect, test } from "@playwright/test";
 
+test("mobile offer puts the code below the quote and slides the navbar with scrolling", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/book-2-get-1-free", { waitUntil: "domcontentloaded" });
+  await page.getByRole("button", { name: "Reject optional cookies" }).click();
+  const quote = page.getByRole("button", { name: "Get a quote, no commitment" });
+  const copy = page.getByRole("button", { name: /MUN1H Copy this code/ });
+  await expect(copy).toBeVisible();
+  const quoteBottom = await quote.evaluate(el => el.getBoundingClientRect().bottom);
+  expect(await copy.evaluate(el => el.getBoundingClientRect().top)).toBeGreaterThan(quoteBottom);
+
+  const header = page.locator("main > header");
+  await expect(header).toHaveCSS("transition-property", "transform");
+  await expect(header).toBeInViewport();
+  await page.evaluate(() => window.scrollTo({ top: 400, behavior: "instant" }));
+  await expect(header).not.toBeInViewport();
+  await page.evaluate(() => window.scrollTo({ top: 200, behavior: "instant" }));
+  await expect(header).toBeInViewport({ ratio: 1 });
+  await page.getByRole("button", { name: "Open menu" }).click();
+  await expect(page.getByRole("dialog", { name: "Site navigation" })).toBeVisible();
+  await page.evaluate(() => window.scrollTo({ top: 500, behavior: "instant" }));
+  await expect(header).toHaveCSS("transform", "none");
+});
+
 for (const width of [390, 1280]) {
   test(`free-hour reviews move in pairs at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 850 });

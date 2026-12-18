@@ -102,7 +102,7 @@ export function LandingNavbar({
   const isFaqNav = Boolean(faqNav?.length);
   const showForCleanersCta = !isFaqNav && viewer?.role !== "cleaner";
   const [mobileOpen, setMobileOpen] = useState(false);
-  const hidden = useLandingNavScrollHide(mobileOpen);
+  const hidden = useLandingNavScrollHide(mobileOpen, { hideOnMobile: Boolean(quoteHref) });
 
   useEffect(() => {
     setViewer(initialViewer);

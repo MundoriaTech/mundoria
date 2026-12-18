@@ -3,11 +3,11 @@
 import { useEffect, useRef, useState } from "react";
 
 const NAV_SCROLL_AT = 48;
-/** Match Tailwind `lg`, scroll-hide only on desktop; mobile keeps the bar pinned. */
+/** Match Tailwind `lg`. */
 const DESKTOP_MIN_WIDTH = "(min-width: 1024px)";
 
-/** Hide sticky nav on scroll down (desktop only); keep visible while `paused`. */
-export function useLandingNavScrollHide(paused = false) {
+/** Keep the bar visible while a menu is open. Mobile is pinned by default. */
+export function useLandingNavScrollHide(paused = false, { hideOnMobile = false } = {}) {
   const [hidden, setHidden] = useState(false);
   const lastScrollY = useRef(0);
 
@@ -19,14 +19,14 @@ export function useLandingNavScrollHide(paused = false) {
 
     const media = window.matchMedia(DESKTOP_MIN_WIDTH);
 
-    const resetMobile = () => {
+    const reset = () => {
       setHidden(false);
       lastScrollY.current = window.scrollY;
     };
 
     const update = () => {
-      if (!media.matches) {
-        resetMobile();
+      if (!hideOnMobile && !media.matches) {
+        reset();
         return;
       }
 
@@ -42,15 +42,14 @@ export function useLandingNavScrollHide(paused = false) {
       lastScrollY.current = y;
     };
 
-    resetMobile();
-    update();
+    reset();
     window.addEventListener("scroll", update, { passive: true });
     media.addEventListener("change", update);
     return () => {
       window.removeEventListener("scroll", update);
       media.removeEventListener("change", update);
     };
-  }, [paused]);
+  }, [paused, hideOnMobile]);
 
   return hidden;
 }
