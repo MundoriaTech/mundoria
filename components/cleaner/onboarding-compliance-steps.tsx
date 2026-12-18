@@ -292,6 +292,9 @@ export function NationalInsuranceStep({
 export function UtrProofStep({
   clarityConfirmed,
   error,
+  utrNumber,
+  utrNumberError,
+  onUtrNumberChange,
   onClarityConfirmed,
   onFile,
   proofFiles,
@@ -301,6 +304,9 @@ export function UtrProofStep({
 }: {
   clarityConfirmed: boolean;
   error?: string;
+  utrNumber: string;
+  utrNumberError?: string;
+  onUtrNumberChange: (next: string) => void;
   onClarityConfirmed: (next: boolean) => void;
   onFile: (file: File) => void;
   proofFiles: DocumentUploadFileRow[];
@@ -314,6 +320,17 @@ export function UtrProofStep({
         Upload an HMRC document that shows your name and Unique Taxpayer
         Reference (UTR). We&apos;ll review it after you submit your application.
       </InfoCallout>
+      <OnboardingField
+        autoComplete="off"
+        error={utrNumberError}
+        hint="Enter the 10 digits shown on your HMRC document."
+        id="utr-number"
+        inputMode="numeric"
+        label="UTR number (optional)"
+        onChange={(event) => onUtrNumberChange(event.target.value)}
+        spellCheck={false}
+        value={utrNumber}
+      />
       <ul className="list-disc space-y-1 pl-5 text-sm text-[#5a5470]">
         {UTR_PROOF_TYPES.map((item) => <li key={item}>{item}</li>)}
       </ul>

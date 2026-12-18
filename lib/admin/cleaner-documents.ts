@@ -1,4 +1,6 @@
-import { parseDocumentUrls } from "@/lib/cleaner/document-urls";
+import { hasAnyDocument, parseDocumentUrls } from "@/lib/cleaner/document-urls";
+import { formatNiNumber } from "@/lib/cleaner/onboarding-compliance";
+import type { CleanerTaxReferenceFields } from "@/lib/cleaner/tax-reference";
 import { ownStoragePath } from "@/lib/storage/own-object";
 import type { createAdminClient } from "@/lib/supabase/admin";
 
@@ -20,6 +22,21 @@ const fields = {
 type Kind = keyof typeof fields;
 type DocumentRow = Partial<Record<(typeof fields)[Kind][0], string | null>>;
 type FileLink = { label: string; path: string; url: string | null };
+
+/** Full identifiers belong only on the individual admin review, never in shared status messages. */
+export function adminTaxReferenceFacts(row: CleanerTaxReferenceFields & { onboarding_complete: boolean }) {
+  if (!row.onboarding_complete) return [];
+  const facts: Array<{ label: string; value: string }> = [];
+  const ni = row.national_insurance_number?.trim();
+  const utr = row.utr_number?.trim();
+  if (ni) facts.push({ label: "National Insurance number", value: formatNiNumber(ni) });
+  if (utr) {
+    facts.push({ label: "Unique Taxpayer Reference (UTR)", value: utr });
+  } else if (hasAnyDocument(row.utr_document_url)) {
+    facts.push({ label: "UTR proof", value: "Document only. Open the HMRC document to check the number." });
+  }
+  return facts;
+}
 
 /** Retain each submitted page even when storage cannot provide a preview. */
 export async function loadCleanerDocuments(

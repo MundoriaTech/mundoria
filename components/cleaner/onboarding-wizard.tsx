@@ -2496,6 +2496,9 @@ function StepBody({
         {method === "utr" ? (
           <UtrProofStep
             clarityConfirmed={data.utr_clarity_confirmed}
+            utrNumber={data.utr_number}
+            utrNumberError={issueFor("utr_number")}
+            onUtrNumberChange={(next) => onUpdate("utr_number", next)}
             error={issueFor("utr_document_url") ?? issueFor("utr_clarity_confirmed")}
             onClarityConfirmed={(next) => onUpdate("utr_clarity_confirmed", next)}
             onFile={(file) => onFile("utr", file, utrFiles.length)}
@@ -4190,9 +4193,7 @@ function sanitizeOnboardingData(value: OnboardingData): OnboardingData {
     transport_mode: String(value.transport_mode ?? "").trim(),
     utr_clarity_confirmed: Boolean(value.utr_clarity_confirmed),
     utr_document_url: String(value.utr_document_url ?? "").trim(),
-    utr_number: String(value.utr_number ?? "")
-      .replace(/\D/g, "")
-      .slice(0, 10),
+    utr_number: String(value.utr_number ?? "").trim(),
     utr_path: utrPath ?? "none",
     verification_flags:
       value.verification_flags &&

@@ -28,7 +28,7 @@ const STATUS_AFTER: Record<string, string> = {
 type ReadinessItem = {
   done: boolean;
   label: string;
-  detail?: string;
+  detail?: ReactNode;
 };
 
 export function CleanerReviewPanel({
@@ -54,7 +54,7 @@ export function CleanerReviewPanel({
   bio: string | null;
   cleanerId: string;
   currentStatus: string;
-  documentChecks?: Array<{ detail: string; done: boolean; label: string }>;
+  documentChecks?: ReadinessItem[];
   /** The latest "Request more info" and the cleaner's reply, if any. */
   infoRequest?: InfoRequest | null;
   onboardingComplete?: boolean;

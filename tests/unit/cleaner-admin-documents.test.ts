@@ -6,6 +6,7 @@ import {
   type CleanerApprovalRow,
 } from "../../lib/admin/cleaner-approval";
 import {
+  adminTaxReferenceFacts,
   draftUploadSummary,
   loadCleanerDocuments,
 } from "../../lib/admin/cleaner-documents";
@@ -27,6 +28,22 @@ const ready: CleanerApprovalRow = {
   right_to_work_route: "british_irish",
   right_to_work_status: "verified",
 };
+
+test("admin checks show each submitted tax number, including both on older records", () => {
+  const ni = { label: "National Insurance number", value: "JG 10 37 59 A" };
+  const utr = { label: "Unique Taxpayer Reference (UTR)", value: "0123456789" };
+  const submitted = { onboarding_complete: true };
+  const both = { ...submitted, national_insurance_number: "JG103759A", utr_number: utr.value };
+  assert.deepEqual(adminTaxReferenceFacts(both), [ni, utr]);
+  assert.deepEqual(adminTaxReferenceFacts({ ...both, utr_number: null }), [ni]);
+  assert.deepEqual(adminTaxReferenceFacts({ ...both, national_insurance_number: null }), [utr]);
+  assert.deepEqual(adminTaxReferenceFacts({ ...both, onboarding_complete: false }), []);
+  assert.deepEqual(adminTaxReferenceFacts({ ...submitted, utr_document_url: "[]" }), []);
+  const proof = adminTaxReferenceFacts({ ...submitted, utr_document_url: '["user/utr.pdf"]' });
+  assert.equal(proof[0].label, "UTR proof");
+  assert.match(proof[0].value, /Document only/);
+  assert.doesNotMatch(proof[0].value, /user\/utr/);
+});
 
 test("an NI number or verified UTR is sufficient regardless of historical liability documents", () => {
   for (const tax of [

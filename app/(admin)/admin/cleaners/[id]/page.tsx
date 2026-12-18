@@ -47,7 +47,7 @@ import { readInfoRequest } from "@/lib/cleaner/info-request";
 import { listSkillsExamAttempts, weakTopics } from "@/lib/cleaner/skills-exam-attempts";
 import { scoreSkillsExam } from "@/lib/cleaner/skills-exam-key";
 import { cleanerTaxReferenceCheck } from "@/lib/cleaner/tax-reference";
-import { loadCleanerDocuments, loadDraftUploads } from "@/lib/admin/cleaner-documents";
+import { adminTaxReferenceFacts, loadCleanerDocuments, loadDraftUploads } from "@/lib/admin/cleaner-documents";
 import {
   DBS_CHECK_URL,
   verificationLifecycleLabel,
@@ -171,6 +171,7 @@ export default async function AdminCleanerPage({
       : undefined,
   ]);
   const taxReference = cleanerTaxReferenceCheck(cleaner);
+  const taxReferenceFacts = adminTaxReferenceFacts(cleaner);
   const hasNi = Boolean(cleaner.national_insurance_number?.trim());
   const showUtrCheck = !hasNi && (docs.utr.length > 0 || taxReference.status !== "complete");
   const reviewLabel = verificationLifecycleLabel;
@@ -276,7 +277,7 @@ export default async function AdminCleanerPage({
           {
             done: taxReference.status === "complete",
             label: "Tax reference",
-            detail: taxReference.detail,
+            detail: <a className="underline underline-offset-2" href="#tax-reference">{taxReference.detail} · View details</a>,
           },
           {
             done: docs.dbs.length > 0 && cleaner.dbs_document_status === "verified" && Boolean(cleaner.dbs_verified),
@@ -340,22 +341,13 @@ export default async function AdminCleanerPage({
         receipts={receipts}
         cleanerId={params.id}
         draftUploads={draftUploads}
-        additionalFiles={[
-          ...(hasNi ? docs.utr : []),
-          ...docs.training,
-          ...docs.insurance,
-        ]}
+        additionalFiles={[...docs.training, ...docs.insurance]}
+        additionalUtrProof={hasNi ? docs.utr : []}
         taxReferenceDetail={taxReference.detail}
+        taxReferenceFacts={taxReferenceFacts}
         items={[
           ...(showUtrCheck ? [{
-            detail: [
-              cleaner.utr_number,
-              reviewLabel(cleaner.utr_document_status, cleaner.utr_path, {
-                kind: "utr",
-              }),
-            ]
-              .filter(Boolean)
-              .join(" · "),
+            detail: reviewLabel(cleaner.utr_document_status, cleaner.utr_path, { kind: "utr" }),
             documents: docs.utr,
             kind: "utr" as const,
             note: documentReviewNoteFor(verificationFlags, "utr")?.note,
@@ -642,8 +634,7 @@ export default async function AdminCleanerPage({
             : null
         }
         transportMode={cleaner.transport_mode}
-        nationalInsuranceNumber={cleaner.national_insurance_number ?? null}
-        utrNumber={cleaner.utr_number}
+        taxReferenceFacts={taxReferenceFacts}
         utrPath={cleaner.utr_path}
         workingRadiusKm={cleaner.working_radius_km ?? 0}
         yearsExperience={cleaner.years_experience ?? 0}

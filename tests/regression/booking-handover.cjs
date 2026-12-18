@@ -507,6 +507,32 @@ await check('ONBOARD-TAX-01', 'A new cleaner submits HMRC proof as their sole ta
     saved.utr_document_url === proof && saved.utr_document_status === 'pending' && saved.utr_path === 'have' };
 });
 
+await check('ONBOARD-TAX-05', 'A cleaner enters a UTR with HMRC proof', 'Keep leading zeroes and require proof review', async () => {
+  const context = cleanerOnboardingContext([taxReferenceExam]);
+  const proof = U + '/utr-proof.pdf';
+  const response = await submitCleanerApplication(context, {
+    tax_reference_method: 'utr', utr_number: '01234 56789',
+    utr_document_url: proof, utr_clarity_confirmed: true,
+  });
+  const saved = cleanerProfileWrite(context);
+  return { status: response.status, pass: response.ok && saved?.utr_number === '0123456789' &&
+    saved.national_insurance_number === null && saved.utr_document_url === proof &&
+    saved.utr_document_status === 'pending' && saved.utr_verified === false };
+});
+
+await check('ONBOARD-TAX-06', 'A cleaner mistypes their UTR', 'Reject invalid values without truncating or discarding them', async () => {
+  for (const utr_number of ['01234', '01234567890', '0123A456789']) {
+    const context = cleanerOnboardingContext([taxReferenceExam]);
+    const response = await submitCleanerApplication(context, {
+      tax_reference_method: 'utr', utr_number, utr_document_url: U + '/utr-proof.pdf', utr_clarity_confirmed: true,
+    });
+    if (response.status !== 400 || (await response.json()).field !== 'utr_number' || cleanerProfileWrite(context)) {
+      return { status: response.status, pass: false };
+    }
+  }
+  return { status: 400, pass: true };
+});
+
 await check('ONBOARD-TAX-02', 'A draft switches from UTR proof to NI', 'Save only the selected NI reference', async () => {
   const context = cleanerOnboardingContext([taxReferenceExam]);
   const response = await submitCleanerApplication(context, {

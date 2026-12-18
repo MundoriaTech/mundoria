@@ -341,7 +341,7 @@ export function digitsOnly(value: string, max = 10) {
 }
 
 export function isValidUtr(value: string) {
-  return /^\d{10}$/.test(digitsOnly(value));
+  return /^\d{10}$/.test(value.replace(/\s/g, ""));
 }
 
 /**

@@ -103,6 +103,15 @@ export function VerificationQueueTable({
                     >
                       {value}
                     </span>
+                    {check.column === "utr_document_status" && (
+                      <Link
+                        className="mt-1 block text-xs font-medium text-primary underline underline-offset-2"
+                        href={`/admin/cleaners/${row.id}#tax-reference`}
+                        prefetch={false}
+                      >
+                        View tax reference
+                      </Link>
+                    )}
                   </td>
                 );
               })}

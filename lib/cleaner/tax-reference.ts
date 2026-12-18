@@ -1,5 +1,5 @@
 import { hasAnyDocument } from "@/lib/cleaner/document-urls";
-import { isValidNiNumber } from "@/lib/cleaner/onboarding-compliance";
+import { isValidNiNumber, isValidUtr } from "@/lib/cleaner/onboarding-compliance";
 
 export type CleanerTaxReferenceFields = {
   utr_number?: string | null;
@@ -16,6 +16,7 @@ type OnboardingTaxReference = {
   national_insurance_number?: string | null;
   tax_reference_method?: CleanerTaxReferenceMethod | null;
   utr_clarity_confirmed?: boolean;
+  utr_number?: string | null;
   utr_document_url?: string | null;
   utr_path?: string | null;
 };
@@ -43,6 +44,9 @@ export function cleanerOnboardingTaxReferenceIssue(value: OnboardingTaxReference
     };
   }
   if (method === "utr") {
+    if (value.utr_number?.trim() && !isValidUtr(value.utr_number)) {
+      return { field: "utr_number", message: "Enter the 10 digits of your UTR or leave this field blank." };
+    }
     if (!hasAnyDocument(value.utr_document_url)) {
       return { field: "utr_document_url", message: "Upload an HMRC document showing your name and UTR." };
     }

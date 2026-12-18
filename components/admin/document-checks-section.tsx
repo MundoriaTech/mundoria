@@ -31,18 +31,23 @@ export function DocumentChecksSection({
   draftUploads,
   receipts,
   additionalFiles,
+  additionalUtrProof,
   items,
   meta,
   taxReferenceDetail,
+  taxReferenceFacts,
 }: {
   cleanerId: string;
   receipts?: DocumentReceipts;
   /** Undefined for submitted applications, null if draft storage was unavailable. */
   draftUploads?: Array<{ label: string; count: number }> | null;
   additionalFiles: DocFile[];
+  /** Files for reference when NI already satisfies the tax check. */
+  additionalUtrProof: DocFile[];
   items: CheckItem[];
   meta: Array<{ label: string; value: ReactNode }>;
   taxReferenceDetail: string;
+  taxReferenceFacts: Array<{ label: string; value: string }>;
 }) {
   const firstPending = items.find(
     (item) =>
@@ -100,9 +105,25 @@ export function DocumentChecksSection({
 
       {draftUploads === undefined ? (
         <>
-          <div className="mt-3 rounded-lg bg-muted px-3 py-2 text-sm">
-            <span className="font-medium">Tax reference</span>
+          <div className="mt-3 scroll-mt-24 rounded-lg bg-muted px-3 py-2 text-sm" id="tax-reference">
+            <h3 className="font-medium">Tax reference</h3>
             <p className="text-muted-foreground">{taxReferenceDetail}</p>
+            {taxReferenceFacts.length > 0 && (
+              <dl className="mt-2 grid gap-2 sm:grid-cols-2">
+                {taxReferenceFacts.map(({ label, value }) => (
+                  <div key={label}>
+                    <dt className="text-xs text-muted-foreground">{label}</dt>
+                    <dd className="select-text font-semibold tabular-nums">{value}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+            {additionalUtrProof.length > 0 && (
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <span>UTR proof · No further review needed</span>
+                <DocumentViewerButton files={additionalUtrProof} />
+              </div>
+            )}
           </div>
           <div className="mt-3 divide-y divide-border">
             {items.map((item) => (
