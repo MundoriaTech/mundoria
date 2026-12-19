@@ -1,5 +1,6 @@
 import { addDays, addMonths, addWeeks, format, parseISO } from "date-fns";
 
+import { deferredDiscountPence, parseDeferredOffer, type DeferredOffer } from "@/lib/bookings/deferred-offer";
 import { NO_CLEANER_REASON } from "@/lib/bookings/no-cleaner";
 import { loadServicePricing } from "@/lib/customer/pricing-config";
 import { schedulePriceMultiplier } from "@/lib/customer/services";
@@ -23,6 +24,8 @@ export type ParentBooking = {
   series_cleaner_hourly_rate_pence?: number | null;
   /** Standard cleaner rate the series was booked at; repeats keep it. */
   cleaner_standard_rate_pence?: number | null;
+  /** Promotion kept for the second visit (2-hour-or-less regular cleans). */
+  deferred_offer?: unknown;
   commercial_spaces: unknown;
   customer_id: string;
   estimated_duration_hours: number | null;
@@ -203,6 +206,7 @@ async function followOnPricing(admin: AdminClient, parent: ParentBooking) {
         return {
           ...followOnSplit(parent, visitTotal(parent), addOnIds),
           amount_total: visitTotal(parent),
+          cleaningPence: 0,
         };
       }
       // A first-visit discount (promo, 20% offer) doesn't carry to repeats.
@@ -215,8 +219,9 @@ async function followOnPricing(admin: AdminClient, parent: ParentBooking) {
         parent.scheduled_start_time?.slice(0, 5),
         pricing,
       );
-      const total = Math.round((labour * mult) / (parentMult || 1)) + addOnTotal;
-      return { ...followOnSplit(parent, total, addOnIds), amount_total: total };
+      const cleaning = Math.round((labour * mult) / (parentMult || 1));
+      const total = cleaning + addOnTotal;
+      return { ...followOnSplit(parent, total, addOnIds), amount_total: total, cleaningPence: cleaning };
     },
   };
 }
@@ -240,11 +245,67 @@ export async function prepareRecurringFollowOns(
       }
     : parent;
   const pricing = await followOnPricing(admin, bookedParent);
-  const rows = dates.map((date) => ({
-    ...followOnRow(bookedParent, date, pattern),
-    ...pricing.amountsFor(date),
-  }));
-  return { addOns: pricing.addOns, rows };
+  const rows = dates.map((date) => {
+    const { cleaningPence: _cleaning, ...amounts } = pricing.amountsFor(date);
+    void _cleaning;
+    return { ...followOnRow(bookedParent, date, pattern), ...amounts };
+  });
+  return { addOns: pricing.addOns, rows, pricing, bookedParent };
+}
+
+type FollowOnInsert = ReturnType<typeof followOnRow> & ReturnType<typeof followOnSplit> & { amount_total: number };
+
+/**
+ * The second visit of a 2-hour-or-less regular series gets the promotion
+ * kept at checkout: the free hour (with supplies and cleaner pay covering
+ * it) and/or the discount, which comes off the cleaning rate only.
+ */
+export function applyDeferredOffer(
+  parent: ParentBooking,
+  row: FollowOnInsert,
+  addOns: AddOnRow[],
+  offer: DeferredOffer,
+  cleaningPence: number,
+) {
+  const gift = Math.max(0, offer.freeHours);
+  const billed = Number(row.estimated_duration_hours ?? 0);
+  const rowAddOns =
+    gift > 0 && billed > 0
+      ? addOns.map((addOn) =>
+          HOURLY_SUPPLY_ADD_ON_IDS.has(addOn.add_on_id) && addOn.amount != null
+            ? { ...addOn, amount: Math.round((Number(addOn.amount) * (billed + gift)) / billed) }
+            : addOn,
+        )
+      : addOns;
+  const addOnTotal = rowAddOns.reduce((sum, addOn) => sum + Number(addOn.amount ?? 0), 0);
+  const discount = deferredDiscountPence(offer, cleaningPence);
+  const total = Math.max(100, cleaningPence + addOnTotal - discount);
+  const hours = gift > 0 && billed > 0 ? Number((billed + gift).toFixed(2)) : row.estimated_duration_hours;
+  const cleanerHours =
+    gift > 0 && row.cleaner_hours != null ? Number((Number(row.cleaner_hours) + gift).toFixed(2)) : row.cleaner_hours;
+  const split = splitBookingAmount(total, {
+    addOnIds: rowAddOns.map((addOn) => addOn.add_on_id),
+    allocatedCleaners: parent.allocated_cleaners,
+    cleanerHours,
+    estimatedDurationHours: hours,
+    hourlyRatePence: parent.series_cleaner_hourly_rate_pence,
+    serviceType: parent.service_type,
+    standardRatePence: parent.cleaner_standard_rate_pence,
+  });
+  return {
+    addOns: rowAddOns,
+    row: {
+      ...row,
+      ...split,
+      amount_total: total,
+      cleaner_hours: cleanerHours,
+      discount_pence: discount,
+      estimated_duration_hours: hours,
+      offer_free_hours: gift,
+      offer_kind: offer.offerKind,
+      promo_code_id: offer.promoCodeId,
+    },
+  };
 }
 
 async function insertFollowOns(
@@ -253,23 +314,63 @@ async function insertFollowOns(
   dates: string[],
   pattern: ParentBooking["recurrence_pattern"],
 ) {
-  const { addOns, rows } = await prepareRecurringFollowOns(admin, parent, dates, pattern);
-  const { data, error } = await admin.from("bookings").insert(rows).select("id");
-  if (error) throw new Error(error.message);
-  const ids = (data ?? []).map((row) => row.id as string);
-  if (ids.length && addOns.length) {
-    const { error: addOnError } = await admin.from("booking_add_ons").insert(
-      ids.flatMap((booking_id) =>
-        addOns.map((row) => ({
-          add_on_id: row.add_on_id,
-          amount: row.amount,
-          booking_id,
-          label: row.label,
-        })),
-      ),
-    );
+  const { addOns, rows, pricing, bookedParent } = await prepareRecurringFollowOns(admin, parent, dates, pattern);
+  const rowAddOns: AddOnRow[][] = rows.map(() => addOns);
+
+  // A promotion kept from checkout (2-hour-or-less regular cleans) goes on
+  // the first new visit, once. Claim it first so two runs can't both use it.
+  const deferred = parseDeferredOffer(parent.deferred_offer);
+  let claimedOffer = false;
+  if (deferred && !deferred.appliedToBookingId && rows.length) {
+    const { data: claimed } = await admin
+      .from("bookings")
+      .update({ deferred_offer: { ...deferred, appliedToBookingId: "pending" } })
+      .eq("id", parent.id)
+      .is("deferred_offer->>appliedToBookingId", null)
+      .select("id");
+    claimedOffer = Boolean(claimed?.length);
+  }
+  if (claimedOffer && deferred) {
+    const first = rows.reduce((best, row, index) => (row.scheduled_date < rows[best].scheduled_date ? index : best), 0);
+    const applied = applyDeferredOffer(bookedParent, rows[first], addOns, deferred, pricing.amountsFor(rows[first].scheduled_date).cleaningPence);
+    rows[first] = applied.row;
+    rowAddOns[first] = applied.addOns;
+  }
+
+  const releaseClaim = async () => {
+    if (claimedOffer && deferred) {
+      await admin.from("bookings").update({ deferred_offer: { ...deferred, appliedToBookingId: null } }).eq("id", parent.id);
+    }
+  };
+  const { data, error } = await admin.from("bookings").insert(rows).select("id,scheduled_date");
+  if (error) {
+    await releaseClaim();
+    throw new Error(error.message);
+  }
+  const inserted = (data ?? []) as Array<{ id: string; scheduled_date: string }>;
+  const ids = inserted.map((row) => row.id);
+  if (claimedOffer && deferred) {
+    const firstDate = rows.reduce((min, row) => (row.scheduled_date < min ? row.scheduled_date : min), rows[0].scheduled_date);
+    const target = inserted.find((row) => row.scheduled_date === firstDate);
+    await admin
+      .from("bookings")
+      .update({ deferred_offer: { ...deferred, appliedToBookingId: target?.id ?? null } })
+      .eq("id", parent.id);
+  }
+  const addOnsForDate = new Map(rows.map((row, index) => [row.scheduled_date, rowAddOns[index]]));
+  const addOnRowsToInsert = inserted.flatMap((booking) =>
+    (addOnsForDate.get(booking.scheduled_date) ?? addOns).map((row) => ({
+      add_on_id: row.add_on_id,
+      amount: row.amount,
+      booking_id: booking.id,
+      label: row.label,
+    })),
+  );
+  if (ids.length && addOnRowsToInsert.length) {
+    const { error: addOnError } = await admin.from("booking_add_ons").insert(addOnRowsToInsert);
     if (addOnError) {
       const { error: cleanupError } = await admin.from("bookings").delete().in("id", ids);
+      await releaseClaim();
       if (cleanupError) {
         throw new Error(`${addOnError.message}. Could not roll back follow-on visits: ${cleanupError.message}`);
       }
@@ -350,7 +451,7 @@ export async function ensureUpcomingRecurringFollowOns(
 
 /** Columns a follow-on visit copies from its series parent. */
 export const PARENT_BOOKING_COLUMNS =
-  "id,address_id,allocated_cleaners,amount_cleaner,amount_platform,amount_total,cleaner_hours,cleaning_standard,discount_pence,setup_fee_pence,series_cleaner_hourly_rate_pence,cleaner_standard_rate_pence,commercial_spaces,customer_id,estimated_duration_hours,offer_free_hours,pause_ends_on,pause_starts_on,prefer_same_cleaner,preferred_cleaner_id,property_condition,recently_moved,recurrence_pattern,scheduled_date,scheduled_start_time,service_category,service_type,special_attention_areas,special_instructions,stripe_payment_method_id";
+  "id,address_id,allocated_cleaners,amount_cleaner,amount_platform,amount_total,cleaner_hours,cleaning_standard,discount_pence,setup_fee_pence,series_cleaner_hourly_rate_pence,cleaner_standard_rate_pence,deferred_offer,commercial_spaces,customer_id,estimated_duration_hours,offer_free_hours,pause_ends_on,pause_starts_on,prefer_same_cleaner,preferred_cleaner_id,property_condition,recently_moved,recurrence_pattern,scheduled_date,scheduled_start_time,service_category,service_type,special_attention_areas,special_instructions,stripe_payment_method_id";
 
 /** Tops up one series straight away (after a skip or a new frequency). */
 export async function ensureFollowOnForParent(admin: AdminClient, parentId: string) {

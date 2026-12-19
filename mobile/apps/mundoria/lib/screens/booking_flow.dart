@@ -1052,6 +1052,11 @@ class _ReviewStepState extends State<_ReviewStep> {
   int _setupFeePerHour = 375;
   int _offerHours = 0;
   double? _firstVisitHours;
+  // 2-hour regular cleans: the promotion is on the second visit.
+  bool _offerOnSecond = false;
+  int? _secondAmount;
+  int _secondDiscount = 0;
+  int _secondFreeHours = 0;
   String? _quoteError;
   bool _busy = false;
   String? _error;
@@ -1175,6 +1180,10 @@ class _ReviewStepState extends State<_ReviewStep> {
       _offerHours = asInt(quote['offerFreeHours']);
       final visit = quote['firstVisitHours'];
       _firstVisitHours = visit is num ? visit.toDouble() : null;
+      _offerOnSecond = quote['offerOnSecondVisit'] == true;
+      _secondAmount = quote['secondVisitAmount'] == null ? null : asInt(quote['secondVisitAmount']);
+      _secondDiscount = asInt(quote['secondVisitDiscount']);
+      _secondFreeHours = asInt(quote['secondVisitFreeHours']);
       _quoteError = null;
     });
   }
@@ -1204,7 +1213,7 @@ class _ReviewStepState extends State<_ReviewStep> {
     try {
       await _quote();
       if (mounted && code.isNotEmpty) {
-        showMessage(context, _discount > 0 ? 'Code applied: ${money(_discount)} off.' : 'Code saved.');
+        showMessage(context, _discount > 0 ? 'Code applied: ${money(_discount)} off.' : _offerOnSecond && _secondDiscount > 0 ? 'Code applied to your second clean.' : 'Code saved.');
       }
     } on MundoriaApiException catch (error) {
       widget.draft.promo = previous;
@@ -1288,6 +1297,24 @@ class _ReviewStepState extends State<_ReviewStep> {
                   ),
                 ],
               ),
+              if (_offerOnSecond) ...[
+                const SizedBox(height: 12),
+                MInfoBox(
+                  tone: MInfoTone.success,
+                  icon: Icons.card_giftcard_rounded,
+                  title: 'Your offer is on your second clean',
+                  text: '${[
+                    'On 2-hour regular cleans the offer',
+                    if (_secondFreeHours > 0 || _secondDiscount > 0)
+                      '(${[
+                        if (_secondFreeHours > 0) '$_secondFreeHours hour${_secondFreeHours == 1 ? '' : 's'} free',
+                        if (_secondDiscount > 0) '${money(_secondDiscount)} off',
+                      ].join(' + ')})',
+                    'applies to your second clean',
+                    if (_secondAmount != null) 'which will be ${money(_secondAmount!)}',
+                  ].join(' ')}. Your first clean is charged in full.',
+                ),
+              ],
               if (_offerHours > 0) ...[
                 const SizedBox(height: 12),
                 MInfoBox(

@@ -39,6 +39,7 @@ import {
   createBookingSetupIntent,
 } from "@/lib/payments/lifecycle";
 import { claimBookingDraftForUser, getBookingDraftByToken } from "@/lib/bookings/drafts";
+import { deferredOfferFrom, offerMovesToSecondVisit } from "@/lib/bookings/deferred-offer";
 import { promoDiscountPence } from "@/lib/bookings/discounts";
 import { SETUP_FEE_PER_HOUR_PENCE, setupFeePenceFor } from "@/lib/bookings/setup-fee";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -245,15 +246,31 @@ export async function POST(request: Request) {
       },
     },
   );
-  const breakdown = priceWithGift(offer?.freeHours ?? 0);
+  // Regular cleans of 2 hours or less get their promotion on the second
+  // visit; the first is charged in full.
+  const deferOffer = offerMovesToSecondVisit({
+    durationHours: parsed.data.estimatedDurationHours,
+    isRecurring: parsed.data.isRecurring,
+  });
+  const offeredBreakdown = priceWithGift(offer?.freeHours ?? 0);
+  const breakdown = deferOffer ? priceWithGift(0) : offeredBreakdown;
   const baseAmount = breakdown.totalPence;
   // Discounts come off the cleaning rate only, never supplies or extras.
-  const promoDiscount = promo ? promoDiscountPence(promo, breakdown.labourPence) : 0;
-  const percentDiscount = percentOffer ? percentOfferDiscountPence(breakdown.labourPence) : 0;
+  const promoDiscount = promo ? promoDiscountPence(promo, offeredBreakdown.labourPence) : 0;
+  const percentDiscount = percentOffer ? percentOfferDiscountPence(offeredBreakdown.labourPence) : 0;
   // One discount per booking: whichever is bigger.
   const usePercentOffer = percentDiscount > 0 && percentDiscount >= promoDiscount;
   if (usePercentOffer) promo = null;
-  const discount = usePercentOffer ? percentDiscount : promoDiscount;
+  const offerDiscount = usePercentOffer ? percentDiscount : promoDiscount;
+  const deferredOffer = deferOffer
+    ? deferredOfferFrom({
+        freeHours: offer?.freeHours ?? 0,
+        offerKind: freeHourCode ? FREE_HOUR_CODE_OFFER_KIND : offer ? "free_hour" : null,
+        percentOffer: usePercentOffer,
+        promo,
+      })
+    : null;
+  const discount = deferOffer ? 0 : offerDiscount;
   const visitAmount = Math.max(100, baseAmount - discount);
   // The first regular clean at an address pays the setup fee (one-offs never
   // do); discounts never touch it.
@@ -275,13 +292,20 @@ export async function POST(request: Request) {
       promoApplied: freeHourCode || Boolean(promo) || usePercentOffer,
       // Regular cleaning: each later visit (no setup fee, offer or free hour).
       followingAmount: parsed.data.isRecurring
-        ? selectedDates.length || offer
+        ? selectedDates.length || offer || deferredOffer
           ? priceWithGift(0, selectedDates[0]).totalPence
           : baseAmount
         : null,
       // First visit free hour: the cleaner stays this many extra hours on
       // the first visit; the customer pays for the hours they chose.
-      offerFreeHours: offer?.freeHours ?? 0,
+      offerFreeHours: deferOffer ? 0 : (offer?.freeHours ?? 0),
+      // 2 hours or less: the promotion applies to the second visit instead.
+      offerOnSecondVisit: Boolean(deferredOffer),
+      secondVisitAmount: deferredOffer
+        ? Math.max(100, priceWithGift(deferredOffer.freeHours, selectedDates[0]).totalPence - offerDiscount)
+        : null,
+      secondVisitDiscount: deferredOffer ? offerDiscount : 0,
+      secondVisitFreeHours: deferredOffer?.freeHours ?? 0,
       firstVisitHours: breakdown.visitHours,
       percentOffer: usePercentOffer,
       setupFeeHours: setupFeePence > 0 ? breakdown.siteHours : 0,
@@ -318,9 +342,11 @@ export async function POST(request: Request) {
     cleaning_standard: parsed.data.cleaningStandard,
     discount_pence: String(Math.max(0, baseAmount - visitAmount)),
     offer_callback_lead_id: usePercentOffer ? percentOffer!.leadId : (offer?.leadId ?? ""),
-    offer_free_hours: String(offer?.freeHours ?? 0),
-    offer_kind: freeHourCode ? FREE_HOUR_CODE_OFFER_KIND : usePercentOffer ? PERCENT_OFFER_KIND : offer ? "free_hour" : "",
-    promo_code_id: promo?.id ?? "",
+    offer_free_hours: String(deferOffer ? 0 : (offer?.freeHours ?? 0)),
+    offer_kind: deferOffer ? "" : freeHourCode ? FREE_HOUR_CODE_OFFER_KIND : usePercentOffer ? PERCENT_OFFER_KIND : offer ? "free_hour" : "",
+    promo_code_id: deferOffer ? "" : (promo?.id ?? ""),
+    // Applied to the second visit when it is created.
+    deferred_offer: deferredOffer ? JSON.stringify(deferredOffer) : "",
     ...(selectedDates.length ? { custom_visit_dates: selectedDates.join(",") } : {}),
     scheduled_date: parsed.data.scheduledDate,
     scheduled_time: parsed.data.scheduledTime,

@@ -67,6 +67,8 @@ type BasketProps = {
   setupFeePerHourPence?: number;
   /** Regular cleaning: price of each later visit (no setup fee or first-visit offer). */
   followingAmount?: number | null;
+  /** Short regular cleans: the promotion lands on the second visit, priced here. */
+  secondVisit?: { amount: number; note: string } | null;
   /** Checkout: fold the Cleaning section to its price summary. */
   collapseCleaning?: boolean;
   serviceLabel: string | null;
@@ -224,6 +226,7 @@ function BasketPanel({
   setupFeePence = 0,
   setupFeePerHourPence = 0,
   followingAmount = null,
+  secondVisit = null,
   collapseCleaning = false,
   scheduledDate,
   scheduledTime,
@@ -507,10 +510,21 @@ function BasketPanel({
                 {cleaningTotalLabel}
               </span>
             </div>
+            {secondVisit && secondVisit.amount > 0 ? (
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="min-w-0 font-semibold text-[#1c133b]">
+                  Second session total
+                  <span className="font-normal text-[#5a5470]"> ({secondVisit.note})</span>
+                </span>
+                <span className="shrink-0 font-semibold tabular-nums text-[#1c133b]">
+                  {formatMoney(secondVisit.amount)}
+                </span>
+              </div>
+            ) : null}
             {followingAmount != null && followingAmount > 0 ? (
               <div className="flex items-baseline justify-between gap-3">
                 <span className="min-w-0 font-semibold text-[#1c133b]">
-                  {hasChosenDates ? "Next visit estimate" : "Following sessions total"}
+                  {secondVisit && secondVisit.amount > 0 ? "Sessions after that" : hasChosenDates ? "Next visit estimate" : "Following sessions total"}
                 </span>
                 <span className="shrink-0 font-semibold tabular-nums text-[#1c133b]">
                   {formatMoney(followingAmount)}

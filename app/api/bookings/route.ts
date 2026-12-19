@@ -25,6 +25,7 @@ import {
   SERVICE_ADD_ONS,
   serviceDefinition,
 } from "@/lib/customer/services";
+import { offerMovesToSecondVisit, parseDeferredOffer } from "@/lib/bookings/deferred-offer";
 import { createRecurringFollowOnBookings } from "@/lib/bookings/recurring";
 import { completeBookingDraft, getBookingDraftByToken } from "@/lib/bookings/drafts";
 import {
@@ -265,6 +266,29 @@ export async function POST(request: Request) {
 
   const metadataOfferHours = Number(metadata.offer_free_hours ?? 0);
   const metadataWorkHours = Number(metadata.work_hours ?? 0);
+  // 2 hours or less on a regular clean: checkout kept the promotion for the
+  // second visit; this first visit is charged in full.
+  const deferOffer = offerMovesToSecondVisit({
+    durationHours: parsed.data.estimatedDurationHours,
+    isRecurring: parsed.data.isRecurring,
+  });
+  const deferredOffer = deferOffer ? parseDeferredOffer(metadata.deferred_offer) : null;
+  if (deferredOffer?.offerKind === FREE_HOUR_CODE_OFFER_KIND) {
+    if (process.env.VERCEL_ENV === "preview") {
+      return NextResponse.json({ error: FREE_HOUR_PREVIEW_MESSAGE }, { status: 409 });
+    }
+    const issue = await freeHourCodeIssue(admin, user.id, {
+      durationHours: parsed.data.estimatedDurationHours,
+      customRecurrenceDates: selectedDates,
+      isRecurring: parsed.data.isRecurring,
+      recurrencePattern: parsed.data.recurrencePattern,
+      serviceType: parsed.data.serviceType,
+    });
+    if (issue) {
+      const reused = await reuseConfirmedBooking();
+      return reused ?? NextResponse.json({ error: issue }, { status: 400 });
+    }
+  }
   if (metadata.offer_kind === FREE_HOUR_CODE_OFFER_KIND) {
     if (process.env.VERCEL_ENV === "preview") {
       return NextResponse.json({ error: FREE_HOUR_PREVIEW_MESSAGE }, { status: 409 });
@@ -293,8 +317,9 @@ export async function POST(request: Request) {
   let estimatedDurationHours = parsed.data.estimatedDurationHours;
   // 20% off the first clean was applied at checkout; it replaces the free hour.
   const percentOfferApplied = metadata.offer_kind === PERCENT_OFFER_KIND;
-  if (percentOfferApplied || !parsed.data.isRecurring) {
-    // The free hour is for regular cleaning only, never one-off visits.
+  if (percentOfferApplied || !parsed.data.isRecurring || deferOffer) {
+    // The free hour is for regular cleaning only, never one-off visits, and
+    // on a clean of 2 hours or less it belongs to the second visit.
     offerFreeHours = 0;
   } else if (offerFreeHours > 0 && Number.isFinite(metadataWorkHours) && metadataWorkHours > 0) {
     estimatedDurationHours = metadataWorkHours;
@@ -348,6 +373,7 @@ export async function POST(request: Request) {
       customer_id: user.id,
       estimated_duration_hours: estimatedDurationHours,
       offer_free_hours: offerFreeHours,
+      deferred_offer: deferredOffer,
       is_recurring: parsed.data.isRecurring,
       payment_status: "unpaid",
       promo_code_id: metadata.promo_code_id || null,
@@ -489,7 +515,7 @@ export async function POST(request: Request) {
     }
   }
 
-  if (offerLeadId && (offerFreeHours > 0 || percentOfferApplied)) {
+  if (offerLeadId && (offerFreeHours > 0 || percentOfferApplied || deferredOffer)) {
     await stampFirstVisitOfferLead({
       admin,
       bookingId: booking.id,
@@ -505,17 +531,19 @@ export async function POST(request: Request) {
     user_id: user.id,
   });
 
-  if (metadata.promo_code_id) {
+  // A code kept for the second visit is used now, at checkout.
+  const usedPromoId = metadata.promo_code_id || deferredOffer?.promoCodeId || "";
+  if (usedPromoId) {
     const { data: promo } = await admin
       .from("promo_codes")
       .select("uses_count")
-      .eq("id", metadata.promo_code_id)
+      .eq("id", usedPromoId)
       .single();
     if (promo) {
       await admin
         .from("promo_codes")
         .update({ uses_count: promo.uses_count + 1 })
-        .eq("id", metadata.promo_code_id);
+        .eq("id", usedPromoId);
     }
   }
 

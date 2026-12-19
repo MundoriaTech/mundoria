@@ -2,6 +2,7 @@ import { getRequestUser } from "@/lib/supabase/request-client";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
+import { offerMovesToSecondVisit } from "@/lib/bookings/deferred-offer";
 import { customVisitDateIssue } from "@/lib/bookings/custom-visit-dates";
 import { FIRST_VISIT_OFFER_FREE_HOURS, isFreeHourPromoCode } from "@/lib/bookings/first-visit-offer";
 import { promoDiscountPence } from "@/lib/bookings/discounts";
@@ -64,7 +65,9 @@ export async function POST(request: Request) {
     if (issue) return NextResponse.json({ error: issue }, { status: 400 });
     return NextResponse.json({
       freeHours: FIRST_VISIT_OFFER_FREE_HOURS,
-      message: "One free hour added to your first clean.",
+      message: offerMovesToSecondVisit({ durationHours: estimatedDurationHours, isRecurring })
+        ? "One free hour added to your second clean."
+        : "One free hour added to your first clean.",
     });
   }
 
@@ -144,6 +147,11 @@ export async function POST(request: Request) {
   return NextResponse.json({
     amount: Math.max(100, baseAmount - discount),
     discount,
-    message: "Promo or referral code applied.",
+    message: offerMovesToSecondVisit({
+      durationHours: parsed.data.estimatedDurationHours,
+      isRecurring: parsed.data.isRecurring,
+    })
+      ? "Code applied to your second clean."
+      : "Promo or referral code applied.",
   });
 }

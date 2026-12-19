@@ -2,6 +2,7 @@
 
 import { RoomCountStepper } from "@/components/customer/room-count-stepper";
 
+import { offerMovesToSecondVisit } from "@/lib/bookings/deferred-offer";
 import {
   CardElement,
   Elements,
@@ -644,6 +645,12 @@ export function BookingWizard({
     )
       ? FIRST_VISIT_OFFER_FREE_HOURS
       : 0;
+  // Regular cleans of 2 hours or less: every promotion moves to the second visit.
+  const offerDeferred = offerMovesToSecondVisit({
+    durationHours: draft.estimatedDurationHours,
+    isRecurring: draft.isRecurring,
+  });
+  const firstVisitGiftHours = offerDeferred ? 0 : appliedOfferHours;
   const pickedDates = customVisitDates(draft);
   const showChosenDates = pickedDates.length > 0;
   const breakdownWithGift = (offerFreeHours: number, date = draft.scheduledDate) =>
@@ -673,11 +680,15 @@ export function BookingWizard({
           },
         )
       : null;
-  const priceBreakdown = breakdownWithGift(appliedOfferHours);
+  const priceBreakdown = breakdownWithGift(firstVisitGiftHours);
   // Later visits in a regular series: no free hour, so no supplies for it.
   const followingBreakdown = showChosenDates
     ? breakdownWithGift(0, pickedDates[0])
-    : appliedOfferHours > 0 ? breakdownWithGift(0) : priceBreakdown;
+    : firstVisitGiftHours > 0 ? breakdownWithGift(0) : priceBreakdown;
+  // The visit that gets a deferred promotion (with its free hour, if any).
+  const secondVisitBreakdown = offerDeferred
+    ? breakdownWithGift(appliedOfferHours, showChosenDates ? pickedDates[0] : draft.scheduledDate)
+    : null;
   const chosenVisitEstimates = pickedDates.map(date => ({
     date,
     amount: draft.scheduledTime ? breakdownWithGift(0, date)?.totalPence ?? null : null,
@@ -2036,14 +2047,45 @@ export function BookingWizard({
 
   // One discount per booking, whichever is bigger (same rule as checkout).
   // Off the cleaning rate only, never supplies or extras.
-  const percentOfferPence =
+  const offerPercentPence =
     !appliedFreeHourCode && percentOfferOff > 0 && estimatedAmount > 0
-      ? Math.round(((priceBreakdown?.labourPence ?? estimatedAmount) * percentOfferOff) / 100)
+      ? Math.round(
+          ((secondVisitBreakdown?.labourPence ?? priceBreakdown?.labourPence ?? estimatedAmount) *
+            percentOfferOff) /
+            100,
+        )
       : 0;
-  const percentOfferWins =
-    percentOfferPence > 0 &&
-    (promoAmount == null || estimatedAmount - percentOfferPence <= promoAmount);
-  const visitAmount = percentOfferWins
+  const offerPromoPence =
+    promoAmount != null && estimatedAmount > promoAmount ? estimatedAmount - promoAmount : 0;
+  const offerPercentWins =
+    offerPercentPence > 0 &&
+    (promoAmount == null || estimatedAmount - offerPercentPence <= promoAmount);
+  // Short regular cleans: nothing comes off the first visit.
+  const percentOfferPence = offerDeferred ? 0 : offerPercentPence;
+  const percentOfferWins = !offerDeferred && offerPercentWins;
+  const secondVisitDiscountPence = offerPercentWins ? offerPercentPence : offerPromoPence;
+  const secondVisitOffer =
+    offerDeferred && secondVisitBreakdown && estimatedAmount > 0 &&
+    (appliedOfferHours > 0 || secondVisitDiscountPence > 0)
+      ? {
+          amount: Math.max(100, secondVisitBreakdown.totalPence - secondVisitDiscountPence),
+          note: [
+            appliedOfferHours > 0
+              ? `${appliedOfferHours} hour${appliedOfferHours === 1 ? "" : "s"} free`
+              : null,
+            secondVisitDiscountPence > 0
+              ? offerPercentWins
+                ? `${percentOfferOff}% off the cleaning`
+                : `promo ${formatMoney(secondVisitDiscountPence)} off`
+              : null,
+          ]
+            .filter(Boolean)
+            .join(" + "),
+        }
+      : null;
+  const visitAmount = offerDeferred
+    ? estimatedAmount
+    : percentOfferWins
     ? Math.max(100, estimatedAmount - percentOfferPence)
     : (promoAmount ?? estimatedAmount);
   // The setup fee (£3.75 per hour on site) sits on top of the visit price;
@@ -2100,14 +2142,16 @@ export function BookingWizard({
     displayHourlyRatePence != null
       ? formatHourlyRate(displayHourlyRatePence)
       : null;
-  const promoDiscountPence = percentOfferWins
+  const promoDiscountPence = offerDeferred
+    ? 0
+    : percentOfferWins
     ? percentOfferPence
     : promoAmount != null && estimatedAmount > promoAmount
       ? estimatedAmount - promoAmount
       : 0;
   const addOnLines = priceBreakdown
     ? [
-        ...(appliedOfferHours > 0
+        ...(firstVisitGiftHours > 0
           ? [
               {
                 amount: 0,
@@ -2167,14 +2211,14 @@ export function BookingWizard({
   const durationHoursForBasket =
     draft.serviceType === "office" && priceBreakdown
       ? priceBreakdown.visitHours
-      : appliedOfferHours > 0 && priceBreakdown
+      : firstVisitGiftHours > 0 && priceBreakdown
         ? priceBreakdown.visitHours
         : (draft.estimatedDurationHours ?? priceBreakdown?.visitHours ?? null);
   const durationHint =
     draft.serviceType === "office" && priceBreakdown
       ? `${priceBreakdown.billableHours.toFixed(1).replace(/\.0$/, "")} cleaner-hours`
-      : appliedOfferHours > 0
-        ? `includes ${appliedOfferHours} hour free`
+      : firstVisitGiftHours > 0
+        ? `includes ${firstVisitGiftHours} hour free`
       : priceBreakdown?.scheduleLabel ??
         (draft.scheduledDate && draft.scheduledTime
           ? schedulePriceLabel(
@@ -2223,6 +2267,7 @@ export function BookingWizard({
       draft.isRecurring && followingBreakdown && estimatedAmount > 0
         ? followingBreakdown.totalPence
         : null,
+    secondVisit: secondVisitOffer,
     scheduledTime: draft.scheduledTime,
     serviceLabel: service
       ? draft.serviceType === "office"
@@ -2497,7 +2542,8 @@ export function BookingWizard({
                   allowCustomDates={preparedResume}
                   amountPence={Math.max(0, displayAmount)}
                   customerFirstName={customerFirstName}
-                  firstVisitOfferHours={appliedOfferHours}
+                  firstVisitOfferHours={firstVisitGiftHours}
+                  secondVisitOffer={secondVisitOffer}
                   promoValidationRequired={freeHourCodeNeedsValidation}
                   draft={{
                     ...draft,
@@ -4131,7 +4177,8 @@ function FrequencySection({
       {freeHourOffer && allowsOneOff ? (
         <p className="mt-3 rounded-xl bg-[#f8f5ff] px-4 py-3 text-sm leading-6 text-[#1c133b]">
           Choose a regular schedule or pick custom dates for your future visits.
-          Your first visit includes one free hour with the offer.
+          The offer gives one free hour on your first visit, or on your second
+          visit if each clean is 2 hours.
         </p>
       ) : null}
       <div className="mt-8 grid gap-3">
@@ -4619,6 +4666,7 @@ function CheckoutStep({
   amountPence,
   customerFirstName = null,
   firstVisitOfferHours = 0,
+  secondVisitOffer = null,
   draft,
   draftResumeToken = null,
   onAddressPersisted,
@@ -4634,6 +4682,8 @@ function CheckoutStep({
   amountPence: number;
   customerFirstName?: string | null;
   firstVisitOfferHours?: number;
+  /** Short regular cleans: the promotion and the price of the visit that gets it. */
+  secondVisitOffer?: { amount: number; note: string } | null;
   draft: BookingDraft & {
     cleaningStandard: CleaningStandard;
     serviceType: ServiceType;
@@ -5209,6 +5259,13 @@ function CheckoutStep({
           ? `Ready to book your clean, ${firstName}?`
           : "Ready to book your clean?"}
       </h2>
+      {secondVisitOffer ? (
+        <p className="mt-3 text-sm leading-6 text-[#5a5470]">
+          On 2-hour regular cleans your offer ({secondVisitOffer.note}) applies
+          to your second clean, which will be {formatMoney(secondVisitOffer.amount)}.
+          Your first clean is charged in full.
+        </p>
+      ) : null}
       {firstVisitOfferHours > 0 ? (
         <p className="mt-3 text-sm leading-6 text-[#5a5470]">
           Your first visit includes {firstVisitOfferHours} extra hour free. You
