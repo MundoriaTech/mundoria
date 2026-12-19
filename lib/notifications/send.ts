@@ -3,8 +3,50 @@ import twilio from "twilio";
 import { composeAdminAlertEmail } from "@/lib/email/admin-alert";
 import { logDelivery } from "@/lib/email/log";
 import { sendBrandedEmail } from "@/lib/email/send-email";
+import { pushApps, pushExternalId, type PushApp } from "@/lib/notifications/push-identity";
 import { createAdminClient } from "@/lib/supabase/admin";
 
+type OneSignalResult = { appId: string; error?: string; id?: string };
+
+async function postToOneSignal(
+  app: PushApp,
+  target: Record<string, unknown>,
+  message: { body: string; data?: Record<string, unknown>; title: string },
+): Promise<OneSignalResult> {
+  const response = await fetch("https://api.onesignal.com/notifications", {
+    body: JSON.stringify({
+      app_id: app.appId,
+      contents: { en: message.body },
+      data: message.data,
+      headings: { en: message.title },
+      ...target,
+    }),
+    headers: {
+      Authorization: `Key ${app.key}`,
+      "Content-Type": "application/json",
+    },
+    method: "POST",
+  });
+  const payload = (await response.json().catch(() => ({}))) as {
+    errors?: unknown;
+    id?: string;
+  };
+  // OneSignal answers 200 with an empty id when none of the person's devices
+  // are in this app; that is not a failure.
+  if (response.ok && payload.id) return { appId: app.appId, id: payload.id };
+  return {
+    appId: app.appId,
+    error: response.ok
+      ? "No subscribed device"
+      : JSON.stringify(payload.errors ?? payload).slice(0, 500),
+  };
+}
+
+/**
+ * Sends a push to every device a person is signed in on (phone apps and the
+ * website). `playerId` only marks that the person has enrolled a device; the
+ * devices themselves are found through the signed push id.
+ */
 export async function sendOneSignalNotification({
   body,
   data,
@@ -18,11 +60,8 @@ export async function sendOneSignalNotification({
   title: string;
   userId?: string | null;
 }) {
-  if (
-    !playerId ||
-    !process.env.ONESIGNAL_APP_ID ||
-    !process.env.ONESIGNAL_REST_API_KEY
-  ) {
+  const apps = pushApps();
+  if (!playerId || apps.length === 0) {
     await logDelivery({
       channel: "push",
       data,
@@ -35,47 +74,52 @@ export async function sendOneSignalNotification({
     return false;
   }
 
+  const externalId = userId ? pushExternalId(userId) : null;
+  // Older senders without a user id reach the one device they enrolled.
+  const target = externalId
+    ? { include_aliases: { external_id: [externalId] }, target_channel: "push" }
+    : { include_subscription_ids: [playerId] };
+
   try {
-    const response = await fetch("https://api.onesignal.com/notifications", {
-      body: JSON.stringify({
-        app_id: process.env.ONESIGNAL_APP_ID,
-        contents: { en: body },
-        data,
-        headings: { en: title },
-        include_player_ids: [playerId],
-      }),
-      headers: {
-        Authorization: `Key ${process.env.ONESIGNAL_REST_API_KEY}`,
-        "Content-Type": "application/json",
-      },
-      method: "POST",
-    });
-    const payload = (await response.json().catch(() => ({}))) as {
-      errors?: unknown;
-      id?: string;
-    };
-    if (!response.ok) {
+    const results = await Promise.all(
+      apps.map((app) =>
+        postToOneSignal(app, target, { body, data, title }).catch(
+          (error): OneSignalResult => ({
+            appId: app.appId,
+            error:
+              error instanceof Error ? error.message : "OneSignal request failed",
+          }),
+        ),
+      ),
+    );
+    const sent = results.find((result) => result.id);
+    if (sent) {
       await logDelivery({
         channel: "push",
         data,
-        error: JSON.stringify(payload.errors ?? payload).slice(0, 500),
-        status: "failed",
+        providerMessageId: results
+          .filter((result) => result.id)
+          .map((result) => result.id)
+          .join(","),
+        status: "sent",
         subject: title,
         template: "push.onesignal",
         userId,
       });
-      return false;
+      return true;
     }
+    const errors = results.map((result) => result.error ?? "").filter(Boolean);
+    const onlyMissing = errors.every((error) => error === "No subscribed device");
     await logDelivery({
       channel: "push",
       data,
-      providerMessageId: payload.id ?? null,
-      status: "sent",
+      error: onlyMissing ? "No subscribed device" : errors.join(" | ").slice(0, 500),
+      status: onlyMissing ? "skipped" : "failed",
       subject: title,
       template: "push.onesignal",
       userId,
     });
-    return true;
+    return false;
   } catch (error) {
     await logDelivery({
       channel: "push",

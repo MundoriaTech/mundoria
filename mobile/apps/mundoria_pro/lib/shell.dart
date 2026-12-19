@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mundoria_core/mundoria_core.dart';
 
+import 'job_page.dart';
 import 'pages.dart';
 import 'pro_flow.dart';
 
@@ -20,6 +21,50 @@ class CleanerShell extends StatefulWidget {
 
 class _CleanerShellState extends State<CleanerShell> {
   int _index = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    pushTapped.addListener(_openPush);
+    // A tap that opened the app arrived before this screen existed.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _openPush());
+  }
+
+  @override
+  void dispose() {
+    pushTapped.removeListener(_openPush);
+    super.dispose();
+  }
+
+  static final _uuid = RegExp(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}', caseSensitive: false);
+
+  /// Opens what a tapped push is about: the job when it names one the
+  /// cleaner can see, Earnings for payout news, otherwise Home (job offers).
+  Future<void> _openPush() async {
+    final data = pushTapped.value;
+    if (data == null || !mounted) return;
+    pushTapped.value = null;
+    String text(String key) => data[key] is String ? data[key] as String : '';
+    final link = [text('href'), text('actionUrl'), text('link'), text('url')].firstWhere((v) => v.isNotEmpty, orElse: () => '');
+    final bookingId = text('booking_id').isNotEmpty
+        ? text('booking_id')
+        : text('bookingId').isNotEmpty
+            ? text('bookingId')
+            : _uuid.firstMatch(link)?.group(0);
+    if (bookingId != null) {
+      Visit? visit;
+      try {
+        visit = await widget.session.visitById(bookingId);
+      } catch (_) {}
+      if (!mounted) return;
+      if (visit != null) {
+        openCleanerJob(context, widget.session, visit);
+        return;
+      }
+    }
+    final payout = RegExp('payout|earning|dashboard|stripe').hasMatch(link);
+    setState(() => _index = payout ? 3 : 0);
+  }
 
   @override
   Widget build(BuildContext context) {

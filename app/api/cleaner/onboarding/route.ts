@@ -810,6 +810,7 @@ export async function POST(request: Request) {
         data: { application_reference: applicationReference },
         playerId: (pushProfile?.onesignal_player_id as string | null) ?? null,
         title: "Application submitted",
+        userId: user.id,
       });
     }
   } catch (pushError) {

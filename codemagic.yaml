@@ -5,7 +5,8 @@
 # One-time setup in Codemagic (see mobile/CODEMAGIC.md):
 #   - App Store Connect API key integration named "Mundoria ASC"
 #   - Environment group "mundoria_app" with SUPABASE_URL, SUPABASE_ANON_KEY,
-#     STRIPE_PUBLISHABLE_KEY, ONESIGNAL_APP_ID
+#     STRIPE_PUBLISHABLE_KEY, ONESIGNAL_APP_ID (customer app), ONESIGNAL_PRO_APP_ID
+#     (Mundoria Pro)
 
 definitions:
   ios_environment: &ios_environment
@@ -20,7 +21,7 @@ definitions:
       name: Check build variables
       script: |
         set -e
-        for name in SUPABASE_URL SUPABASE_ANON_KEY STRIPE_PUBLISHABLE_KEY ONESIGNAL_APP_ID; do
+        for name in SUPABASE_URL SUPABASE_ANON_KEY STRIPE_PUBLISHABLE_KEY "$PUSH_APP_VAR"; do
           if [ -z "$(printenv "$name")" ]; then
             echo "Missing $name. Add it to the mundoria_app environment group." >&2
             exit 1
@@ -46,7 +47,7 @@ definitions:
           --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY" \
           --dart-define=API_BASE="$API_BASE" \
           --dart-define=STRIPE_PUBLISHABLE_KEY="$STRIPE_PUBLISHABLE_KEY" \
-          --dart-define=ONESIGNAL_APP_ID="$ONESIGNAL_APP_ID"
+          --dart-define=ONESIGNAL_APP_ID="$(printenv "$PUSH_APP_VAR")"
 
   publishing: &testflight
     app_store_connect:
@@ -65,6 +66,7 @@ workflows:
       vars:
         APP_DIR: mobile/apps/mundoria
         API_BASE: https://www.mundoria.co.uk
+        PUSH_APP_VAR: ONESIGNAL_APP_ID
       ios_signing:
         distribution_type: app_store
         bundle_identifier: uk.co.mundoria.app
@@ -89,6 +91,7 @@ workflows:
       vars:
         APP_DIR: mobile/apps/mundoria_pro
         API_BASE: https://www.mundoria.co.uk
+        PUSH_APP_VAR: ONESIGNAL_PRO_APP_ID
       ios_signing:
         distribution_type: app_store
         bundle_identifier: uk.co.mundoria.pro

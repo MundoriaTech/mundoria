@@ -269,6 +269,14 @@ export async function loadSystemHealth(): Promise<SystemHealthSnapshot> {
       ok: envPresent("ONESIGNAL_APP_ID", "ONESIGNAL_REST_API_KEY"),
     },
     {
+      detail: envPresent("ONESIGNAL_PRO_APP_ID", "ONESIGNAL_PRO_REST_API_KEY")
+        ? "Mundoria Pro app configured"
+        : "Cleaner app push not set up (ONESIGNAL_PRO_APP_ID, ONESIGNAL_PRO_REST_API_KEY)",
+      id: "onesignal-pro",
+      label: "OneSignal (Mundoria Pro)",
+      ok: envPresent("ONESIGNAL_PRO_APP_ID", "ONESIGNAL_PRO_REST_API_KEY"),
+    },
+    {
       detail: envPresent("GEOAPIFY_API_KEY")
         ? "API key set"
         : "GEOAPIFY_API_KEY missing",

@@ -5,6 +5,8 @@
         android:label="Mundoria"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
+        <!-- Push notifications: Mundoria purple behind the white mark icon. -->
+        <meta-data android:name="com.onesignal.NotificationAccentColor.DEFAULT" android:value="FF554197" />
         <meta-data android:name="com.google.android.gms.wallet.api.enabled" android:value="true" />
         <activity
             android:name=".MainActivity"

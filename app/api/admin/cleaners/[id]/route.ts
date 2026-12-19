@@ -424,6 +424,7 @@ export async function POST(
         data: { action },
         playerId: (recipient?.onesignal_player_id as string | null) ?? null,
         title: notificationTitle,
+        userId: params.id,
       });
     }
 

@@ -10,6 +10,8 @@ declare global {
 
 type OneSignalAPI = {
   init: (options: Record<string, unknown>) => Promise<void>;
+  login?: (externalId: string) => Promise<void>;
+  logout?: () => Promise<void>;
   Notifications?: {
     permissionNative?: string;
     requestPermission?: () => Promise<boolean>;
@@ -43,14 +45,18 @@ export function OneSignalEnroll() {
         });
         await OneSignal.Notifications?.requestPermission?.();
         await OneSignal.User?.PushSubscription?.optIn?.();
-        const playerId = OneSignal.User?.PushSubscription?.id;
-        if (playerId) {
-          await fetch("/api/profile/onesignal", {
-            body: JSON.stringify({ playerId }),
-            headers: { "Content-Type": "application/json" },
-            method: "POST",
-          });
-        }
+        const playerId = OneSignal.User?.PushSubscription?.id ?? undefined;
+        // The server returns the signed push id this browser signs in with,
+        // so pushes reach every device the person uses.
+        const response = await fetch("/api/profile/onesignal", {
+          body: JSON.stringify(playerId ? { playerId } : {}),
+          headers: { "Content-Type": "application/json" },
+          method: "POST",
+        });
+        const { externalId } = (await response.json().catch(() => ({}))) as {
+          externalId?: string | null;
+        };
+        if (externalId) await OneSignal.login?.(externalId);
       } catch {
         // Push enroll is best-effort, never block the shell.
       }
@@ -67,4 +73,16 @@ export function OneSignalEnroll() {
   }, []);
 
   return null;
+}
+
+/** Stops this browser getting the signed-out person's pushes. */
+export function oneSignalLogout() {
+  if (typeof window === "undefined" || !window.OneSignalDeferred) return;
+  window.OneSignalDeferred.push(async (OneSignal) => {
+    try {
+      await OneSignal.logout?.();
+    } catch {
+      // Best-effort.
+    }
+  });
 }

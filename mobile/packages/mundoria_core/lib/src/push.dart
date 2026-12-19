@@ -28,7 +28,9 @@ Future<bool> requestPushPermission() async {
 /// example `booking_id`). The app opens the matching screen and clears it.
 final ValueNotifier<Map<String, dynamic>?> pushTapped = ValueNotifier(null);
 
-/// Registers this device with OneSignal when the app id was baked into the build.
+/// Registers this device with OneSignal when the app id was baked into the
+/// build, and signs it in with the person's signed push id from the server,
+/// so pushes reach every phone they use and stop when they sign out.
 Future<void> registerPush(MundoriaSession session) async {
   const appId = MundoriaConfig.oneSignalAppId;
   if (appId.isEmpty || session.profile == null) return;
@@ -41,20 +43,37 @@ Future<void> registerPush(MundoriaSession session) async {
     });
     OneSignal.User.pushSubscription.addObserver((state) {
       final id = state.current.id;
-      if (id == null) return;
-      _savePlayer(session, id);
+      if (id == null || _session?.profile == null) return;
+      _enrol(_session!, id);
     });
   }
+  _session = session;
   if (askForPushOnSignIn) await OneSignal.Notifications.requestPermission(true);
-  final current = OneSignal.User.pushSubscription.id;
-  if (current != null) await _savePlayer(session, current);
+  await _enrol(session, OneSignal.User.pushSubscription.id);
 }
 
-Future<void> _savePlayer(MundoriaSession session, String playerId) async {
-  if (playerId.length < 8) return;
+/// Stops this device getting the signed-out person's pushes.
+Future<void> unregisterPush() async {
+  _session = null;
+  _signedInAs = null;
+  if (!_started) return;
   try {
-    await MundoriaApi(session).post('/api/profile/onesignal', {
-      'playerId': playerId,
+    await OneSignal.logout();
+  } catch (_) {}
+}
+
+MundoriaSession? _session;
+String? _signedInAs;
+
+Future<void> _enrol(MundoriaSession session, String? playerId) async {
+  try {
+    final response = await MundoriaApi(session).post('/api/profile/onesignal', {
+      if (playerId != null && playerId.length >= 8) 'playerId': playerId,
     });
+    final externalId = response is Map ? response['externalId'] : null;
+    if (externalId is String && externalId.isNotEmpty && externalId != _signedInAs) {
+      await OneSignal.login(externalId);
+      _signedInAs = externalId;
+    }
   } catch (_) {}
 }

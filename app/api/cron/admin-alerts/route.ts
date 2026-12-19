@@ -28,7 +28,7 @@ export async function GET(request: Request) {
         .limit(50),
       admin
         .from("profiles")
-        .select("email,onesignal_player_id,notification_preferences")
+        .select("id,email,onesignal_player_id,notification_preferences")
         .eq("role", "admin"),
     ]);
     for (const alert of queue ?? []) {
@@ -43,6 +43,7 @@ export async function GET(request: Request) {
             data: alert.data,
             playerId: recipient.onesignal_player_id,
             title: alert.title,
+            userId: recipient.id,
           });
         }
         if (preferences.email !== false && process.env.RESEND_API_KEY) {

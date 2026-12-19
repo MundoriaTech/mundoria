@@ -39,11 +39,15 @@ workflow and `master`). Each build points at the live site and live Stripe.
    - `SUPABASE_URL` (= `NEXT_PUBLIC_SUPABASE_URL`)
    - `SUPABASE_ANON_KEY` (= `NEXT_PUBLIC_SUPABASE_ANON_KEY`)
    - `STRIPE_PUBLISHABLE_KEY` (= `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`)
-   - `ONESIGNAL_APP_ID` (= `NEXT_PUBLIC_ONESIGNAL_APP_ID`)
+   - `ONESIGNAL_APP_ID` (= `NEXT_PUBLIC_ONESIGNAL_APP_ID`, the "Mundoria" OneSignal app)
+   - `ONESIGNAL_PRO_APP_ID` (= `ONESIGNAL_PRO_APP_ID` in Vercel, the "Mundoria Pro" OneSignal app)
 
 ### OneSignal (for iPhone push)
-Settings → Push & In-App → Apple iOS (APNs) → upload a `.p8` APNs key
-(Apple Developer → Keys → + → Apple Push Notifications service).
+There are two OneSignal apps because Apple ties push to one app bundle:
+**Mundoria** (`uk.co.mundoria.app`, plus the website) and **Mundoria Pro**
+(`uk.co.mundoria.pro`). In each: Settings → Push & In-App → Apple iOS (APNs) →
+upload the same `.p8` APNs key (Apple Developer → Keys → + → Apple Push
+Notifications service) with that app's bundle ID.
 
 ## After a build
 The build appears in App Store Connect → TestFlight after Apple finishes processing it,

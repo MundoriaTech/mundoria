@@ -26,7 +26,7 @@ import {
 import { useDialogFocus } from "@/hooks/use-dialog-focus";
 import { CommandScope, CommandMenuTrigger } from "@/components/shared/command-menu";
 import { NotificationBell } from "@/components/shared/notification-bell";
-import { OneSignalEnroll } from "@/components/shared/onesignal-enroll";
+import { OneSignalEnroll, oneSignalLogout } from "@/components/shared/onesignal-enroll";
 import { trackCrmEvent } from "@/lib/analytics/crm-events";
 import { createBrowserClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
@@ -257,6 +257,7 @@ export function CustomerShell({
       action: "sign_out",
       customer_id: profile.id,
     });
+    oneSignalLogout();
     await createBrowserClient().auth.signOut();
     clearPersonalBrowserData();
     router.replace("/login");

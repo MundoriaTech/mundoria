@@ -6,6 +6,8 @@
         android:label="Mundoria Pro"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
+        <!-- Push notifications: Mundoria purple behind the white mark icon. -->
+        <meta-data android:name="com.onesignal.NotificationAccentColor.DEFAULT" android:value="FF554197" />
         <activity
             android:name=".MainActivity"
             android:exported="true"

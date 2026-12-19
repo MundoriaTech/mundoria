@@ -53,6 +53,7 @@ class MundoriaSession extends ChangeNotifier {
       if (user == null) {
         profile = null;
         notifyListeners();
+        await unregisterPush();
         return;
       }
       final loaded = await _loadProfile(user.id);
@@ -195,7 +196,10 @@ class MundoriaSession extends ChangeNotifier {
     return List.generate(length, (_) => chars[random.nextInt(chars.length)]).join();
   }
 
-  Future<void> signOut() => client.auth.signOut();
+  Future<void> signOut() async {
+    await unregisterPush();
+    await client.auth.signOut();
+  }
 
   Future<List<Visit>> customerVisits() {
     return _visits(column: 'customer_id', amountKey: 'amount_total');

@@ -137,6 +137,7 @@ export async function POST(request: Request) {
       data: { booking_id: parsed.data.bookingId },
       playerId: receiver?.onesignal_player_id ?? null,
       title: `New message from ${sender?.full_name ?? "Mundoria"}`,
+      userId: receiverId,
     });
   }
 

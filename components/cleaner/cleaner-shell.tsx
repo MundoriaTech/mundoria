@@ -30,7 +30,7 @@ import {
 import { useDialogFocus } from "@/hooks/use-dialog-focus";
 import { CommandScope, CommandMenuTrigger } from "@/components/shared/command-menu";
 import { NotificationBell } from "@/components/shared/notification-bell";
-import { OneSignalEnroll } from "@/components/shared/onesignal-enroll";
+import { OneSignalEnroll, oneSignalLogout } from "@/components/shared/onesignal-enroll";
 import { clearPersonalBrowserData } from "@/lib/auth/clear-personal-data";
 import { isAwaitingApproval } from "@/lib/cleaner/approval";
 import { formatInterviewSlot } from "@/lib/cleaner/interview-slots";
@@ -303,6 +303,7 @@ export function CleanerShell({
 
   async function logout() {
     setSigningOut(true);
+    oneSignalLogout();
     await createBrowserClient().auth.signOut();
     clearPersonalBrowserData();
     router.replace("/login");
