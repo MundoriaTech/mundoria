@@ -7,6 +7,7 @@ import 'screens/account.dart';
 import 'screens/auth.dart';
 import 'screens/welcome.dart';
 import 'shell.dart';
+import 'ui/splash.dart';
 import 'ui/theme.dart';
 import 'ui/widgets.dart';
 
@@ -48,7 +49,7 @@ class MundoriaApp extends StatelessWidget {
         listenable: session,
         builder: (context, _) {
           if (!session.ready) {
-            return const Scaffold(body: Center(child: CircularProgressIndicator()));
+            return const BrandSplash();
           }
           if (session.configError != null) {
             return Scaffold(

@@ -1,7 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Starting screen (Figma 53 — Splash screen): the Mundoria logo centred on white. -->
+<!-- Starting screen: the white and gold Mundoria lockup on the brand purple gradient. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:drawable="@android:color/white" />
+    <item>
+        <shape android:shape="rectangle">
+            <gradient android:angle="270" android:startColor="#624CAA" android:endColor="#463484" />
+        </shape>
+    </item>
     <item>
         <bitmap android:gravity="center" android:src="@drawable/splash_logo" />
     </item>
