@@ -60,7 +60,7 @@ export const DEFAULT_SERVICE_PRICING: ServicePricingConfig = {
     productsResidential: 200,
     productsCommercial: 300,
     equipmentDefault: 300,
-    equipmentDeepClean: 500,
+    equipmentDeepClean: 300,
   },
   // No surcharges for early, evening or weekend visits (removed 25 Nov 2026).
   schedule: {

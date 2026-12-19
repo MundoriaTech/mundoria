@@ -79,6 +79,7 @@ export default async function CleanerJobPage({
           cleanerRatePence={pay?.fixed ? undefined : cleanerHourlyPay({
             addOnIds: job.add_ons.map((item) => item.add_on_id),
             hourlyRatePence: data.cleaner_hourly_rate_pence,
+            standardRatePence: data.cleaner_standard_rate_pence,
             serviceType: job.service_type,
           }).total}
           rows={(extraTime ?? []) as ExtraTimeRow[]}

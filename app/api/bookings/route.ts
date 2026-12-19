@@ -43,7 +43,7 @@ import { sendBrandedEmail } from "@/lib/email/send-email";
 import { runMatchingEngine } from "@/lib/matching/engine";
 import { recordAddressSetup } from "@/lib/bookings/setup-fee";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { splitBookingAmount } from "@/lib/payments/cleaner-pay";
+import { splitBookingAmount, standardCleanerRatePence } from "@/lib/payments/cleaner-pay";
 import { getStripe } from "@/lib/stripe/server";
 import { sendZohoBookingEmailPreview, usesZohoBookingEmailPreview } from "@/lib/zoho/booking-email";
 import { noteBookingInZoho } from "@/lib/zoho/booking-notes";
@@ -336,6 +336,8 @@ export async function POST(request: Request) {
         estimatedDurationHours,
         serviceType: parsed.data.serviceType,
       }),
+      // Locks today's standard cleaner rate to this booking.
+      cleaner_standard_rate_pence: standardCleanerRatePence(parsed.data.serviceType),
       amount_total: amountPence,
       setup_fee_pence: setupFeePence,
       discount_pence: Math.max(0, Number(metadata.discount_pence ?? 0) || 0),

@@ -495,7 +495,7 @@ export const SERVICE_ADD_ONS: ServiceAddOnDefinition[] = [
       "commercial",
     ],
     description:
-      "Cleaner brings the Mundoria equipment kit (£3/h, or £5/h for deep, end-of-tenancy, move-in and move-out cleans).",
+      "Cleaner brings the Mundoria equipment kit (£3/h).",
     detail:
       "This option covers cleaning equipment only, such as a vacuum, mop, bucket and other standard tools needed for the clean. It does not include cleaning products.\n\nIf you want the professional to bring both, select Cleaning products and Cleaning equipment when booking.",
     hourly: "equipment",
@@ -682,7 +682,12 @@ export function describeServiceAddOn(
     return `Cleaner brings the Mundoria product kit (${formatHourlyRate(productSupplyFromPricing(pricing, "residential"))} home, ${formatHourlyRate(productSupplyFromPricing(pricing, "commercial"))} workspace).`;
   }
   if (addOn.id === "cleaning_equipment") {
-    return `Cleaner brings the Mundoria equipment kit (${formatHourlyRate(equipmentSupplyFromPricing(pricing, "regular"))}, or ${formatHourlyRate(equipmentSupplyFromPricing(pricing, "deep_clean"))} for deep, end-of-tenancy, move-in and move-out cleans).`;
+    const standard = equipmentSupplyFromPricing(pricing, "regular");
+    const heavy = equipmentSupplyFromPricing(pricing, "deep_clean");
+    // One price for every service unless an admin sets a different deep-clean rate.
+    return heavy === standard
+      ? `Cleaner brings the Mundoria equipment kit (${formatHourlyRate(standard)}).`
+      : `Cleaner brings the Mundoria equipment kit (${formatHourlyRate(standard)}, or ${formatHourlyRate(heavy)} for deep, end-of-tenancy, move-in and move-out cleans).`;
   }
   return addOn.description;
 }

@@ -237,7 +237,7 @@ export async function chargeApprovedExtraTime(bookingId: string) {
       .eq("status", "approved"),
     admin
       .from("bookings")
-      .select("customer_id,cleaner_id,cleaner_hourly_rate_pence,service_type,stripe_payment_method_id,booking_add_ons(add_on_id)")
+      .select("customer_id,cleaner_id,cleaner_hourly_rate_pence,cleaner_standard_rate_pence,service_type,stripe_payment_method_id,booking_add_ons(add_on_id)")
       .eq("id", bookingId)
       .single(),
   ]);
@@ -274,6 +274,7 @@ export async function chargeApprovedExtraTime(bookingId: string) {
           cleanerHourlyPay({
             addOnIds: booking.booking_add_ons.map((item) => item.add_on_id),
             hourlyRatePence: booking.cleaner_hourly_rate_pence,
+            standardRatePence: booking.cleaner_standard_rate_pence,
             serviceType: booking.service_type,
           }).total,
         ),

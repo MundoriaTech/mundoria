@@ -4,12 +4,13 @@ import { z } from "zod";
 
 import { customVisitDateIssue } from "@/lib/bookings/custom-visit-dates";
 import { FIRST_VISIT_OFFER_FREE_HOURS, isFreeHourPromoCode } from "@/lib/bookings/first-visit-offer";
+import { promoDiscountPence } from "@/lib/bookings/discounts";
 import { freeHourCodeIssue } from "@/lib/bookings/redeem-first-visit-offer";
 import { pricingServiceTypeFor } from "@/lib/customer/booking-flow";
 import { bookingDraftSchema } from "@/lib/customer/booking-schema";
 import { resolvePromoForCheckout } from "@/lib/customer/referrals";
 import { loadServicePricing } from "@/lib/customer/pricing-config";
-import { estimatePrice } from "@/lib/customer/services";
+import { estimatePriceBreakdown } from "@/lib/customer/services";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Address } from "@/types/customer";
 
@@ -116,7 +117,7 @@ export async function POST(request: Request) {
       isRecurring: parsed.data.isRecurring,
       serviceType: parsed.data.serviceType,
     }) ?? parsed.data.serviceType;
-  const baseAmount = estimatePrice(
+  const breakdown = estimatePriceBreakdown(
     pricedServiceType,
     address as Address,
     parsed.data.cleaningStandard,
@@ -136,10 +137,9 @@ export async function POST(request: Request) {
       },
     },
   );
-  const discount =
-    promo.discount_type === "percentage"
-      ? Math.round(baseAmount * (promo.discount_value / 100))
-      : Math.round(promo.discount_value);
+  const baseAmount = breakdown.totalPence;
+  // Off the cleaning rate only, never supplies or extras.
+  const discount = promoDiscountPence(promo, breakdown.labourPence);
 
   return NextResponse.json({
     amount: Math.max(100, baseAmount - discount),

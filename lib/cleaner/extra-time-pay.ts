@@ -5,7 +5,7 @@ import type { CleanerJob } from "@/types/cleaner";
 
 type JobPay = Pick<CleanerJob,
   "id" | "cleaner_id" | "amount_cleaner" | "service_type" |
-  "cleaner_hourly_rate_pence" | "booking_add_ons" | "booking_time_extensions"
+  "cleaner_hourly_rate_pence" | "cleaner_standard_rate_pence" | "booking_add_ons" | "booking_time_extensions"
 >;
 
 export type ExtraTimePay = {
@@ -45,6 +45,7 @@ export async function loadCleanerExtraTimePay(cleanerId: string, jobs: JobPay[])
     const rate = cleanerHourlyPay({
       addOnIds: job.booking_add_ons?.map((item) => item.add_on_id),
       hourlyRatePence: job.cleaner_hourly_rate_pence,
+      standardRatePence: job.cleaner_standard_rate_pence,
       serviceType: job.service_type,
     });
     result.set(job.id, {

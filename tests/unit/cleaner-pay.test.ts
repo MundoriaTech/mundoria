@@ -75,23 +75,25 @@ test("supply pay follows team hours and approved extra time at a custom base rat
   assert.equal(extraTimeCleanerPence(30, cleanerHourlyPay({ serviceType: "deep_clean", hourlyRatePence: 1500, addOnIds }).total), 925);
 });
 
-test("deep cleaning pays £16 base and supplements are included separately", () => {
+test("deep cleaning pays £15 base and supplements are included separately", () => {
   const serviceType = "deep_clean";
-  assert.equal(cleanerPayPence({ serviceType, estimatedDurationHours: 2 }), 3200);
+  assert.equal(cleanerPayPence({ serviceType, estimatedDurationHours: 2 }), 3000);
   const productOnly = cleanerHourlyPay({ serviceType, addOnIds: ["cleaning_products"] });
-  assert.equal(productOnly.total, 1750);
+  assert.equal(productOnly.total, 1650);
   const equipmentOnly = cleanerHourlyPay({ serviceType, addOnIds: ["cleaning_equipment"] });
-  assert.equal(equipmentOnly.total, 1800);
+  assert.equal(equipmentOnly.total, 1700);
   const addOnIds = ["cleaning_products", "cleaning_equipment"];
   assert.deepEqual(cleanerHourlyPay({ serviceType, addOnIds }), {
-    base: 1600, standard: 1600, products: 150, equipment: 200, total: 1950,
+    base: 1500, standard: 1500, products: 150, equipment: 200, total: 1850,
   });
-  assert.equal(extraTimeCleanerPence(30, 1950), 975);
-  assert.equal(cleanerHourlyPay({ serviceType: "end_of_tenancy" }).base, 1300);
+  assert.equal(extraTimeCleanerPence(30, 1850), 925);
+  assert.equal(cleanerHourlyPay({ serviceType: "end_of_tenancy" }).base, 1500);
 });
 
 test("a deep clean pay display uses the booked hours and the full hourly rate", () => {
+  // Booked before the 19 Dec 2026 change, so it keeps the £16 standard rate.
   const booking = {
+    cleaner_standard_rate_pence: 1600,
     allocated_cleaners: 2,
     amount_cleaner: 7800,
     booking_add_ons: [{ add_on_id: "cleaning_products" }, { add_on_id: "cleaning_equipment" }],

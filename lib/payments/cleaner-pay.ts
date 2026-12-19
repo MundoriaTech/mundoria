@@ -1,13 +1,29 @@
 /** Default cleaner base rates and supplements, in pence per cleaner-hour. */
 export const CLEANER_HOURLY_RATE_PENCE = 1300;
-export const DEEP_CLEANER_HOURLY_RATE_PENCE = 1600;
+/** Deep cleaning, and (provisionally) move-in, move-out and end of tenancy. */
+export const DEEP_CLEANER_HOURLY_RATE_PENCE = 1500;
+/** Airbnb and short lets. */
+export const SHORT_LET_CLEANER_HOURLY_RATE_PENCE = 1400;
 export const CLEANER_PRODUCTS_RATE_PENCE = 150;
 export const CLEANER_EQUIPMENT_RATE_PENCE = 200;
 export const CLEANER_RATE_MIN_PENCE = 100;
 export const CLEANER_RATE_MAX_PENCE = 10000;
 
+/** Today's standard rate. Bookings keep the rate they were booked at. */
 export function standardCleanerRatePence(serviceType: string) {
-  return serviceType === "deep_clean" ? DEEP_CLEANER_HOURLY_RATE_PENCE : CLEANER_HOURLY_RATE_PENCE;
+  switch (serviceType) {
+    case "deep_clean":
+    case "move_in":
+    case "move_out":
+    case "end_of_tenancy":
+      return DEEP_CLEANER_HOURLY_RATE_PENCE;
+    case "airbnb_turnover":
+    case "holiday_let":
+    case "serviced_accommodation":
+      return SHORT_LET_CLEANER_HOURLY_RATE_PENCE;
+    default:
+      return CLEANER_HOURLY_RATE_PENCE;
+  }
 }
 
 type PayRate = {
@@ -15,10 +31,12 @@ type PayRate = {
   /** Admin-set base rate for this booking. */
   hourlyRatePence?: number | null;
   serviceType: string;
+  /** The standard rate when the booking was made (bookings.cleaner_standard_rate_pence). */
+  standardRatePence?: number | null;
 };
 
-export function cleanerHourlyPay({ addOnIds = [], hourlyRatePence, serviceType }: PayRate) {
-  const standard = standardCleanerRatePence(serviceType);
+export function cleanerHourlyPay({ addOnIds = [], hourlyRatePence, serviceType, standardRatePence }: PayRate) {
+  const standard = standardRatePence ?? standardCleanerRatePence(serviceType);
   const base = hourlyRatePence ?? standard;
   const products = addOnIds.includes("cleaning_products") ? CLEANER_PRODUCTS_RATE_PENCE : 0;
   const equipment = addOnIds.includes("cleaning_equipment") ? CLEANER_EQUIPMENT_RATE_PENCE : 0;
@@ -83,6 +101,7 @@ export function cleanerPayForOne(booking: {
   booking_time_extensions?: TimeExtension[] | null;
   cleaner_hourly_rate_pence?: number | null;
   cleaner_hours?: number | null;
+  cleaner_standard_rate_pence?: number | null;
   estimated_duration_hours?: number | null;
   service_type: string;
 }, { amountIsShare = false } = {}) {
@@ -99,6 +118,7 @@ export function cleanerPayForOne(booking: {
     addOnIds: booking.booking_add_ons?.map((item) => item.add_on_id),
     hourlyRatePence: booking.cleaner_hourly_rate_pence,
     serviceType: booking.service_type,
+    standardRatePence: booking.cleaner_standard_rate_pence,
   });
   const divisor = amountIsShare ? 1 : team;
   const pence = Math.floor(Number(booking.amount_cleaner ?? 0) / divisor);

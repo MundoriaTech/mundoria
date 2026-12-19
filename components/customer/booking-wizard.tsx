@@ -2035,9 +2035,10 @@ export function BookingWizard({
   }
 
   // One discount per booking, whichever is bigger (same rule as checkout).
+  // Off the cleaning rate only, never supplies or extras.
   const percentOfferPence =
     !appliedFreeHourCode && percentOfferOff > 0 && estimatedAmount > 0
-      ? Math.round((estimatedAmount * percentOfferOff) / 100)
+      ? Math.round(((priceBreakdown?.labourPence ?? estimatedAmount) * percentOfferOff) / 100)
       : 0;
   const percentOfferWins =
     percentOfferPence > 0 &&

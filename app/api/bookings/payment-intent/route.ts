@@ -39,6 +39,7 @@ import {
   createBookingSetupIntent,
 } from "@/lib/payments/lifecycle";
 import { claimBookingDraftForUser, getBookingDraftByToken } from "@/lib/bookings/drafts";
+import { promoDiscountPence } from "@/lib/bookings/discounts";
 import { SETUP_FEE_PER_HOUR_PENCE, setupFeePenceFor } from "@/lib/bookings/setup-fee";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getStripe } from "@/lib/stripe/server";
@@ -246,12 +247,9 @@ export async function POST(request: Request) {
   );
   const breakdown = priceWithGift(offer?.freeHours ?? 0);
   const baseAmount = breakdown.totalPence;
-  const promoDiscount = promo
-    ? promo.discount_type === "percentage"
-      ? Math.round(baseAmount * (promo.discount_value / 100))
-      : Math.round(promo.discount_value)
-    : 0;
-  const percentDiscount = percentOffer ? percentOfferDiscountPence(baseAmount) : 0;
+  // Discounts come off the cleaning rate only, never supplies or extras.
+  const promoDiscount = promo ? promoDiscountPence(promo, breakdown.labourPence) : 0;
+  const percentDiscount = percentOffer ? percentOfferDiscountPence(breakdown.labourPence) : 0;
   // One discount per booking: whichever is bigger.
   const usePercentOffer = percentDiscount > 0 && percentDiscount >= promoDiscount;
   if (usePercentOffer) promo = null;

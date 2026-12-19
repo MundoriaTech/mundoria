@@ -362,6 +362,7 @@ export default async function AdminBookingPage({ params }: { params: { id: strin
   const cleanerPay = cleanerHourlyPay({
     addOnIds: addOnRows.map((row) => row.add_on_id),
     hourlyRatePence: booking.cleaner_hourly_rate_pence,
+    standardRatePence: booking.cleaner_standard_rate_pence,
     serviceType: booking.service_type,
   });
   const recordedExtraPay = (cleanerPayoutItems.data ?? []).filter((item) => item.kind === "extra_time");
