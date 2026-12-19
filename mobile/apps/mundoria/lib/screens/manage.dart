@@ -304,14 +304,36 @@ class DurationScreen extends StatefulWidget {
 }
 
 class _DurationScreenState extends State<DurationScreen> {
+  // Booked (paid) hours. A first visit with the free hour is stored with it
+  // included, so the server says how many of the hours on site are free.
+  late double _current = widget.detail.hours;
   late double _hours = widget.detail.hours;
+  double _free = 0;
   Map<String, dynamic>? _preview;
   bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.repo.editValues(widget.detail.id).then((body) {
+      final values = body['values'];
+      if (!mounted || values is! Map) return;
+      final booked = values['bookedHours'];
+      final free = values['freeHours'];
+      if (booked is num) {
+        setState(() {
+          _current = booked.toDouble();
+          _hours = booked.toDouble();
+          _free = free is num ? free.toDouble() : 0;
+        });
+      }
+    }).catchError((_) {});
+  }
 
   Future<void> _review() async {
     setState(() => _busy = true);
     try {
-      final preview = await widget.repo.editPreview(widget.detail.id, {'durationHours': _hours});
+      final preview = await widget.repo.editPreview(widget.detail.id, {'bookedHours': _hours});
       setState(() => _preview = preview);
     } on MundoriaApiException catch (error) {
       if (mounted) showMessage(context, error.message);
@@ -323,7 +345,7 @@ class _DurationScreenState extends State<DurationScreen> {
   Future<void> _save() async {
     setState(() => _busy = true);
     try {
-      await widget.repo.edit(widget.detail.id, {'durationHours': _hours});
+      await widget.repo.edit(widget.detail.id, {'bookedHours': _hours});
       if (!mounted) return;
       Navigator.of(context).pushReplacement(MaterialPageRoute<void>(
         builder: (_) => ResultPage(
@@ -357,7 +379,7 @@ class _DurationScreenState extends State<DurationScreen> {
         ),
         children: [
           const MHeading('A little more time.', subtitle: 'Review your updated cleaning duration.'),
-          _Compare(before: hoursLabel(d.hours), after: hoursLabel(_hours), beforeLabel: 'Current duration', afterLabel: 'New duration'),
+          _Compare(before: hoursLabel(_current), after: hoursLabel(_hours), beforeLabel: 'Current duration', afterLabel: 'New duration'),
           MCard(
             child: Column(
               children: [
@@ -374,7 +396,7 @@ class _DurationScreenState extends State<DurationScreen> {
     }
     return MPage(
       title: 'Manage booking',
-      bottom: MButton('Review changes', busy: _busy, onPressed: _hours == d.hours ? null : _review),
+      bottom: MButton('Review changes', busy: _busy, onPressed: _hours == _current ? null : _review),
       children: [
         const MHeading('Need a little more time?', subtitle: 'Choose how long you’d like your next clean to last.'),
         MCard(
@@ -389,7 +411,7 @@ class _DurationScreenState extends State<DurationScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text('CURRENT DURATION', style: MT.kicker),
-                    Text(hoursLabel(d.hours), style: MT.sectionTitle),
+                    Text(hoursLabel(_current), style: MT.sectionTitle),
                     Text(d.serviceName, style: MT.caption),
                   ],
                 ),
@@ -404,6 +426,11 @@ class _DurationScreenState extends State<DurationScreen> {
           selected: _hours,
           onChanged: (h) => setState(() => _hours = h),
         ),
+        if (_free > 0)
+          MInfoBox(
+            text: 'Your first visit includes ${hoursLabel(_free)} free on top of the hours you book, '
+                'so your cleaner stays ${hoursLabel(_hours + _free)}.',
+          ),
         const SizedBox(height: 16),
         const MSectionTitle('Apply changes to', top: 4),
         const MOptionCard(title: 'This clean only', selected: true, onTap: _noop),

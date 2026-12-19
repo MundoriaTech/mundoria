@@ -17,8 +17,12 @@ type Values = {
   addressId: string;
   bathrooms: number;
   bedrooms: number;
+  /** Hours the customer pays for (a first-visit free hour is on top). */
+  bookedHours: number;
   cleaningStandard: string;
   durationHours: number;
+  /** First-visit free hour, added on top of the booked hours. */
+  freeHours?: number;
   otherRooms: number;
   specialInstructions: string;
 };
@@ -150,7 +154,7 @@ export function EditBookingDialog({
       focus === "address"
         ? { addressId: values.addressId }
         : focus === "duration"
-          ? { durationHours: values.durationHours }
+          ? { bookedHours: values.bookedHours }
           : {
               addOns: values.addOns,
               bathrooms: values.bathrooms,
@@ -297,21 +301,27 @@ export function EditBookingDialog({
           </div>
         ) : focus === "duration" ? (
           <div className={tile}>
-            <p className={tileLabel}>Time on site</p>
+            <p className={tileLabel}>Hours booked</p>
+            {values.freeHours ? (
+              <p className="mt-1 text-[13.5px] text-[#524096]">
+                Your first visit includes {values.freeHours} extra hour free on top, so your cleaner
+                stays {values.bookedHours + values.freeHours} h.
+              </p>
+            ) : null}
             <div className="mt-3 flex flex-wrap gap-2">
-              {Array.from(new Set([...LENGTHS, values.durationHours]))
+              {Array.from(new Set([...LENGTHS, values.bookedHours]))
                 .sort((a, b) => a - b)
                 .map((hours) => (
                   <button
-                    aria-pressed={values.durationHours === hours}
+                    aria-pressed={values.bookedHours === hours}
                     className={cn(
                       "min-h-10 rounded-full px-4 text-[14px] font-semibold transition",
-                      values.durationHours === hours
+                      values.bookedHours === hours
                         ? "bg-[#524096] text-white"
                         : "bg-white text-[#524096] hover:bg-[#ECE8F6]",
                     )}
                     key={hours}
-                    onClick={() => set("durationHours", hours)}
+                    onClick={() => set("bookedHours", hours)}
                     type="button"
                   >
                     {hours} h

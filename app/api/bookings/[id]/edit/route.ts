@@ -7,6 +7,12 @@ import {
   type EditableBooking,
 } from "@/lib/admin/booking-edit";
 import { applyBookingEdit, holdNeedsReplacing } from "@/lib/bookings/apply-booking-edit";
+import {
+  bookedHoursFor,
+  customerLengthChanges,
+  freeHoursOf,
+  onSiteHoursFor,
+} from "@/lib/bookings/booked-hours";
 import { isRescheduleTestCustomer, RESCHEDULE_CUTOFF_HOURS } from "@/lib/bookings/lead-time";
 import { canCustomerReschedule } from "@/lib/bookings/schedule";
 import { SERVICE_ADD_ONS, serviceDefinition } from "@/lib/customer/services";
@@ -18,8 +24,11 @@ const customerEditSchema = z.object({
   addOns: z.array(z.string().min(1)).max(20).optional(),
   addressId: z.string().uuid().optional(),
   bathrooms: z.number().int().min(0).max(20).optional(),
+  /** Hours the customer pays for; a first-visit free hour is added on top. */
+  bookedHours: z.number().min(1).max(12).multipleOf(0.5).optional(),
   bedrooms: z.number().int().min(0).max(20).optional(),
   cleaningStandard: z.enum(["essential", "enhanced", "comprehensive"]).optional(),
+  /** Time on site, free hour included (older app builds send this). */
   durationHours: z.number().min(1).max(12).multipleOf(0.5).optional(),
   otherRooms: z.number().int().min(0).max(20).optional(),
   preview: z.boolean().optional(),
@@ -91,7 +100,9 @@ export async function GET(request: Request, { params }: { params: { id: string }
       bathrooms: booking.booked_num_bathrooms ?? address?.num_bathrooms ?? 1,
       bedrooms: booking.booked_num_bedrooms ?? address?.num_bedrooms ?? 1,
       cleaningStandard: booking.cleaning_standard ?? "enhanced",
+      bookedHours: bookedHoursFor(Number(booking.estimated_duration_hours ?? 2), freeHoursOf(booking.offer_free_hours)),
       durationHours: Number(booking.estimated_duration_hours ?? 2),
+      freeHours: freeHoursOf(booking.offer_free_hours),
       otherRooms: booking.booked_num_other_rooms ?? address?.num_other_rooms ?? 0,
       specialInstructions: booking.special_instructions ?? "",
     },
@@ -109,14 +120,19 @@ export async function POST(request: Request, { params }: { params: { id: string 
   const { admin, booking, open } = loaded;
   if (!open) return NextResponse.json({ error: closedMessage }, { status: 400 });
 
-  const { preview, ...changes } = parsed.data;
+  const { bookedHours, preview, ...changes } = parsed.data;
+  const freeHours = freeHoursOf(booking.offer_free_hours);
+  if (bookedHours != null) changes.durationHours = onSiteHoursFor(bookedHours, freeHours);
   const result = await planBookingEdit(admin, booking, {
     ...changes,
     note: "Changed by the customer",
   });
   if ("error" in result) return NextResponse.json({ error: result.error }, { status: 400 });
   const { plan } = result;
-  const visible = plan.changes.filter((change) => change.field !== "Cleaner pay");
+  const visible = customerLengthChanges(
+    plan.changes.filter((change) => change.field !== "Cleaner pay"),
+    freeHours,
+  );
 
   if (preview) {
     return NextResponse.json({
