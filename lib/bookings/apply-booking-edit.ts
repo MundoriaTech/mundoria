@@ -1,4 +1,5 @@
 import type { BookingChange, BookingEditPlan, EditableBooking } from "@/lib/admin/booking-edit";
+import { customerLengthChanges, freeHoursOf } from "@/lib/bookings/booked-hours";
 import { sendBrandedEmail } from "@/lib/email/send-email";
 import { offerAdminAssignedJob } from "@/lib/matching/admin-offer";
 import { alertAdmins } from "@/lib/notifications/admin";
@@ -39,6 +40,7 @@ export async function applyBookingEdit({
   admin,
   adminTitle,
   booking,
+  notifyCustomer = true,
   plan,
   reason,
   undoOf,
@@ -49,6 +51,8 @@ export async function applyBookingEdit({
   /** Subject of the admin alert, when the default doesn't fit. */
   adminTitle?: string;
   booking: EditableBooking;
+  /** False for a quiet correction: no email, in-app message or push to the customer. */
+  notifyCustomer?: boolean;
   plan: BookingEditPlan;
   reason: string;
   /** The edit this one reverses, when it's an undo. */
@@ -177,7 +181,11 @@ export async function applyBookingEdit({
 
   // The customer never sees cleaner pay; the cleaner never sees the price.
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://www.mundoria.co.uk";
-  const customerChanges = plan.changes.filter((change) => change.field !== "Cleaner pay");
+  // Customers think in the hours they booked; a first-visit free hour is on top.
+  const customerChanges = customerLengthChanges(
+    plan.changes.filter((change) => change.field !== "Cleaner pay"),
+    freeHoursOf(booking.offer_free_hours),
+  );
   const cleanerChanges = plan.changes.filter((change) => change.field !== "Price");
   const reconfirmNote = plan.cleanerMustReconfirm
     ? " We're checking the new details with your cleaner and will confirm shortly."
@@ -202,7 +210,7 @@ export async function applyBookingEdit({
   await Promise.all([
     // The customer made the change themselves and sees it on screen, so
     // only an admin change gets an in-app pop-up and push.
-    actor === "admin"
+    actor === "admin" && notifyCustomer
       ? createInAppNotification(booking.customer_id, "booking_updated", customerTitle, customerBody, {
           booking_id: booking.id,
         }).then(
@@ -210,12 +218,12 @@ export async function applyBookingEdit({
           () => undefined,
         )
       : null,
-    actor === "admin"
+    actor === "admin" && notifyCustomer
       ? sendPushNotification(booking.customer_id, customerTitle, customerBody, {
           booking_id: booking.id,
         }).catch(() => undefined)
       : null,
-    customer?.email && customerPrefs.email !== false
+    notifyCustomer && customer?.email && customerPrefs.email !== false
       ? sendBrandedEmail({
           calendar: whenOrWhereChanged
             ? { audience: "customer", bookingId: booking.id, kind: "booking", method: "REQUEST" }

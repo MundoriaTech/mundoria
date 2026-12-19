@@ -195,7 +195,7 @@ export async function planUndo(
 /** Reverses a saved edit as a new, logged edit, and marks the original undone. */
 export async function undoBookingEdit(
   admin: Admin,
-  input: { adminId: string; cleanerAgreed?: boolean; editId: string; reason: string },
+  input: { adminId: string; cleanerAgreed?: boolean; editId: string; notifyCustomer?: boolean; reason: string },
 ) {
   const planned = await planUndo(admin, input.editId, { cleanerAgreed: input.cleanerAgreed });
   if ("error" in planned) return { error: planned.error, status: 400 };
@@ -206,6 +206,7 @@ export async function undoBookingEdit(
     actorId: input.adminId,
     admin,
     booking,
+    notifyCustomer: input.notifyCustomer,
     plan,
     reason: `Undo: ${input.reason}`,
     undoOf: edit.id,
