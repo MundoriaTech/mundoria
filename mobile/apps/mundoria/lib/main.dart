@@ -33,10 +33,30 @@ Future<void> main() async {
   runApp(MundoriaApp(session: session));
 }
 
-class MundoriaApp extends StatelessWidget {
+class MundoriaApp extends StatefulWidget {
   const MundoriaApp({super.key, required this.session});
 
   final MundoriaSession session;
+
+  @override
+  State<MundoriaApp> createState() => _MundoriaAppState();
+}
+
+class _MundoriaAppState extends State<MundoriaApp> {
+  // Over Christmas the start screen shows falling snow for at least 2 seconds.
+  bool _holdSplash = BrandSplash.isChristmas(DateTime.now());
+
+  MundoriaSession get session => widget.session;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_holdSplash) {
+      Future<void>.delayed(const Duration(seconds: 2), () {
+        if (mounted) setState(() => _holdSplash = false);
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -48,7 +68,7 @@ class MundoriaApp extends StatelessWidget {
       home: ListenableBuilder(
         listenable: session,
         builder: (context, _) {
-          if (!session.ready) {
+          if (!session.ready || _holdSplash) {
             return const BrandSplash();
           }
           if (session.configError != null) {
