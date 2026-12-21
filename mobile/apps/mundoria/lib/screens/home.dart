@@ -124,6 +124,7 @@ class _BookHomeState extends State<BookHome> {
                   const SizedBox(height: 20),
                 ],
                 _CategoryGrid(onOpen: _openGroup),
+                const SizedBox(height: 8),
                 if (data?.last != null)
                   _ArrowRow(
                     label: 'Book your last clean again',
@@ -144,7 +145,7 @@ class _BookHomeState extends State<BookHome> {
                         Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => NotificationsScreen(repo: widget.repo))).then((_) => _refresh()),
                   ),
                 ],
-                const MSectionTitle('Popular services'),
+                const MSectionTitle('Popular services', top: 12),
                 SizedBox(
                   height: 132 + _twoLines(context, MT.cardTitle) + 28,
                   child: ListView(
