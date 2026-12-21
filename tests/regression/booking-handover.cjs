@@ -467,7 +467,7 @@ await check('ONBOARD-CLOSURES', 'A cleaner submits a holiday or weekend time fro
   const context = cleanerOnboardingContext();
   context.state.now = '2026-12-21T08:00:00Z';
   const { days, slots } = await getInterviewAvailability(context);
-  const closed = ['2026-12-24', '2026-12-25', '2026-12-26', '2026-12-27', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03', '2027-01-09', '2027-01-10'];
+  const closed = ['2026-12-23', '2026-12-24', '2026-12-25', '2026-12-26', '2026-12-27', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03', '2027-01-09', '2027-01-10'];
   for (const date of closed) {
     const response = await submitCleanerApplication(context, { interview_scheduled_at: date + 'T11:00:00Z' });
     if (response.status !== 409 || (await response.json()).code !== 'appointment_selection_required') {
@@ -478,7 +478,7 @@ await check('ONBOARD-CLOSURES', 'A cleaner submits a holiday or weekend time fro
     pass: !cleanerProfileWrite(context) &&
       days.every(day => !closed.includes(day.date)) &&
       slots.every(slot => !closed.includes(slot.startsAt.slice(0, 10))) &&
-      ['2026-12-23', '2026-12-28', '2026-12-29', '2026-12-30', '2027-01-04'].every(date => days.some(day => day.date === date)),
+      ['2026-12-28', '2026-12-29', '2026-12-30', '2027-01-04'].every(date => days.some(day => day.date === date)),
   };
 });
 

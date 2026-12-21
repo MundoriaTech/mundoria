@@ -84,7 +84,7 @@ test("draft choices only update the signed-in applicant's time and never reserve
   activeCleaner = true;
   assert.equal((await save("not-a-date")).status, 400);
   assert.equal((await save("2000-01-01T11:00:00Z")).status, 409);
-  for (const day of ["2026-12-24", "2026-12-27", "2026-12-31", "2027-01-01"]) {
+  for (const day of ["2026-12-23", "2026-12-24", "2026-12-27", "2026-12-31", "2027-01-01"]) {
     const response = await save(day + "T11:00:00Z");
     assert.equal(response.status, 409);
     assert.equal((await response.json()).code, "slot_unavailable");

@@ -7,6 +7,7 @@ export const INTERVIEW_WINDOW_DAYS = 30;
 
 // One-off office closures, keyed by calendar date in Europe/London.
 const INTERVIEW_CLOSURES = new Set([
+  "2026-12-23",
   "2026-12-24",
   "2026-12-25",
   "2026-12-26",
