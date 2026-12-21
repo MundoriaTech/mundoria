@@ -463,6 +463,25 @@ await check('ONBOARD-06', 'A saved slot is now inside the notice period', 'Retur
   };
 });
 
+await check('ONBOARD-CLOSURES', 'A cleaner submits a holiday or weekend time from a stale calendar', 'Hide closed days and reject the selection before saving', async () => {
+  const context = cleanerOnboardingContext();
+  context.state.now = '2026-12-21T08:00:00Z';
+  const { days, slots } = await getInterviewAvailability(context);
+  const closed = ['2026-12-24', '2026-12-25', '2026-12-26', '2026-12-27', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03', '2027-01-09', '2027-01-10'];
+  for (const date of closed) {
+    const response = await submitCleanerApplication(context, { interview_scheduled_at: date + 'T11:00:00Z' });
+    if (response.status !== 409 || (await response.json()).code !== 'appointment_selection_required') {
+      return { date, status: response.status, pass: false };
+    }
+  }
+  return {
+    pass: !cleanerProfileWrite(context) &&
+      days.every(day => !closed.includes(day.date)) &&
+      slots.every(slot => !closed.includes(slot.startsAt.slice(0, 10))) &&
+      ['2026-12-23', '2026-12-28', '2026-12-29', '2026-12-30', '2027-01-04'].every(date => days.some(day => day.date === date)),
+  };
+});
+
 await check('ONBOARD-07', 'Saving work preferences fails during submission', 'Keep the application open for an intact retry', async () => {
   const context = cleanerOnboardingContext([{ cleaner_id: U, created_at: '2026-12-07T14:00:00Z', score: 9, total: 12, passed: true, answers: { arrival: 1 } }]);
   context.state.failWorkPreferences = true;

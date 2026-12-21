@@ -5,6 +5,24 @@ export const INTERVIEW_HOURS = [9, 11, 13, 14, 15] as const;
 export const INTERVIEW_MIN_LEAD_HOURS = 48;
 export const INTERVIEW_WINDOW_DAYS = 30;
 
+// One-off office closures, keyed by calendar date in Europe/London.
+const INTERVIEW_CLOSURES = new Set([
+  "2026-12-24",
+  "2026-12-25",
+  "2026-12-26",
+  "2026-12-31",
+  "2027-01-01",
+  "2027-01-02",
+]);
+
+function openInterviewDate({ year, month, day }: ReturnType<typeof londonDateParts>) {
+  const date = new Date(Date.UTC(year, month - 1, day));
+  const weekday = date.getUTCDay();
+  if (weekday === 0 || weekday === 6) return null;
+  const key = date.toISOString().slice(0, 10);
+  return INTERVIEW_CLOSURES.has(key) ? null : key;
+}
+
 export function interviewEarliestStartsAt(now = new Date()) {
   return new Date(
     now.getTime() + INTERVIEW_MIN_LEAD_HOURS * 60 * 60 * 1000,
@@ -72,10 +90,8 @@ export function upcomingInterviewDays(
   const days: InterviewDay[] = [];
   for (let offset = 0; days.length < dayCount && offset < INTERVIEW_WINDOW_DAYS; offset += 1) {
     const date = addCalendarDays(start, offset);
-    const weekday = new Date(
-      Date.UTC(date.year, date.month - 1, date.day, 12),
-    ).getUTCDay();
-    if (weekday === 0 || weekday === 6) continue;
+    const openDate = openInterviewDate(date);
+    if (!openDate) continue;
     const slots = INTERVIEW_HOURS.flatMap((hour) => {
       const startsAt = londonLocalToUtc(
         date.year,
@@ -96,7 +112,7 @@ export function upcomingInterviewDays(
     if (slots.length === 0) continue;
     const sample = new Date(slots[0].startsAt);
     days.push({
-      date: `${date.year}-${String(date.month).padStart(2, "0")}-${String(date.day).padStart(2, "0")}`,
+      date: openDate,
       label: weekdayFormat.format(sample),
       slots,
       sublabel: sublabelFormat.format(sample),
@@ -118,8 +134,7 @@ export function isBookableInterviewSlot(
   const end = addCalendarDays(start, INTERVIEW_WINDOW_DAYS);
   if (timestamp >= londonLocalToUtc(end.year, end.month, end.day, 0, 0).getTime()) return false;
 
-  const weekday = weekdayFormat.format(date);
-  if (weekday === "Saturday" || weekday === "Sunday") return false;
+  if (!openInterviewDate(londonDateParts(date))) return false;
   const [hour, minuteOfHour] = timeFormat.format(date).split(":").map(Number);
   if (minuteOfHour !== 0 || !INTERVIEW_HOURS.some((startHour) => startHour === hour)) return false;
 
