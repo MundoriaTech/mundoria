@@ -105,6 +105,28 @@ export default async function AdminAbandonedBookingsPage() {
     }
   }
 
+  // Staff notes on each draft, newest first. Missing table (migration not applied yet) just shows none.
+  const notesByDraft = new Map<string, Array<{ authorName: string; body: string; createdAt: string; id: string }>>();
+  const draftIds = (data ?? []).map((row) => row.id as string);
+  for (let offset = 0; offset < draftIds.length; offset += 100) {
+    const { data: noteRows } = await admin
+      .from("booking_draft_notes")
+      .select("id,draft_id,body,created_at,author:profiles!booking_draft_notes_created_by_fkey(full_name)")
+      .in("draft_id", draftIds.slice(offset, offset + 100))
+      .order("created_at", { ascending: false });
+    for (const note of noteRows ?? []) {
+      const author = (Array.isArray(note.author) ? note.author[0] : note.author) as { full_name: string | null } | null;
+      const list = notesByDraft.get(note.draft_id as string) ?? [];
+      list.push({
+        authorName: author?.full_name || "Admin",
+        body: note.body as string,
+        createdAt: note.created_at as string,
+        id: note.id as string,
+      });
+      notesByDraft.set(note.draft_id as string, list);
+    }
+  }
+
   // Saved addresses for people with an open draft, for the Edit form.
   const openUserIds = Array.from(
     new Set(
@@ -140,6 +162,7 @@ export default async function AdminAbandonedBookingsPage() {
       full_name: person?.full_name ?? null,
       id: row.id as string,
       last_reminded_at: row.last_reminded_at as string | null,
+      notes: notesByDraft.get(row.id as string) ?? [],
       phone: person?.phone ?? null,
       prepared: Boolean(row.prepared_by),
       reminder_count: Number(row.reminder_count ?? 0),

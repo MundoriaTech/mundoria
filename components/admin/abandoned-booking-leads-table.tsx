@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
+import { BookingDraftNotes, type BookingDraftNote } from "@/components/admin/booking-draft-notes";
 import { DraftEditor, type AdminDraftRow } from "@/components/admin/customer-drafts-panel";
 import { useFeedback } from "@/components/shared/feedback-provider";
 import { PagedTable } from "@/components/shared/paged-list";
@@ -21,6 +22,8 @@ export type AbandonedBookingLeadRow = {
   full_name: string | null;
   id: string;
   last_reminded_at: string | null;
+  /** Staff notes, newest first. */
+  notes: BookingDraftNote[];
   phone: string | null;
   /** Prepared by an admin for the customer to confirm. */
   prepared: boolean;
@@ -86,10 +89,10 @@ export function AbandonedBookingLeadsTable({
       <div className="overflow-x-auto rounded-xl border bg-card">
         <PagedTable
           empty="No booking drafts here."
-          headers={["Person", "What they chose", "Last step", "Activity", "Status"]}
+          headers={["Person", "What they chose", "Last step", "Activity", "Status", "Notes"]}
           items={visible}
           key={filter}
-          minWidthClassName="min-w-[1040px]"
+          minWidthClassName="min-w-[1300px]"
           pageSize={PAGE_SIZES.admin}
           renderRow={(row) => {
             const completed = Boolean(row.completed_at);
@@ -196,6 +199,9 @@ export function AbandonedBookingLeadsTable({
                       ) : null}
                     </span>
                   )}
+                </td>
+                <td className="px-4 py-3">
+                  <BookingDraftNotes draftId={row.id} notes={row.notes} />
                 </td>
               </tr>
             );
