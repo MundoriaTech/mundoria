@@ -66,6 +66,7 @@ import {
   UtrProofStep,
 } from "@/components/cleaner/onboarding-compliance-steps";
 import {
+  ChoiceMultiPills,
   ChoicePills,
   DecisionStrip,
   DocumentUpload,
@@ -74,12 +75,14 @@ import {
 } from "@/components/cleaner/onboarding-primitives";
 import { TrainingSurvey } from "@/components/cleaner/training-survey";
 import {
+  BOOKING_PREFERENCE_OPTIONS,
   CLEANER_AGREEMENT_DOCS,
   PREFERRED_HOURS_BANDS,
   assessDocumentFile,
   mergeVerificationFlags,
   normaliseNiNumber,
   parseTransportModes,
+  PRIOR_WORK_OPTIONS,
   type DbsPath,
   type InsurancePath,
   type UtrPath,
@@ -918,6 +921,45 @@ export function OnboardingWizard({
       setDraftSaveFailed(true);
     }
   }, [data, draftKey, draftRestored, submitted]);
+
+  // Save planning answers (area, travel, hours, kit, experience) to Mundoria a
+  // few seconds after each change, so staff can see unfinished applications.
+  // Identity, tax, DBS and emergency details stay on this device until submit.
+  const furthestStepIndex = useRef(0);
+  useEffect(() => {
+    const index = STEPS.findIndex((step) => step.id === expanded);
+    if (index > furthestStepIndex.current) furthestStepIndex.current = index;
+  }, [expanded]);
+  useEffect(() => {
+    if (!draftRestored || submitted || preview) return;
+    const timer = window.setTimeout(() => {
+      void fetch("/api/cleaner/onboarding/progress", {
+        body: JSON.stringify({
+          answers: {
+            availability: data.availability,
+            booking_preferences: data.booking_preferences,
+            can_transport_equipment: data.can_transport_equipment,
+            equipment_owned: data.equipment_owned,
+            equipment_ownership: data.equipment_ownership,
+            home_base: data.home_base,
+            preferred_hours_band: data.preferred_hours_band,
+            prior_work_type: data.prior_work_type,
+            products_owned: data.products_owned,
+            products_ownership: data.products_ownership,
+            services: data.services,
+            transport_mode: data.transport_mode,
+            working_areas: data.working_areas,
+            working_radius_miles: data.working_radius_miles,
+            years_experience: data.years_experience,
+          },
+          furthest_step: STEPS[furthestStepIndex.current]?.id ?? "about",
+        }),
+        headers: { "Content-Type": "application/json" },
+        method: "POST",
+      }).catch(() => undefined);
+    }, 3000);
+    return () => window.clearTimeout(timer);
+  }, [data, expanded, draftRestored, submitted, preview]);
 
   useEffect(() => {
     const accountName = profile.full_name.trim();
@@ -2375,6 +2417,15 @@ function StepBody({
               />
             </div>
           </div>
+          <div className="space-y-2 pt-2 text-sm font-medium">
+            <span className="block">Have you cleaned professionally before?</span>
+            <ChoicePills
+              label="Previous professional cleaning"
+              onChange={(next) => onUpdate("prior_work_type", next)}
+              options={[...PRIOR_WORK_OPTIONS]}
+              value={data.prior_work_type || null}
+            />
+          </div>
         </div>
         <div className="space-y-3">
           <h3 className="text-lg font-bold tracking-[-0.02em] text-[#1c133b]">
@@ -2393,6 +2444,18 @@ function StepBody({
           preferredHoursBand={data.preferred_hours_band}
           value={data.availability}
         />
+        <div className="space-y-3">
+          <h3 className="text-lg font-bold tracking-[-0.02em] text-[#1c133b]">
+            What kind of jobs would you like?
+          </h3>
+          <p className="text-sm text-[#6f6a82]">Select every option that applies.</p>
+          <ChoiceMultiPills
+            label="Kinds of jobs"
+            onChange={(next) => onUpdate("booking_preferences", next)}
+            options={[...BOOKING_PREFERENCE_OPTIONS]}
+            values={data.booking_preferences}
+          />
+        </div>
         <div className="space-y-3">
           <h3 className="text-lg font-bold tracking-[-0.02em] text-[#1c133b]">
             Cleaning products &amp; equipment

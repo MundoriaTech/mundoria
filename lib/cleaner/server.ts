@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { withCleanerShare } from "@/lib/cleaner/pay-display";
 import { requiresSpecialistAssessment } from "@/lib/matching/specialist-assessment";
+import { getDistanceInMetres } from "@/lib/maps/distance";
 import { postcodeInArea } from "@/lib/matching/postcode";
 import { sameAudience } from "@/lib/matching/seed-accounts";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -198,7 +199,7 @@ export async function getAvailableJobs(cleanerId: string) {
   ] = await Promise.all([
     admin
       .from("cleaner_profiles")
-      .select("status,specialist_review_required,skills_assessment_status")
+      .select("status,specialist_review_required,skills_assessment_status,working_radius_km")
       .eq("id", cleanerId)
       .single(),
     admin
@@ -208,7 +209,7 @@ export async function getAvailableJobs(cleanerId: string) {
       .eq("is_active", true),
     admin
       .from("cleaner_working_areas")
-      .select("postcode_prefix")
+      .select("postcode_prefix,latitude,longitude")
       .eq("cleaner_id", cleanerId),
     admin
       .from("cleaner_availability")
@@ -264,6 +265,25 @@ export async function getAvailableJobs(cleanerId: string) {
   );
   const cleanerQualifications = cleaner;
 
+  // Same rule as matching: listed districts, or within the cleaner's travel
+  // distance (capped at the platform's 25 miles) of any of their areas.
+  const radiusMetres =
+    Math.min(Number(cleaner.working_radius_km ?? 24.14), 25 * 1.609344) * 1000;
+  const areaPoints = (areas ?? []).flatMap((item) =>
+    item.latitude != null && item.longitude != null
+      ? [{ latitude: Number(item.latitude), longitude: Number(item.longitude) }]
+      : [],
+  );
+  function withinTravelDistance(booking: CleanerJob) {
+    const lat = booking.address?.latitude;
+    const lng = booking.address?.longitude;
+    if (lat == null || lng == null) return false;
+    return areaPoints.some(
+      (point) =>
+        getDistanceInMetres(point.latitude, point.longitude, Number(lat), Number(lng)) <= radiusMetres,
+    );
+  }
+
   function eligible(booking: CleanerJob) {
     const day = new Date(`${booking.scheduled_date}T12:00:00`).getDay();
     const slot = (availability ?? []).find((item) => item.day_of_week === day);
@@ -272,7 +292,7 @@ export async function getAvailableJobs(cleanerId: string) {
     return (
       serviceSet.has(booking.service_type) &&
       !requiresSpecialistAssessment(booking.service_type, cleanerQualifications) &&
-      prefixes.some((prefix) => postcodeInArea(postcode, prefix)) &&
+      (prefixes.some((prefix) => postcodeInArea(postcode, prefix)) || withinTravelDistance(booking)) &&
       booking.scheduled_start_time >= slot.start_time &&
       booking.scheduled_start_time <= slot.end_time &&
       !declined.has(booking.id)

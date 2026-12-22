@@ -9,6 +9,7 @@ import {
   routingModeFromTransport,
 } from "@/lib/maps/route-time";
 import { requiresSpecialistAssessment } from "@/lib/matching/specialist-assessment";
+import { fillAreaCoordinates } from "@/lib/geo/outcode";
 import { postcodeInArea } from "@/lib/matching/postcode";
 import {
   loadMatchingTravelBufferMinutes,
@@ -140,7 +141,7 @@ export async function runMatchingEngine(
     admin
       .from("profiles")
       .select(
-        "id,email,full_name,notification_preferences,onesignal_player_id,cleaner_profiles!cleaner_profiles_id_fkey!inner(status,dbs_verified,right_to_work_status,right_to_work_expires_on,working_radius_km,location_tracking_consent_at,cancellation_count,cleaner_fault_cancel_count,specialist_review_required,skills_assessment_status,transport_mode,equipment_ownership,equipment_transport),cleaner_services!inner(service_type,is_active),cleaner_availability!inner(day_of_week,start_time,end_time,is_available),cleaner_working_areas(postcode_prefix,latitude,longitude)",
+        "id,email,full_name,notification_preferences,onesignal_player_id,cleaner_profiles!cleaner_profiles_id_fkey!inner(status,dbs_verified,right_to_work_status,right_to_work_expires_on,working_radius_km,location_tracking_consent_at,cancellation_count,cleaner_fault_cancel_count,specialist_review_required,skills_assessment_status,transport_mode,equipment_ownership,equipment_transport),cleaner_services!inner(service_type,is_active),cleaner_availability!inner(day_of_week,start_time,end_time,is_available),cleaner_working_areas(id,postcode_prefix,latitude,longitude)",
       )
       .eq("role", "cleaner")
       .in("cleaner_profiles.status", ["certified", "active"])
@@ -215,6 +216,9 @@ export async function runMatchingEngine(
       candidate.email as string | null,
     ),
   );
+  // Older working areas were saved without coordinates; fill them in once so
+  // the cleaner's travel distance can count (best effort, never blocks matching).
+  await fillCandidateAreaCoordinates(admin, audienceCandidates).catch(() => undefined);
   const considered = audienceCandidates.flatMap((candidate) => {
     const cleanerProfile = Array.isArray(candidate.cleaner_profiles)
       ? candidate.cleaner_profiles[0]
@@ -282,7 +286,6 @@ export async function runMatchingEngine(
         }
       }
     }
-    const distances = Number.isFinite(distance) ? [distance] : [];
     const cleanerRadiusMetres =
       Number(cleanerProfile.working_radius_km ?? 24.14) * 1000;
     const radiusLimit =
@@ -343,7 +346,9 @@ export async function runMatchingEngine(
       slotAvailable &&
       !conflict &&
       reliabilityOk &&
-      (distances.length ? inRadius : postcodeMatch);
+      // A listed postcode district always counts; travel distance adds the
+      // places nearby that the cleaner didn't list one by one.
+      (postcodeMatch || inRadius);
     return [
       {
         cleanerId: candidate.id,
@@ -647,4 +652,33 @@ function dedupeCandidates<T extends { cleanerId: string; distance: number; eligi
 
 function boroughOnly(city?: string | null, postcode?: string | null) {
   return [city, postcode?.split(/\s+/)[0]].filter(Boolean).join(", ");
+}
+
+
+type AreaCandidate = {
+  cleaner_working_areas?: Array<{
+    id?: string;
+    latitude: number | string | null;
+    longitude: number | string | null;
+    postcode_prefix: string | null;
+  }> | null;
+};
+
+async function fillCandidateAreaCoordinates(
+  admin: ReturnType<typeof createAdminClient>,
+  candidates: AreaCandidate[],
+) {
+  const rows = candidates.flatMap((candidate) => candidate.cleaner_working_areas ?? []);
+  if (!rows.some((row) => row.latitude == null || row.longitude == null)) return;
+  const changed = await fillAreaCoordinates(rows);
+  await Promise.all(
+    changed
+      .filter((row) => row.id)
+      .map((row) =>
+        admin
+          .from("cleaner_working_areas")
+          .update({ latitude: row.latitude, longitude: row.longitude, postcode_prefix: row.postcode_prefix })
+          .eq("id", row.id!),
+      ),
+  );
 }

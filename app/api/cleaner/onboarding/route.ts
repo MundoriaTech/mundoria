@@ -7,6 +7,8 @@ import {
 import { getRequestUser } from "@/lib/supabase/request-client";
 import * as Sentry from "@sentry/nextjs";
 import { NextResponse } from "next/server";
+
+import { isOutcode, resolveWorkingArea } from "@/lib/geo/outcode";
 import { z } from "zod";
 
 import { listTakenInterviewSlots } from "@/lib/cleaner/interview-availability";
@@ -599,7 +601,7 @@ export async function POST(request: Request) {
   const baseUpdate = {
       agreement_acceptances: agreementAcceptances,
       bio: value.bio,
-      booking_preferences: [],
+      booking_preferences: Array.from(new Set(value.booking_preferences)).filter((item) => ["regular", "one_off", "short_notice"].includes(item)),
       can_transport_equipment: value.can_transport_equipment || null,
       cleaning_skills: [],
       cleaning_skills_other: null,
@@ -674,7 +676,7 @@ export async function POST(request: Request) {
       prior_work_duration: null,
       prior_work_employer: null,
       prior_work_summary: null,
-      prior_work_type: null,
+      prior_work_type: ["company", "self_employed", "commercial", "none"].includes(value.prior_work_type) ? value.prior_work_type : null,
       products_other: otherText(value.products_owned, value.products_other),
       products_owned: value.products_owned,
       products_ownership: value.products_ownership,
@@ -717,17 +719,37 @@ export async function POST(request: Request) {
       years_experience: value.years_experience,
   };
 
-  const homePrefix = ukOutwardCode(value.home_base);
-  const areaPrefixes = Array.from(new Set(
-    [homePrefix, ...value.working_areas.map(ukOutwardCode)].filter(Boolean),
-  ));
+  // Every area becomes a real postcode district with a centre point, so jobs
+  // can be matched by travel distance (a town name like "Sutton Coldfield"
+  // is turned into its district instead of being stored as text).
+  const typedAreas = Array.from(new Set([value.home_base, ...value.working_areas].map((item) => item.trim()).filter(Boolean)));
+  const resolvedAreas = await Promise.all(
+    typedAreas.map(async (typed) => ({ point: await resolveWorkingArea(typed).catch(() => null), typed })),
+  );
+  const unknownArea = resolvedAreas.find(({ point, typed }) => !point && !isOutcode(ukOutwardCode(typed)));
+  if (unknownArea) {
+    return NextResponse.json(
+      {
+        error: `We couldn’t find “${unknownArea.typed}”. Enter a postcode or postcode district, for example B15.`,
+        field: unknownArea.typed === value.home_base.trim() ? "home_base" : "working_areas",
+      },
+      { status: 400 },
+    );
+  }
+  const homePrefix = resolvedAreas[0]?.point?.postcode_prefix ?? ukOutwardCode(value.home_base);
+  const areaRows = new Map<string, { latitude: number | null; longitude: number | null; postcode_prefix: string }>();
+  for (const { point, typed } of resolvedAreas) {
+    const postcode_prefix = point?.postcode_prefix ?? ukOutwardCode(typed);
+    if (!postcode_prefix || areaRows.has(postcode_prefix)) continue;
+    areaRows.set(postcode_prefix, {
+      latitude: point?.latitude ?? (postcode_prefix === homePrefix ? value.home_base_lat : null),
+      longitude: point?.longitude ?? (postcode_prefix === homePrefix ? value.home_base_lng : null),
+      postcode_prefix,
+    });
+  }
   const preferences = {
     p_availability: flattenAvailability(value.availability),
-    p_areas: areaPrefixes.map((postcode_prefix) => ({
-      latitude: postcode_prefix === homePrefix ? value.home_base_lat : null,
-      longitude: postcode_prefix === homePrefix ? value.home_base_lng : null,
-      postcode_prefix,
-    })),
+    p_areas: Array.from(areaRows.values()),
     p_services: Array.from(new Set(value.services)),
   };
 
@@ -842,7 +864,7 @@ export async function POST(request: Request) {
           applicationReference,
           interviewWhen,
           payoutPreference: value.payout_preference,
-          workingAreas: areaPrefixes.join(", "),
+          workingAreas: Array.from(areaRows.keys()).join(", "),
         },
         template: "cleaner.application_submitted",
         to: profile.email,

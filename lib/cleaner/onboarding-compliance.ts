@@ -323,13 +323,15 @@ export const DBS_CHECK_URL = "https://secure.crbonline.gov.uk/crsc/check";
 export const INSURANCE_COVER_PRESETS = ["1m", "2m", "5m"] as const;
 export const TRANSPORT_MODE_PRESETS = [
   "car",
+  "licence_no_car",
   "public",
   "bike",
   "walk",
 ] as const;
 
 export const TRANSPORT_MODE_OPTIONS = [
-  { label: "Car", value: "car" },
+  { label: "Car (I drive my own)", value: "car" },
+  { label: "I drive but don’t have a car", value: "licence_no_car" },
   { label: "Public transport", value: "public" },
   { label: "Bicycle", value: "bike" },
   { label: "Walking", value: "walk" },
@@ -640,3 +642,18 @@ export function formatUkPostcodeDisplay(value: string) {
   }
   return compact;
 }
+
+/** "Have you cleaned professionally before?" (stored in cleaner_profiles.prior_work_type). */
+export const PRIOR_WORK_OPTIONS = [
+  { label: "Yes, for a cleaning company or agency", value: "company" },
+  { label: "Yes, self-employed with my own clients", value: "self_employed" },
+  { label: "Yes, in hotels, offices or hospitals", value: "commercial" },
+  { label: "No, only my own or family homes", value: "none" },
+] as const;
+
+/** Kinds of work a cleaner wants (stored in cleaner_profiles.booking_preferences). */
+export const BOOKING_PREFERENCE_OPTIONS = [
+  { label: "Regular weekly or fortnightly clients", value: "regular" },
+  { label: "One-off cleans", value: "one_off" },
+  { label: "Short-notice jobs (less than 24 hours)", value: "short_notice" },
+] as const;

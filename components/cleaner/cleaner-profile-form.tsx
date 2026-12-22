@@ -213,6 +213,10 @@ export function CleanerProfileForm({
     if (phoneChanged) {
       setProfile((current) => ({ ...current, phone_verified_at: null }));
     }
+    // Give the areas centre points so travel distance counts in job matching.
+    void fetch("/api/cleaner/working-areas/locate", { method: "POST" }).catch(
+      () => undefined,
+    );
     // Zoho: name/phone on the CRM lead, bio/areas/hours on the Recruit candidate.
     void fetch("/api/profile/crm-sync", { method: "POST" }).catch(
       () => undefined,
