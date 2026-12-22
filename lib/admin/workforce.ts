@@ -108,7 +108,10 @@ export type WorkforceCleaner = {
   milesFromBirmingham: number | null;
   mornings: boolean | null;
   afternoons: boolean | null;
+  /** Approved, with availability and working areas set: can actually be matched. */
+  available: boolean;
   name: string;
+  regularWork: boolean | null;
   needsTraining: boolean | null;
   outstanding: string[];
   ownEquipment: string | null;
@@ -126,6 +129,7 @@ export type WorkforceCleaner = {
   stepRank: number;
   town: string | null;
   transport: string | null;
+  weekdays: boolean | null;
   weekends: boolean | null;
   yearsExperience: number | null;
 };
@@ -146,11 +150,42 @@ export type WorkforcePlaceCoverage = {
   waiting: number;
 };
 
+export type WorkforceBookingPoint = {
+  lat: number;
+  lng: number;
+  /** Past booking that never got a cleaner. */
+  missed: boolean;
+  postcode: string;
+  upcoming: boolean;
+  /** Upcoming booking still waiting for a cleaner. */
+  waiting: boolean;
+};
+
+export type ReadinessVerdict = { detail: string; status: "good" | "warn" | "bad"; title: string };
+
+export type WorkforceReadiness = {
+  backup: ReadinessVerdict & { thinPlaces: Array<{ approved: number; bookings: number; name: string }> };
+  campaign: ReadinessVerdict & { focus: string[]; profile: string[] };
+  demand: ReadinessVerdict & {
+    availableCleaners: number;
+    bookedHoursPerWeek: number;
+    missedLast90: number;
+    supplyHoursPerWeek: number;
+    supplyAssumed: number;
+    upcomingHoursPerWeek: number;
+    waitingUpcoming: number;
+  };
+  limited: Array<{ lacks: string[]; name: string }>;
+  recruit: Array<{ coverage: WorkforcePlaceCoverage["coverage"]; miles: number; name: string; reason: string; score: number }>;
+  services: Array<{ approved: number; bookings: number; label: string; pipeline: number; status: "OK" | "Thin" | "At risk" | "No cleaner" }>;
+};
+
 export type WorkforceReport = {
-  bookings: Array<{ lat: number; lng: number; postcode: string; upcoming: boolean; waiting: boolean }>;
+  bookings: WorkforceBookingPoint[];
   cleaners: WorkforceCleaner[];
   generatedAt: string;
   places: WorkforcePlaceCoverage[];
+  readiness: WorkforceReadiness;
 };
 
 function one<T>(value: T | T[] | null | undefined): T | null {
@@ -234,7 +269,7 @@ export async function loadWorkforceReport(now = new Date()): Promise<WorkforceRe
       fetchAllRows((from, to) =>
         admin
           .from("bookings")
-          .select("status,scheduled_date,address:addresses(postcode,latitude,longitude)")
+          .select("status,scheduled_date,service_type,estimated_duration_hours,address:addresses(postcode,latitude,longitude)")
           .gte("scheduled_date", ninetyDaysAgo)
           .neq("status", "cancelled")
           .order("id")
@@ -487,22 +522,27 @@ export async function loadWorkforceReport(now = new Date()): Promise<WorkforceRe
       stepRank,
       town: towns.length ? towns.join(", ") : null,
       transport,
+      available: approved && hasWindows && areaCodes.length > 0,
+      regularWork: prefs.length ? prefs.includes("regular") : null,
+      weekdays: hasWindows ? windows.some((w) => w.day >= 1 && w.day <= 5) : null,
       weekends: hasWindows ? windows.some((w) => w.day === 0 || w.day === 6) : null,
       yearsExperience: years,
     };
   });
 
   const counted = cleaners.filter((cleaner) => !cleaner.excluded);
-  const bookingPoints = (bookings.data ?? []).flatMap((row) => {
+  const bookingPoints: WorkforceBookingPoint[] = (bookings.data ?? []).flatMap((row) => {
     const address = one(row.address as Row | Row[]) as Row | null;
     if (address?.latitude == null || address.longitude == null) return [];
+    const upcoming = String(row.scheduled_date) >= today;
     return [
       {
         lat: Number(address.latitude),
         lng: Number(address.longitude),
+        missed: !upcoming && row.status === "pending_match",
         postcode: String(address.postcode ?? "").split(" ")[0]!.toUpperCase(),
-        upcoming: String(row.scheduled_date) >= today,
-        waiting: row.status === "pending_match",
+        upcoming,
+        waiting: upcoming && row.status === "pending_match",
       },
     ];
   });
@@ -549,7 +589,178 @@ export async function loadWorkforceReport(now = new Date()): Promise<WorkforceRe
     };
   }).filter((place) => place.miles <= RECRUITMENT_RADIUS_MILES);
 
-  return { bookings: bookingPoints, cleaners, generatedAt: now.toISOString(), places };
+  const strongPlaces = places.filter((p) => p.coverage === "Strong");
+  const waitingInCoveredAreas = bookingPoints.filter(
+    (b) => b.waiting && strongPlaces.some((p) => milesBetween(b, p) <= 5),
+  ).length;
+  const readiness = buildReadiness({
+    bookingRows: (bookings.data ?? []) as Row[],
+    waitingInCoveredAreas,
+    cleaners: counted,
+    now,
+    places,
+  });
+
+  return { bookings: bookingPoints, cleaners, generatedAt: now.toISOString(), places, readiness };
+}
+
+/** Assumed weekly hours for an approved cleaner who chose "flexible" or gave no band. */
+const ASSUMED_FLEXIBLE_HOURS = 10;
+
+/**
+ * Section 8 of the workforce brief: is there enough cover, where are the gaps,
+ * and where should the next recruitment campaign go. Worked out from live
+ * bookings and approved cleaners; every assumption is stated in the text.
+ */
+function buildReadiness({
+  bookingRows,
+  cleaners,
+  now,
+  places,
+  waitingInCoveredAreas,
+}: {
+  bookingRows: Row[];
+  waitingInCoveredAreas: number;
+  cleaners: WorkforceCleaner[];
+  now: Date;
+  places: WorkforcePlaceCoverage[];
+}): WorkforceReadiness {
+  const today = now.toISOString().slice(0, 10);
+  const daysAgo = (n: number) => new Date(now.getTime() - n * DAY).toISOString().slice(0, 10);
+  const daysAhead = (n: number) => new Date(now.getTime() + n * DAY).toISOString().slice(0, 10);
+  const hoursOf = (row: Row) => Number(row.estimated_duration_hours ?? 2) || 2;
+  const date = (row: Row) => String(row.scheduled_date);
+
+  const available = cleaners.filter((c) => c.available);
+  const approved = cleaners.filter((c) => c.group === "Approved and ready");
+  const pipeline = cleaners.filter((c) => c.group === "Submitted, checks in progress");
+  const supplyAssumed = available.filter((c) => c.estHours == null).length;
+  const supplyHoursPerWeek = available.reduce((sum, c) => sum + (c.estHours ?? ASSUMED_FLEXIBLE_HOURS), 0);
+
+  const last30 = bookingRows.filter((r) => date(r) >= daysAgo(30) && date(r) < today);
+  const next28 = bookingRows.filter((r) => date(r) >= today && date(r) < daysAhead(28));
+  const bookedHoursPerWeek = Math.round((last30.reduce((s, r) => s + hoursOf(r), 0) / 30) * 7 * 10) / 10;
+  const upcomingHoursPerWeek = Math.round((next28.reduce((s, r) => s + hoursOf(r), 0) / 28) * 7 * 10) / 10;
+  const waitingUpcoming = bookingRows.filter((r) => date(r) >= today && r.status === "pending_match").length;
+  const missedLast90 = bookingRows.filter((r) => date(r) < today && r.status === "pending_match").length;
+  const demandHours = Math.max(bookedHoursPerWeek, upcomingHoursPerWeek);
+
+  let demand: WorkforceReadiness["demand"];
+  const base = {
+    availableCleaners: available.length,
+    bookedHoursPerWeek,
+    missedLast90,
+    supplyAssumed,
+    supplyHoursPerWeek,
+    upcomingHoursPerWeek,
+    waitingUpcoming,
+  };
+  const hoursLine = `${available.length} approved cleaners are available, offering about ${supplyHoursPerWeek} hours a week${
+    supplyAssumed ? ` (${supplyAssumed} chose “flexible” or gave no hours; counted as ${ASSUMED_FLEXIBLE_HOURS} h each)` : ""
+  }. Demand is about ${bookedHoursPerWeek} h/week over the last 30 days and ${upcomingHoursPerWeek} h/week booked for the next 4 weeks.`;
+  if (missedLast90 || waitingUpcoming) {
+    demand = {
+      ...base,
+      detail: `${hoursLine} In total hours we have enough, but ${missedLast90} booking${missedLast90 === 1 ? "" : "s"} in the last 90 days never got a cleaner and ${waitingUpcoming} upcoming ${waitingUpcoming === 1 ? "is" : "are"} still waiting.${
+        waitingInCoveredAreas
+          ? ` ${waitingInCoveredAreas} of the waiting bookings are in areas with 3+ approved cleaners, so cleaners there are not taking them up: Operations should find out why (time, distance, job type) and chase acceptance.`
+          : " The shortage is about where cleaners are and when they work, not how many hours they offer."
+      }`,
+      status: waitingUpcoming ? "bad" : "warn",
+      title: "Not yet: bookings are going unmatched",
+    };
+  } else if (supplyHoursPerWeek >= demandHours * 2) {
+    demand = { ...base, detail: `${hoursLine} That is at least twice current demand.`, status: "good", title: "Yes, with room to grow" };
+  } else if (supplyHoursPerWeek >= demandHours * 1.2) {
+    demand = { ...base, detail: `${hoursLine} Enough today, but little room for growth.`, status: "warn", title: "Just about" };
+  } else {
+    demand = { ...base, detail: `${hoursLine} Demand is close to or above what approved cleaners offer.`, status: "bad", title: "No: demand is close to capacity" };
+  }
+
+  // Where to recruit: score places with weak cover by demand and distance.
+  const recruit = places
+    .filter((p) => p.coverage !== "Strong")
+    .map((p) => {
+      const score =
+        p.waiting * 4 + p.bookings * 2 + (p.coverage === "None" ? 3 : 1) + (p.miles <= 15 ? 3 : p.miles <= 25 ? 2 : 0) - Math.min(p.pipeline, 2);
+      const reasons = [
+        p.waiting ? `${p.waiting} booking${p.waiting === 1 ? "" : "s"} waiting` : null,
+        p.bookings ? `${p.bookings} booking${p.bookings === 1 ? "" : "s"} nearby in 90 days` : null,
+        p.coverage === "None" ? "no approved cleaner" : `only ${p.approved.length} approved`,
+        p.miles <= 25 ? "inside the 25-mile core" : null,
+        p.pipeline ? `${p.pipeline} awaiting checks` : null,
+      ].filter(Boolean);
+      return { coverage: p.coverage, miles: p.miles, name: p.name, reason: reasons.join(", "), score };
+    })
+    .sort((a, b) => b.score - a.score || a.miles - b.miles)
+    .slice(0, 10);
+
+  const limited = places
+    .filter((p) => p.coverage === "Strong" && p.limitations.length)
+    .map((p) => ({ lacks: p.limitations, name: p.name }));
+
+  // Services: approved cleaners offering each one against bookings asking for it.
+  const serviceDemand = new Map<string, number>();
+  for (const row of bookingRows) {
+    const label = SERVICE_LABELS[String(row.service_type)] ?? String(row.service_type);
+    serviceDemand.set(label, (serviceDemand.get(label) ?? 0) + 1);
+  }
+  const services = Object.values(SERVICE_LABELS)
+    .map((label) => {
+      const offering = available.filter((c) => c.services.includes(label)).length;
+      const bookingsFor = serviceDemand.get(label) ?? 0;
+      const inPipeline = pipeline.filter((c) => c.services.includes(label)).length;
+      const status: WorkforceReadiness["services"][number]["status"] =
+        offering === 0 ? "No cleaner" : bookingsFor > 0 && offering < 3 ? "At risk" : offering < 3 ? "Thin" : "OK";
+      return { approved: offering, bookings: bookingsFor, label, pipeline: inPipeline, status };
+    })
+    .sort((a, b) => {
+      const rank = { "No cleaner": 0, "At risk": 1, Thin: 2, OK: 3 };
+      return rank[a.status] - rank[b.status] || b.bookings - a.bookings;
+    });
+
+  // Backup: places with customers but fewer than two approved cleaners, and the busiest day.
+  const thinPlaces = places
+    .filter((p) => p.bookings > 0 && p.approved.length < 2)
+    .map((p) => ({ approved: p.approved.length, bookings: p.bookings, name: p.name }));
+  const perDay = new Map<string, number>();
+  for (const row of bookingRows) perDay.set(date(row), (perDay.get(date(row)) ?? 0) + 1);
+  const busiestDay = Math.max(0, ...Array.from(perDay.values()));
+  const weekendCleaners = available.filter((c) => c.weekends).length;
+  const backupOk = !thinPlaces.length && available.length >= busiestDay * 2;
+  const backup: WorkforceReadiness["backup"] = {
+    detail: `The busiest day had ${busiestDay} booking${busiestDay === 1 ? "" : "s"}; ${available.length} cleaners are available (${weekendCleaners} at weekends). ${
+      thinPlaces.length
+        ? `${thinPlaces.length} place${thinPlaces.length === 1 ? " has" : "s have"} customers but fewer than 2 approved cleaners, so one cancellation leaves no cover there.`
+        : "Every place with customers has at least 2 approved cleaners."
+    }`,
+    status: backupOk ? "good" : thinPlaces.length > 2 || available.length < busiestDay * 2 ? "bad" : "warn",
+    thinPlaces,
+    title: backupOk ? "Yes, for current volumes" : "No: backup is thin",
+  };
+
+  // Next campaign: the top places plus the kind of cleaner we are short of.
+  const share = (pred: (c: WorkforceCleaner) => boolean) => (approved.length ? approved.filter(pred).length / approved.length : 0);
+  const profile = [
+    share((c) => Boolean(c.transport?.startsWith("Drives (own car)"))) < 0.5 ? "drivers with their own car" : null,
+    share((c) => c.kit === "Both" || c.kit === "Equipment only") < 0.5 ? "cleaners with their own equipment" : null,
+    share((c) => Boolean(c.weekends)) < 0.5 ? "weekend availability" : null,
+    ...services.filter((s) => s.status === "At risk" || (s.status === "No cleaner" && s.bookings)).map((s) => `${s.label.toLowerCase()} experience`),
+  ].filter((item): item is string => Boolean(item));
+  const focus = recruit.slice(0, 3).map((r) => r.name);
+  const campaign: WorkforceReadiness["campaign"] = {
+    detail: focus.length
+      ? `Concentrate on ${focus.join(", ")}${profile.length ? `, looking for ${profile.join(", ")}` : ""}. ${
+          pipeline.length ? `Also clear the ${pipeline.length} applications awaiting checks first: it is the quickest way to add cleaners.` : ""
+        }`
+      : "Every place within reach has strong cover. Keep recruiting backups where bookings grow.",
+    focus,
+    profile,
+    status: focus.length ? "warn" : "good",
+    title: focus.length ? `Next campaign: ${focus[0]}` : "No urgent gaps",
+  };
+
+  return { backup, campaign, demand, limited, recruit, services };
 }
 
 export function workforceRegisterCsv(cleaners: WorkforceCleaner[]) {
