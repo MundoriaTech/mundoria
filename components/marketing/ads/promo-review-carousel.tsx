@@ -81,7 +81,7 @@ export function PromoReviewCarousel({
   );
 }
 
-function ReviewPairs({ reviews }: { reviews: LandingReview[] }) {
+export function ReviewPairs({ reviews }: { reviews: LandingReview[] }) {
   const track = useRef<HTMLDivElement>(null);
   const trackId = useId();
   const [index, setIndex] = useState(0);
@@ -217,10 +217,10 @@ function ReviewPairs({ reviews }: { reviews: LandingReview[] }) {
               role="group"
             >
               <QuoteMark />
-              <div className="grid gap-10 md:grid-cols-2 lg:gap-16">
+              <div className={pair.length === 2 ? "grid gap-10 md:grid-cols-2 lg:gap-16" : undefined}>
                 {pair.map((review) => (
                   <article className="min-w-0" key={`${review.source}:${review.id}`}>
-                    <FeaturedReview className="max-w-none break-words" paired review={review} />
+                    <FeaturedReview review={review} />
                   </article>
                 ))}
               </div>

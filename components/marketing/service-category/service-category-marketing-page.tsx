@@ -10,7 +10,7 @@ import {
   type FeaturedCleanerCardData,
 } from "@/components/marketing/featured-cleaner-cards";
 import { HeroReviewsLink } from "@/components/marketing/hero-reviews-link";
-import { ReviewsSection } from "@/components/marketing/landing/reviews-section";
+import { CustomerReviewsSection } from "@/components/marketing/customer-reviews-section";
 import { LocationStickyBookBar } from "@/components/marketing/location-sticky-book-bar";
 import { MarketingFaqColumnsSection } from "@/components/marketing/marketing-faq-columns-section";
 import { CategoryServiceCard } from "@/components/marketing/service-category/category-service-card";
@@ -143,7 +143,7 @@ export function ServiceCategoryMarketingPage({
       </section>
 
       {showReviews ? (
-        <ReviewsSection heading={resolvedReviewsHeading} reviews={reviews} />
+        <CustomerReviewsSection heading={resolvedReviewsHeading} reviews={reviews} />
       ) : null}
 
       {showCleaners && cleaners.length ? (

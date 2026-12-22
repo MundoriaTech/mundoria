@@ -166,3 +166,32 @@ test("the offer keeps each provider's rating separate and removes service menus"
     expect(support.top).toBe(booking.top);
   }
 });
+
+for (const path of [
+  "/about",
+  "/house-cleaning",
+  "/workspace-cleaning",
+  "/airbnb-cleaning",
+  "/moving-cleaning",
+  "/recovery-cleaning",
+  "/house-cleaning/regular",
+  "/oven-cleaning",
+  "/house-cleaning/birmingham",
+  "/house-cleaning/birmingham/harborne",
+]) {
+  test(`${path} uses a single sliding customer reviews section`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.route("**/api/*-reviews", route => route.fulfill({ json: { reviews: null } }));
+    await page.goto(path, { waitUntil: "domcontentloaded" });
+    await page.getByRole("button", { name: "Reject optional cookies" }).click();
+    const section = page.locator("#reviews");
+    await expect(section).toHaveCount(1);
+    await expect(section.getByRole("list", { name: "Customer ratings" }).getByRole("listitem"))
+      .toHaveText([/Google/, /Trustpilot/, /Mundoria/]);
+    const slides = section.locator('[aria-roledescription="slide"]:not([aria-hidden])');
+    await expect(slides.first().getByRole("article")).toHaveCount(2);
+    await section.getByRole("button", { name: "Next reviews" }).click();
+    await expect(slides.nth(1)).toBeInViewport();
+    await expect(slides.first()).not.toBeInViewport();
+  });
+}

@@ -9,7 +9,7 @@ import {
   FeaturedCleanerCards,
   type FeaturedCleanerCardData,
 } from "@/components/marketing/featured-cleaner-cards";
-import { ReviewsSection } from "@/components/marketing/landing/reviews-section";
+import { CustomerReviewsSection } from "@/components/marketing/customer-reviews-section";
 import { LANDING_NAV_BLOCK } from "@/components/marketing/landing/nav-metrics";
 import { LocationStickyBookBar } from "@/components/marketing/location-sticky-book-bar";
 import { BrandedSection } from "@/components/marketing/branded-page-sections";
@@ -197,7 +197,7 @@ export function ResidentialCleaningPage({
         </div>
       </section>
 
-      <ReviewsSection
+      <CustomerReviewsSection
         heading={`Cleaning reviews in ${place}`}
         reviews={reviews}
       />

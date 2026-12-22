@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
 import { Star } from "lucide-react";
 
+import { ReviewPairs } from "@/components/marketing/ads/promo-review-carousel";
 import { JsonLd } from "@/components/marketing/json-ld";
 import { BrandedPageWash } from "@/components/marketing/branded-page-sections";
 import { FeaturedCleanerCards } from "@/components/marketing/featured-cleaner-cards";
@@ -19,7 +20,8 @@ import {
 } from "@/lib/seo/birmingham-directory";
 import { LAUNCH_CITY, birminghamAreaBySlug } from "@/lib/seo/marketing";
 import { absoluteUrl, buildPageMetadata } from "@/lib/seo/site";
-import { appRouteOrSetup } from "@/lib/supabase/config";import {
+import { appRouteOrSetup } from "@/lib/supabase/config";
+import {
   clampPage,
   parsePage,
   slicePage,
@@ -29,37 +31,6 @@ import { cn } from "@/lib/utils";
 import { cleanerPlacePath } from "@/lib/seo/canonical";
 
 const PROFILE_REVIEWS_PAGE_SIZE = 6;
-
-function RatingStars({ score }: { score: number | null }) {
-  const value = score ?? 0;
-  return (
-    <span
-      aria-label={score == null ? "No rating" : `${score.toFixed(1)} out of 5`}
-      className="inline-flex gap-0.5 text-[#c79c66]"
-    >
-      {Array.from({ length: 5 }, (_, index) => {
-        const fill = Math.max(0, Math.min(1, value - index));
-        return (
-          <span className="relative size-3.5" key={index}>
-            <Star
-              aria-hidden
-              className="absolute inset-0 size-3.5 text-[#e8e0d4]"
-              fill="currentColor"
-              strokeWidth={0}
-            />
-            <span
-              aria-hidden
-              className="absolute inset-y-0 left-0 overflow-hidden text-[#c79c66]"
-              style={{ width: `${fill * 100}%` }}
-            >
-              <Star className="size-3.5" fill="currentColor" strokeWidth={0} />
-            </span>
-          </span>
-        );
-      })}
-    </span>
-  );
-}
 
 async function otherPros(cleaner: DirectoryCleaner, areaSlug: string) {
   const nearby = await loadDirectoryCleaners({ areaSlug, limit: 8 });
@@ -275,32 +246,21 @@ export default async function BirminghamCleanerPage({
             </article>
 
             {reviewTotal ? (
-              <section className="mt-14" id="reviews">
-                <h2 className="text-[1.5rem] font-semibold tracking-[-0.03em] text-[#1c133b] sm:text-2xl">
+              <section className="mt-14 scroll-mt-24 rounded-[1.5rem] bg-white px-4 py-11 sm:px-8 sm:py-[3.25rem]" id="reviews">
+                <h2 className="text-balance text-center text-[1.6rem] font-bold leading-tight tracking-[-.035em] text-[#1c133b] sm:text-[2rem]">
                   Reviews for {cleaner.name}
                 </h2>
-                <ul className="mt-6 grid gap-4">
-                  {reviews.map((review) => (
-                    <li
-                      className="rounded-[1.5rem] bg-white px-6 py-6 shadow-[0_12px_32px_rgba(28,19,59,0.05)] sm:px-7"
-                      key={`${review.author}-${review.service}-${review.body.slice(0, 24)}`}
-                    >
-                      <RatingStars score={review.score} />
-                      <p className="mt-3 text-base leading-7 text-[#3d3a48]">
-                        “{review.body}”
-                      </p>
-                      <p className="mt-4 text-sm text-[#5a5470]">
-                        <span className="font-semibold text-[#1c133b]">
-                          {review.author}
-                        </span>
-                        {review.when ? ` · ${review.when}` : ""}
-                      </p>
-                      <p className="mt-1 text-xs font-medium text-[#a8482b]">
-                        {review.service}
-                      </p>
-                    </li>
-                  ))}
-                </ul>
+                <ReviewPairs
+                  key={reviewPage}
+                  reviews={reviews.map((review, index) => ({
+                    id: `${reviewPage}-${index}`,
+                    name: review.author,
+                    detail: [review.service, review.when].filter(Boolean).join(" · "),
+                    rating: review.score,
+                    quote: review.body,
+                    source: "mundoria",
+                  }))}
+                />
                 {reviewPages > 1 ? (
                   <PaginationLinks
                     className="mt-8"

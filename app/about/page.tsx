@@ -6,7 +6,7 @@ import { BrandedCtaBand } from "@/components/marketing/branded-page-sections";
 import { JsonLd } from "@/components/marketing/json-ld";
 import { LANDING_PURPLE } from "@/components/marketing/landing/landing-purple-field";
 import { LANDING_NAV_BLOCK } from "@/components/marketing/landing/nav-metrics";
-import { ReviewsSection } from "@/components/marketing/landing/reviews-section";
+import { CustomerReviewsSection } from "@/components/marketing/customer-reviews-section";
 import { MarketingShell } from "@/components/marketing/marketing-shell";
 import { ContactSupportButton } from "@/components/shared/contact-support-button";
 import { ScrollReveal } from "@/components/shared/scroll-reveal";
@@ -210,11 +210,7 @@ export default async function AboutPage() {
         </div>
       </section>
 
-      <ReviewsSection
-        description="We only publish reviews written by customers after a completed booking, and we never filter out critical ones."
-        heading="Reviews you can trust"
-        reviews={reviews}
-      />
+      <CustomerReviewsSection reviews={reviews} />
 
       <section
         aria-labelledby="about-contact-heading"

@@ -11,7 +11,7 @@ import {
 } from "@/components/marketing/featured-cleaner-cards";
 import { HeroReviewsLink } from "@/components/marketing/hero-reviews-link";
 import { LANDING_NAV_BLOCK } from "@/components/marketing/landing/nav-metrics";
-import { ReviewsSection } from "@/components/marketing/landing/reviews-section";
+import { CustomerReviewsSection } from "@/components/marketing/customer-reviews-section";
 import { LocationStickyBookBar } from "@/components/marketing/location-sticky-book-bar";
 import { CategoryHeroOverlay } from "@/components/marketing/service-category/category-hero-overlay";
 import { CategoryServiceCard } from "@/components/marketing/service-category/category-service-card";
@@ -145,7 +145,7 @@ export function CommercialCleaningPage({
         </div>
       </section>
 
-      <ReviewsSection
+      <CustomerReviewsSection
         heading={`Cleaning reviews in ${place}`}
         reviews={reviews}
       />

@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 import { FeaturedCleanerCards } from "@/components/marketing/featured-cleaner-cards";
-import { ReviewsSection } from "@/components/marketing/landing/reviews-section";
+import { CustomerReviewsSection } from "@/components/marketing/customer-reviews-section";
 import { BrandedSection } from "@/components/marketing/branded-page-sections";
 import { directoryReviewsToLandingReviews } from "@/lib/marketing/location-review-display";
 import type { DirectoryReview } from "@/lib/seo/birmingham-directory";
@@ -209,10 +209,8 @@ export function LocationReviews({
   place: string;
   reviews: DirectoryReview[];
 }) {
-  // Keep the #reviews anchor (hero "Read reviews" link) even before there
-  // are local reviews: the section then points to the Google listing only.
   return (
-    <ReviewsSection
+    <CustomerReviewsSection
       heading={heading ?? `Cleaning reviews in ${place}`}
       reviews={directoryReviewsToLandingReviews(reviews)}
     />
