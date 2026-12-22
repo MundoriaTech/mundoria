@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 test("mobile offer puts the code below the quote and slides the navbar with scrolling", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -71,43 +71,61 @@ for (const width of [390, 1280]) {
     await expect(faq).toContainText("book three hours and pay for two");
     await expect(faq).toContainText("15-minute increments");
     await expect(faq).not.toContainText(/&#|end-of- tenancy/);
-    const carousel = page.getByRole("group", { name: "Customer reviews", exact: true });
-    await expect(carousel.getByText(/^(?:verified )?(?:mundoria )?(?:customer|booking)$/i)).toHaveCount(0);
-    const slides = carousel.locator('[aria-roledescription="slide"]:not([aria-hidden])');
-    const first = slides.first();
-    await carousel.scrollIntoViewIfNeeded();
-    await expect(first.getByRole("article")).toHaveCount(2);
-    await expect(first.getByRole("article").first()).toContainText("Hannah M.");
-    await expect(first.getByRole("article").first()).toContainText("First regular clean");
-    const doubleQuote = 'svg[viewBox="0 0 64 48"]';
-    await expect(first.locator(doubleQuote)).toHaveCount(1);
-    await expect(first.locator(doubleQuote)).toBeVisible();
-    for (const review of await first.getByRole("article").all()) {
-      await expect(review).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-      await expect(review).toHaveCSS("border-width", "0px");
-      await expect(review.locator(doubleQuote)).toHaveCount(0);
-    }
-    const [a, b] = await first.getByRole("article").evaluateAll((items) =>
-      items.map((item) => item.getBoundingClientRect().toJSON()),
-    );
-    if (width < 768) {
-      expect(b.top).toBeGreaterThan(a.bottom);
-    } else {
-      expect(b.left).toBeGreaterThan(a.right);
-      expect(b.top).toBe(a.top);
-    }
-    await carousel.getByRole("button", { name: "Next reviews" }).click();
-    await expect(slides.nth(1)).toBeInViewport({ ratio: 0.9 });
-    await expect(first).not.toBeInViewport();
-    await expect(slides.nth(1).locator(doubleQuote)).toHaveCount(1);
-    await carousel.getByRole("button", { name: "Previous reviews" }).click();
-    await expect(first).toBeInViewport({ ratio: 0.9 });
-    await carousel.getByRole("button", { name: "Previous reviews" }).click();
-    await expect(slides.last()).toBeInViewport({ ratio: 0.9 });
-    await expect(slides.last().getByRole("article")).toHaveCount(2);
-    await carousel.getByRole("button", { name: "Next reviews" }).click();
-    await expect(first).toBeInViewport({ ratio: 0.9 });
+    await checkReviewPairs(page, width);
   });
+
+  test(`homepage shows the free-hour review section at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 850 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.route("**/api/*-reviews", route => route.fulfill({ json: { reviews: null } }));
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await page.getByRole("button", { name: "Reject optional cookies" }).click();
+
+    const section = page.locator("#reviews");
+    await expect(section.getByRole("heading")).toHaveText("See what people are saying…");
+    const ratings = section.getByRole("list", { name: "Customer ratings" });
+    await expect(ratings.getByRole("listitem")).toHaveText([/Google/, /Trustpilot/, /Mundoria/]);
+    await checkReviewPairs(page, width);
+  });
+}
+
+async function checkReviewPairs(page: Page, width: number) {
+  const carousel = page.getByRole("group", { name: "Customer reviews", exact: true });
+  await expect(carousel.getByText(/^(?:verified )?(?:mundoria )?(?:customer|booking)$/i)).toHaveCount(0);
+  const slides = carousel.locator('[aria-roledescription="slide"]:not([aria-hidden])');
+  const first = slides.first();
+  await carousel.scrollIntoViewIfNeeded();
+  await expect(first.getByRole("article")).toHaveCount(2);
+  await expect(first.getByRole("article").first()).toContainText("Hannah M.");
+  await expect(first.getByRole("article").first()).toContainText("First regular clean");
+  const doubleQuote = 'svg[viewBox="0 0 64 48"]';
+  await expect(first.locator(doubleQuote)).toHaveCount(1);
+  await expect(first.locator(doubleQuote)).toBeVisible();
+  for (const review of await first.getByRole("article").all()) {
+    await expect(review).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await expect(review).toHaveCSS("border-width", "0px");
+    await expect(review.locator(doubleQuote)).toHaveCount(0);
+  }
+  const [a, b] = await first.getByRole("article").evaluateAll((items) =>
+    items.map((item) => item.getBoundingClientRect().toJSON()),
+  );
+  if (width < 768) {
+    expect(b.top).toBeGreaterThan(a.bottom);
+  } else {
+    expect(b.left).toBeGreaterThan(a.right);
+    expect(b.top).toBe(a.top);
+  }
+  await carousel.getByRole("button", { name: "Next reviews" }).click();
+  await expect(slides.nth(1)).toBeInViewport({ ratio: 0.9 });
+  await expect(first).not.toBeInViewport();
+  await expect(slides.nth(1).locator(doubleQuote)).toHaveCount(1);
+  await carousel.getByRole("button", { name: "Previous reviews" }).click();
+  await expect(first).toBeInViewport({ ratio: 0.9 });
+  await carousel.getByRole("button", { name: "Previous reviews" }).click();
+  await expect(slides.last()).toBeInViewport({ ratio: 0.9 });
+  await expect(slides.last().getByRole("article")).toHaveCount(2);
+  await carousel.getByRole("button", { name: "Next reviews" }).click();
+  await expect(first).toBeInViewport({ ratio: 0.9 });
 }
 
 test("the offer keeps each provider's rating separate and removes service menus", async ({ page }) => {

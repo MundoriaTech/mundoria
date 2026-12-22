@@ -2,7 +2,7 @@ import { ArrowRight } from "lucide-react";
 
 import { CrmLink } from "@/components/analytics/crm-link";
 import { FreeHourQuote } from "@/components/marketing/ads/free-hour-quote";
-import { PromoReviewCarousel } from "@/components/marketing/ads/promo-review-carousel";
+import { CustomerReviewsSection } from "@/components/marketing/customer-reviews-section";
 import { MarketingFaqColumnsSection } from "@/components/marketing/marketing-faq-columns-section";
 import { PhotoFeatureBand } from "@/components/marketing/service-category/photo-feature-band";
 import { SERVICE_HERO_TITLE_CLASS, ServicePhotoHero } from "@/components/marketing/service-category/service-photo-hero";
@@ -116,22 +116,7 @@ export function FreeHourPromoPage({ fromRate, reviews, googleRating }: {
 
       <PhotoFeatureBand pricingFirst />
 
-      <section className="scroll-mt-24 bg-white px-4 py-11 sm:px-8 sm:py-[3.25rem]" id="reviews">
-        <div className="mx-auto max-w-6xl">
-          <div className="text-center">
-            <h2 className="text-balance text-[1.6rem] font-bold leading-tight tracking-[-.035em] text-[#1c133b] sm:text-[2rem]">
-              See what people are saying…
-            </h2>
-            <p className="mt-2.5 text-sm text-[#5a5470] sm:text-base">
-              Hear from people who have booked with Mundoria.
-            </p>
-          </div>
-          <PromoReviewCarousel
-            googleRating={googleRating}
-            reviews={reviews}
-          />
-        </div>
-      </section>
+      <CustomerReviewsSection googleRating={googleRating} reviews={reviews} />
 
       <MarketingFaqColumnsSection
         compact

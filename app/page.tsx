@@ -25,9 +25,9 @@ const HowMundoriaWorksSection = nextDynamic(() =>
   ),
 );
 
-const ReviewsSection = nextDynamic(() =>
-  import("@/components/marketing/landing/reviews-section").then(
-    (module) => ({ default: module.ReviewsSection }),
+const CustomerReviewsSection = nextDynamic(() =>
+  import("@/components/marketing/customer-reviews-section").then(
+    (module) => ({ default: module.CustomerReviewsSection }),
   ),
 );
 
@@ -75,10 +75,7 @@ export default async function HomePage() {
         <PopularServicesSection bookingBaseHref={bookingHref} />
       </LandingPurpleField>
       <HowMundoriaWorksSection />
-      <ReviewsSection
-        heading="Cleaning reviews in Birmingham"
-        reviews={reviews}
-      />
+      <CustomerReviewsSection reviews={reviews} />
       <AboutSection cleanerHref={cleanerHref} customerHref={customerHref} />
       <CoverageSection />
     </MarketingShell>
