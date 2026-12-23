@@ -504,21 +504,16 @@ export async function POST(request: Request) {
   await attributeBooking(booking.id as string);
 
   let recurringError: string | null = null;
+  // Matched after the first visit (below), so it is offered out first.
+  let followOnIds: string[] = [];
   if (parsed.data.isRecurring) {
     try {
-      const followOnIds = await createRecurringFollowOnBookings({
+      followOnIds = await createRecurringFollowOnBookings({
         admin,
         customDates: selectedDates,
         parent: booking,
         pattern: parsed.data.recurrencePattern,
       });
-      for (const followOnId of followOnIds) {
-        try {
-          await runMatchingEngine(followOnId);
-        } catch (matchError) {
-          Sentry.captureException(matchError);
-        }
-      }
     } catch (seriesError) {
       Sentry.captureException(seriesError);
       recurringError =
@@ -618,6 +613,13 @@ export async function POST(request: Request) {
     };
   } catch (matchingError) {
     Sentry.captureException(matchingError);
+  }
+  for (const followOnId of followOnIds) {
+    try {
+      await runMatchingEngine(followOnId);
+    } catch (matchError) {
+      Sentry.captureException(matchError);
+    }
   }
 
   await trackUserActivity({

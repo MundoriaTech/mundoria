@@ -165,7 +165,7 @@ export function ReplaceCleanerPanel({ bookingId }: { bookingId: string }) {
                       {row.cleanerName ?? "Cleaner"}
                       {row.preferred ? (
                         <span className="ml-2 text-xs font-normal text-[#524096]">
-                          {row.requested ? "customer's choice" : "favourite"}
+                          {row.requested ? "requested" : "favourite"}
                         </span>
                       ) : null}
                     </p>

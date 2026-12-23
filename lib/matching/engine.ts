@@ -482,13 +482,8 @@ export async function runMatchingEngine(
     });
   }
 
-  if (booking.prefer_same_cleaner) {
-    await admin
-      .from("bookings")
-      .update({ preferred_cleaner_id: winner.cleanerId })
-      .eq("parent_booking_id", bookingId)
-      .neq("status", "cancelled");
-  }
+  // "Same cleaner" plans are pinned when a cleaner ACCEPTS the first visit
+  // (lib/bookings/series-cleaner.ts), never to someone merely offered it.
 
   const respondBy = addMinutes(new Date(), 30);
 

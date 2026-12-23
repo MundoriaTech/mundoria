@@ -11,6 +11,7 @@ import { filterCleanersForBooking } from "@/lib/matching/seed-accounts";
 import { getAvailableJobs } from "@/lib/cleaner/server";
 import { bookingServiceName } from "@/lib/customer/services";
 import { sendBrandedEmail } from "@/lib/email/send-email";
+import { pinSeriesCleanerOnAccept } from "@/lib/bookings/series-cleaner";
 import { sendBookingSms } from "@/lib/notifications/booking-sms";
 import { sendPushNotification } from "@/lib/notifications/send";
 import { onCleanerAcceptedForPayment } from "@/lib/payments/preauth-flow";
@@ -127,6 +128,11 @@ export async function POST(
     // Provisional accept → awaiting_payment → authorize (or schedule) → confirmed.
     const authResult = await onCleanerAcceptedForPayment(bookingId).catch(
       () => null,
+    );
+
+    // A "same cleaner" plan keeps the cleaner who accepted its first visit.
+    await pinSeriesCleanerOnAccept(bookingId, user.id, admin).catch(
+      () => undefined,
     );
 
     const { data: onList } = await admin
