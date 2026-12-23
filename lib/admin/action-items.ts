@@ -8,6 +8,7 @@ import {
   HOLD_ALERT_AFTER_DAYS,
   isHoldNearingExpiry,
 } from "@/lib/payments/hold-guard";
+import { VISIT_DELIVERED_STATUSES } from "@/lib/payments/capture-gate";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { zohoSyncBacklog } from "@/lib/zoho/sync-jobs";
 
@@ -211,7 +212,7 @@ async function captureFailedSignals(): Promise<ActionItemSignal[]> {
     .neq("payment_status", "released")
     .neq("status", "cancelled")
     .limit(500);
-  return (data ?? [])
+  const failed = (data ?? [])
     .filter(
       (booking) =>
         !String(booking.payment_capture_failure_reason ?? "").includes(
@@ -228,7 +229,33 @@ async function captureFailedSignals(): Promise<ActionItemSignal[]> {
       priority: "high",
       title: "Payment capture failed",
       type: "capture_failed",
-    }));
+    } satisfies ActionItemSignal));
+  // F01: a held payment whose charge time has come, but the visit was never
+  // checked out or completed. The automatic charge refuses these, so the
+  // customer isn't charged for a visit that may not have happened; Operations
+  // decide (complete the visit so it charges, capture by hand, or release).
+  const { data: waiting } = await admin
+    .from("bookings")
+    .select("id, customer_id, cleaner_id, scheduled_date, scheduled_start_time, status, amount_total")
+    .eq("payment_status", "held")
+    .not("payment_capture_scheduled_for", "is", null)
+    .lte("payment_capture_scheduled_for", new Date().toISOString())
+    .is("payment_capture_paused_at", null)
+    .is("payment_write_off_at", null)
+    .not("status", "in", `(${["cancelled", ...VISIT_DELIVERED_STATUSES].join(",")})`)
+    .limit(500);
+  const blocked = (waiting ?? []).map<ActionItemSignal>((booking) => ({
+    bookingId: booking.id,
+    cleanerId: booking.cleaner_id,
+    customerId: booking.customer_id,
+    dedupeKey: `capture_blocked:${booking.id}`,
+    detail: `The £${(Number(booking.amount_total ?? 0) / 100).toFixed(2)} charge for the visit on ${visitLabel(booking.scheduled_date, booking.scheduled_start_time)} is due, but the visit is still “${String(booking.status).replaceAll("_", " ")}” with no cleaner checkout, so the card has not been charged. Check what happened: if the clean was done, complete the visit and the charge will run; if not, release the hold. Card holds expire after about 7 days.`,
+    dueAt: null,
+    priority: "urgent",
+    title: "Charge held back: visit not completed",
+    type: "capture_failed",
+  }));
+  return [...failed, ...blocked];
 }
 
 async function holdExpiringSignals(): Promise<ActionItemSignal[]> {

@@ -1,4 +1,5 @@
 import { addDays, endOfMonth, endOfWeek, startOfMonth, startOfWeek } from "date-fns";
+import { automaticCaptureBlock, CaptureBlockedError } from "@/lib/payments/capture-gate";
 
 import { maybeRewardReferrer } from "@/lib/customer/referrals";
 import { sendBrandedEmail } from "@/lib/email/send-email";
@@ -241,15 +242,29 @@ export function chargeIdOf(intent: { latest_charge?: unknown }) {
   return typeof charge === "string" ? charge : (charge as { id: string }).id;
 }
 
-export async function captureBookingPayment(bookingId: string) {
+/**
+ * Take the held visit payment. Automatic callers (the next-day cron) pass
+ * `automatic: true`: the booking is re-read and the charge refused unless
+ * the visit was delivered (F01), so a stale snapshot can't charge a visit
+ * that was cancelled, paused or never checked out in the meantime. Admin
+ * "capture now" stays a deliberate manual action.
+ */
+export async function captureBookingPayment(
+  bookingId: string,
+  options: { automatic?: boolean } = {},
+) {
   const admin = createAdminClient();
   const { data: booking } = await admin
     .from("bookings")
     .select(
-      "stripe_payment_intent_id,payment_status,amount_total,customer_id,stripe_payment_method_id,access_penalty_pence,access_penalty_payment_intent_id",
+      "stripe_payment_intent_id,payment_status,amount_total,customer_id,stripe_payment_method_id,access_penalty_pence,access_penalty_payment_intent_id,status,payment_capture_paused_at,payment_write_off_at",
     )
     .eq("id", bookingId)
     .single();
+  if (options.automatic && booking) {
+    const block = automaticCaptureBlock(booking);
+    if (block) throw new CaptureBlockedError(block);
+  }
   if (!booking?.stripe_payment_intent_id) {
     throw new Error("Booking has no PaymentIntent.");
   }

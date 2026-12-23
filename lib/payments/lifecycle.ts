@@ -2,6 +2,7 @@ import {
   cancellationWriteFields,
   freeCancellationSnapshot,
 } from "@/lib/bookings/cancel-booking";
+import { automaticCaptureBlock, CaptureBlockedError } from "@/lib/payments/capture-gate";
 import { alertAdmins } from "@/lib/notifications/admin";
 import {
   createInAppNotification,
@@ -578,28 +579,41 @@ export async function processDueCaptures(limit = 50) {
   const { data: bookings } = await admin
     .from("bookings")
     .select(
-      "id,payment_capture_paused_at,payment_write_off_at,stripe_payment_intent_id",
+      "id,status,payment_status,payment_capture_paused_at,payment_write_off_at,stripe_payment_intent_id",
     )
     .eq("payment_status", "held")
     .not("payment_capture_scheduled_for", "is", null)
     .lte("payment_capture_scheduled_for", nowIso)
     .not("stripe_payment_intent_id", "is", null)
+    .order("payment_capture_scheduled_for", { ascending: true })
     .limit(limit);
 
   let captured = 0;
   let skipped = 0;
+  let awaitingVisit = 0;
   const failures: string[] = [];
 
   for (const booking of bookings ?? []) {
     // Open disputes pause capture without burning a retry (ADM-11.02).
-    if (booking.payment_capture_paused_at || booking.payment_write_off_at) {
+    // Visits not yet delivered (no checkout, no-show, unmatched) are never
+    // charged automatically (F01): they stay scheduled, so the charge runs
+    // once the visit is completed, and the action centre flags them.
+    const block = automaticCaptureBlock(booking);
+    if (block) {
       skipped += 1;
+      if (block === "visit_not_delivered") awaitingVisit += 1;
       continue;
     }
     try {
-      await captureBookingPayment(booking.id);
+      await captureBookingPayment(booking.id, { automatic: true });
       captured += 1;
     } catch (error) {
+      if (error instanceof CaptureBlockedError) {
+        // Changed since the list was read: skip without counting a failure.
+        skipped += 1;
+        if (error.reason === "visit_not_delivered") awaitingVisit += 1;
+        continue;
+      }
       failures.push(booking.id);
       const reason = error instanceof Error ? error.message : "Capture failed";
       const { recordCaptureFailure } = await import(
@@ -612,6 +626,7 @@ export async function processDueCaptures(limit = 50) {
   }
 
   return {
+    awaitingVisit,
     captured,
     failures: failures.length,
     scanned: bookings?.length ?? 0,
