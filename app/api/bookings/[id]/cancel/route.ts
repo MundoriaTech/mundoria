@@ -7,6 +7,7 @@ import {
   planCancellationFee,
 } from "@/lib/bookings/cancel-booking";
 import { canCustomerChangeSchedule } from "@/lib/bookings/schedule";
+import { ukTodayIso } from "@/lib/cleaner/diary-dates";
 import { sendBrandedEmail } from "@/lib/email/send-email";
 import { cancelSeriesVisits } from "@/lib/bookings/series-actions";
 import { refundBookingPayment } from "@/lib/payments/service";
@@ -256,6 +257,17 @@ export async function POST(
       .join(" "),
   );
 
+  // One visit of a regular clean is a skip: the plan carries on, so book
+  // the next visit now rather than waiting for the nightly job.
+  if (booking.is_recurring) {
+    try {
+      const { ensureFollowOnForParent } = await import("@/lib/bookings/recurring");
+      await ensureFollowOnForParent(admin, booking.parent_booking_id ?? booking.id);
+    } catch {
+      // The rolling job books it later.
+    }
+  }
+
   return NextResponse.json({
     cancellationFeePence: fee,
     refundPence: refundAmount,
@@ -301,11 +313,17 @@ async function cancellationPreview(
       .select("id,scheduled_date,scheduled_start_time")
       .eq("customer_id", customerId)
       .or(`id.eq.${rootId},parent_booking_id.eq.${rootId}`)
-      .gte("scheduled_date", booking.scheduled_date)
+      .gte("scheduled_date", ukTodayIso())
       .in("status", OPEN_FOR_CANCEL)
       .order("scheduled_date");
+    const { data: root } = await createAdminClient()
+      .from("bookings")
+      .select("series_ended_at")
+      .eq("id", rootId)
+      .maybeSingle();
     return {
-      allowed: (visits ?? []).length > 0,
+      // Ending is allowed while the plan runs, even between booked visits.
+      allowed: (visits ?? []).length > 0 || !root?.series_ended_at,
       amountCollectedPence: collected,
       cancellationFeePence: 0,
       originalTotalPence: total,

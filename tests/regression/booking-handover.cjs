@@ -111,7 +111,8 @@ function makeDb(state) {
             return field ? (row[column]?.[field] ?? null) : row[key];
           };
           const hit = state.bookings.filter(row => query.filters.every(([op, key, value]) =>
-            op === 'eq' ? pick(row, key) === value : op === 'is' ? (pick(row, key) ?? null) === value : true,
+            op === 'eq' ? pick(row, key) === value : op === 'is' ? (pick(row, key) ?? null) === value :
+              op === 'in' ? value.includes(pick(row, key)) : true,
           ));
           hit.forEach(row => Object.assign(row, structuredClone(query.value)));
           return { data: hit.map(row => ({ ...row })), error: null };
@@ -161,7 +162,8 @@ function makeDb(state) {
       }
       if (state.testRecurringCalendar && table === 'bookings' && !single) {
         const rows = state.bookings.filter(row => query.filters.every(([op,key,value]) =>
-          op === 'eq' ? row[key] === value : op === 'gte' ? row[key] >= value : true,
+          op === 'eq' ? row[key] === value : op === 'gte' ? row[key] >= value :
+            op === 'is' ? (row[key] ?? null) === value : op === 'in' ? value.includes(row[key]) : true,
         ));
         return { data: rows, error: null };
       }
@@ -1269,6 +1271,66 @@ await check('RECURRING-DATES-01', 'Book regular cleaning on two hand-picked date
       estimateBody.offerFreeHours === 1 && estimateBody.firstVisitHours === 4 &&
       !rolled && JSON.stringify(dates) === JSON.stringify(['2027-01-15','2027-01-23','2027-02-01']),
   };
+});
+
+// Regular cleans: one cancelled visit is a skip, ending is explicit (23 Dec 2026).
+async function weeklyPlan() {
+  const c = setup({ testRecurringCalendar: true });
+  delete c.stubs['@/lib/bookings/recurring'];
+  const draft = { ...freeHourDraft, promoCode: '', estimatedDurationHours: 3 };
+  await quote(c, draft);
+  await book(c, draft);
+  const scheduler = c.load('lib/bookings/recurring.ts');
+  const admin = c.stubs['@/lib/supabase/admin'].createAdminClient();
+  return { c, scheduler, admin, root: c.state.bookings[0] };
+}
+
+await check('SERIES-CANCEL-01', 'A customer cancels one visit of a regular clean',
+  'The cancelled date is never booked again and the plan carries on with the next visit', async () => {
+  const { c, scheduler, admin, root } = await weeklyPlan();
+  const next = c.state.bookings[1];
+  next.status = 'cancelled';
+  next.cancellation_reason = 'Away that week';
+  await scheduler.ensureFollowOnForParent(admin, root.id);
+  const dates = c.state.bookings.map(row => [row.scheduled_date, row.status]);
+  return { dates, pass: c.state.bookings.length === 3 &&
+    c.state.bookings.filter(row => row.scheduled_date === next.scheduled_date).length === 1 &&
+    c.state.bookings[2].scheduled_date > next.scheduled_date && c.state.bookings[2].status === 'pending_match' };
+});
+
+await check('SERIES-CANCEL-02', 'A customer cancels only the first visit of a regular clean',
+  'That is a skip: the plan keeps booking visits', async () => {
+  const { c, scheduler, admin, root } = await weeklyPlan();
+  root.status = 'cancelled';
+  root.cancellation_reason = 'Away that day';
+  root.cancellation_type = 'customer_request';
+  c.state.bookings[1].status = 'cancelled';
+  const nightly = await scheduler.ensureUpcomingRecurringFollowOns(admin);
+  const failedCard = { ...root, cancellation_type: 'payment_failure' };
+  return { nightly, count: c.state.bookings.length,
+    pass: nightly.created === 1 && c.state.bookings.length === 3 &&
+      scheduler.planStillRunning(root) && !scheduler.planStillRunning(failedCard) &&
+      !scheduler.planStillRunning({ ...root, status: 'completed', series_ended_at: '2026-12-23T10:00:00Z' }) };
+});
+
+await check('SERIES-CANCEL-03', 'A customer ends their regular clean from a later visit after the first was completed',
+  'Every upcoming visit is cancelled, the plan is marked ended and nothing new is booked', async () => {
+  const { c, scheduler, admin, root } = await weeklyPlan();
+  root.status = 'completed';
+  root.customer_id = U;
+  c.state.bookings[1].customer_id = U;
+  delete c.stubs['@/lib/bookings/series-actions'];
+  c.stubs['@/lib/bookings/setup-fee'] = { resetAddressSetup: async () => {} };
+  c.stubs['@/lib/bookings/cancel-booking'] = {
+    cancellationWriteFields: ({ type }) => ({ status: 'cancelled', cancellation_type: type }),
+    freeCancellationSnapshot: () => ({}),
+  };
+  const actions = c.load('lib/bookings/series-actions.ts');
+  const result = await actions.cancelSeriesVisits({ bookingId: c.state.bookings[1].id, customerId: U, reason: 'Moving away' });
+  const created = await scheduler.ensureFollowOnForParent(admin, root.id);
+  return { result, ended: root.series_ended_at, created, statuses: c.state.bookings.map(row => row.status),
+    pass: result.cancelled === 1 && Boolean(root.series_ended_at) && created === false &&
+      c.state.bookings.length === 2 && c.state.bookings[1].status === 'cancelled' && root.status === 'completed' };
 });
 
 await check('RECURRING-DATES-02', 'Try missing, duplicate, or changed custom visit dates',

@@ -1213,7 +1213,9 @@ class CancelScreen extends StatefulWidget {
 }
 
 class _CancelScreenState extends State<CancelScreen> {
-  String _scope = 'visit';
+  // A regular clean asks which one: skip this clean or end the plan. No
+  // default, so nobody cancels one visit at a time by accident.
+  late String? _scope = widget.detail.isRecurring ? null : 'visit';
   String? _reason;
   final _other = TextEditingController();
   Map<String, dynamic>? _preview;
@@ -1233,7 +1235,7 @@ class _CancelScreenState extends State<CancelScreen> {
   Future<void> _review() async {
     setState(() => _busy = true);
     try {
-      final preview = await widget.repo.cancelPreview(widget.detail.id, _scope);
+      final preview = await widget.repo.cancelPreview(widget.detail.id, _scope ?? 'visit');
       setState(() => _preview = preview);
     } on MundoriaApiException catch (error) {
       if (mounted) showMessage(context, error.message);
@@ -1245,18 +1247,22 @@ class _CancelScreenState extends State<CancelScreen> {
   Future<void> _cancel() async {
     setState(() => _busy = true);
     try {
-      final result = await widget.repo.cancel(widget.detail.id, reason: _reasonText, scope: _scope);
+      final result = await widget.repo.cancel(widget.detail.id, reason: _reasonText, scope: _scope ?? 'visit');
       if (!mounted) return;
       final fee = asInt(result['cancellationFeePence']);
       final refund = asInt(result['refundPence']);
       Navigator.of(context).pushReplacement(MaterialPageRoute<void>(
         builder: (_) => ResultPage(
           art: 'cancellation',
-          title: 'Booking cancelled.',
-          body: _scope == 'series'
-              ? 'Your upcoming cleans in this routine have been cancelled.'
+          title: _scope == 'series'
+              ? 'Regular clean ended.'
               : widget.detail.isRecurring
-                  ? 'Your appointment has been cancelled. Your remaining cleans are unchanged.'
+                  ? 'Clean skipped.'
+                  : 'Booking cancelled.',
+          body: _scope == 'series'
+              ? 'Every upcoming clean is cancelled and no new ones will be booked.'
+              : widget.detail.isRecurring
+                  ? 'This clean is cancelled. Your regular clean carries on with the next visit.'
                   : 'Your appointment has been cancelled.',
           popCount: 3,
           child: MCard(
@@ -1288,7 +1294,12 @@ class _CancelScreenState extends State<CancelScreen> {
         bottom: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            MButton('Cancel booking', kind: MButtonKind.danger, busy: _busy, onPressed: preview['allowed'] == false ? null : _cancel),
+            MButton(
+              _scope == 'series' ? 'End my regular clean' : widget.detail.isRecurring ? 'Skip this clean' : 'Cancel booking',
+              kind: MButtonKind.danger,
+              busy: _busy,
+              onPressed: preview['allowed'] == false ? null : _cancel,
+            ),
             MButton.text('Keep my booking', onPressed: () => Navigator.of(context).pop()),
           ],
         ),
@@ -1323,7 +1334,7 @@ class _CancelScreenState extends State<CancelScreen> {
       bottom: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          MButton('Review cancellation', busy: _busy, onPressed: _review),
+          MButton('Review cancellation', busy: _busy, onPressed: _scope == null ? null : _review),
           MButton.text('Keep my booking', onPressed: () => Navigator.of(context).pop()),
         ],
       ),
@@ -1331,9 +1342,19 @@ class _CancelScreenState extends State<CancelScreen> {
         const MHeading('Need to cancel?', subtitle: 'We understand. Sometimes plans change.'),
         _Context(detail: widget.detail),
         if (widget.detail.isRecurring) ...[
-          const MSectionTitle('What would you like to cancel?', top: 8),
-          MOptionCard(title: 'This clean only', subtitle: longDate(widget.detail.date), selected: _scope == 'visit', onTap: () => setState(() => _scope = 'visit')),
-          MOptionCard(title: 'All upcoming cleans', subtitle: 'End this routine', selected: _scope == 'series', onTap: () => setState(() => _scope = 'series')),
+          const MSectionTitle('What would you like to do?', top: 8),
+          MOptionCard(
+            title: 'Skip this clean only',
+            subtitle: '${longDate(widget.detail.date)}. Your regular clean carries on with the next visit.',
+            selected: _scope == 'visit',
+            onTap: () => setState(() => _scope = 'visit'),
+          ),
+          MOptionCard(
+            title: 'End my regular clean',
+            subtitle: 'Cancel this and every upcoming clean. No new cleans are booked.',
+            selected: _scope == 'series',
+            onTap: () => setState(() => _scope = 'series'),
+          ),
         ],
         const MSectionTitle('Is there a reason?', trailing: Text('Optional', style: MT.caption)),
         Wrap(

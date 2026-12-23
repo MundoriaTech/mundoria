@@ -1,7 +1,6 @@
 import { addDays, addMonths, addWeeks, format, parseISO } from "date-fns";
 
 import { deferredDiscountPence, parseDeferredOffer, type DeferredOffer } from "@/lib/bookings/deferred-offer";
-import { NO_CLEANER_REASON } from "@/lib/bookings/no-cleaner";
 import { loadServicePricing } from "@/lib/customer/pricing-config";
 import { schedulePriceMultiplier } from "@/lib/customer/services";
 import { bookedDurationHours, splitBookingAmount } from "@/lib/payments/cleaner-pay";
@@ -431,9 +430,12 @@ export async function ensureUpcomingRecurringFollowOns(
     .select(PARENT_BOOKING_COLUMNS)
     .eq("is_recurring", true)
     .is("parent_booking_id", null)
-    // A visit cancelled only because no cleaner was free doesn't end the
-    // customer's series.
-    .or(`status.neq.cancelled,cancellation_reason.eq."${NO_CLEANER_REASON}"`)
+    // Only an ended plan stops. Cancelling one visit, the first included, is
+    // a skip: the regular clean carries on (series_ended_at, 23 Dec 2026).
+    .is("series_ended_at", null)
+    // A first visit lost to a failed card hold still stops the plan, so a
+    // dead card doesn't fail again every week.
+    .or("status.neq.cancelled,cancellation_type.is.null,cancellation_type.neq.payment_failure")
     .not("recurrence_pattern", "is", null)
     .neq("recurrence_pattern", "custom")
     .limit(limit);
@@ -443,15 +445,30 @@ export async function ensureUpcomingRecurringFollowOns(
   let created = 0;
 
   for (const parent of (parents ?? []) as ParentBooking[]) {
+    if (!planStillRunning(parent as { cancellation_type?: string | null; series_ended_at?: string | null; status?: string | null })) continue;
     if (await rollFollowOn(admin, parent, today)) created += 1;
   }
 
   return { created };
 }
 
+/**
+ * A regular clean runs until someone ends it (series_ended_at). Cancelling
+ * one visit, the first included, is a skip. The one automatic stop: a first
+ * visit lost to a failed card hold, so a dead card doesn't fail every week.
+ */
+export function planStillRunning(parent: {
+  cancellation_type?: string | null;
+  series_ended_at?: string | null;
+  status?: string | null;
+}) {
+  if (parent.series_ended_at) return false;
+  return !(parent.status === "cancelled" && parent.cancellation_type === "payment_failure");
+}
+
 /** Columns a follow-on visit copies from its series parent. */
 export const PARENT_BOOKING_COLUMNS =
-  "id,address_id,allocated_cleaners,amount_cleaner,amount_platform,amount_total,cleaner_hours,cleaning_standard,discount_pence,setup_fee_pence,series_cleaner_hourly_rate_pence,cleaner_standard_rate_pence,deferred_offer,commercial_spaces,customer_id,estimated_duration_hours,offer_free_hours,pause_ends_on,pause_starts_on,prefer_same_cleaner,preferred_cleaner_id,property_condition,recently_moved,recurrence_pattern,scheduled_date,scheduled_start_time,service_category,service_type,special_attention_areas,special_instructions,stripe_payment_method_id";
+  "id,series_ended_at,status,cancellation_type,address_id,allocated_cleaners,amount_cleaner,amount_platform,amount_total,cleaner_hours,cleaning_standard,discount_pence,setup_fee_pence,series_cleaner_hourly_rate_pence,cleaner_standard_rate_pence,deferred_offer,commercial_spaces,customer_id,estimated_duration_hours,offer_free_hours,pause_ends_on,pause_starts_on,prefer_same_cleaner,preferred_cleaner_id,property_condition,recently_moved,recurrence_pattern,scheduled_date,scheduled_start_time,service_category,service_type,special_attention_areas,special_instructions,stripe_payment_method_id";
 
 /** Tops up one series straight away (after a skip or a new frequency). */
 export async function ensureFollowOnForParent(admin: AdminClient, parentId: string) {
@@ -460,7 +477,11 @@ export async function ensureFollowOnForParent(admin: AdminClient, parentId: stri
     .select(PARENT_BOOKING_COLUMNS)
     .eq("id", parentId)
     .maybeSingle();
-  if (!parent?.recurrence_pattern || parent.recurrence_pattern === "custom") {
+  if (
+    !parent?.recurrence_pattern ||
+    parent.recurrence_pattern === "custom" ||
+    !planStillRunning(parent as { cancellation_type?: string | null; series_ended_at?: string | null; status?: string | null })
+  ) {
     return false;
   }
   return rollFollowOn(
@@ -485,14 +506,10 @@ async function rollFollowOn(admin: AdminClient, parent: ParentBooking, today: st
     .gte("scheduled_date", today)
     .order("scheduled_date", { ascending: true });
 
-  // A visit the customer skipped stays skipped: never re-create its date.
+  // A cancelled or skipped visit stays cancelled: never re-create its date.
   const skippedDates = new Set(
     (children ?? [])
-      .filter(
-        (child) =>
-          child.status === "cancelled" &&
-          child.cancellation_reason === SKIPPED_VISIT_REASON,
-      )
+      .filter((child) => child.status === "cancelled")
       .map((child) => child.scheduled_date as string),
   );
   const upcoming = (children ?? []).filter((child) => child.status !== "cancelled");

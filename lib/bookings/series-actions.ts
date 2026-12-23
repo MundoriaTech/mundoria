@@ -1,4 +1,5 @@
 import { resetAddressSetup } from "@/lib/bookings/setup-fee";
+import { ukTodayIso } from "@/lib/cleaner/diary-dates";
 import {
   cancellationWriteFields,
   freeCancellationSnapshot,
@@ -258,15 +259,33 @@ export async function cancelSeriesVisits({
     { adminId, customerId },
   );
   const rootId = (booking.parent_booking_id as string | null) ?? booking.id;
+  // Ending the regular clean: every upcoming visit goes, whichever visit
+  // the customer opened, and the plan is marked ended so the rolling job
+  // never books another (series_ended_at).
+  const { data: root } = await admin
+    .from("bookings")
+    .select("id,series_ended_at")
+    .eq("id", rootId)
+    .maybeSingle();
   const { data: visits } = await admin
     .from("bookings")
     .select("id")
     .or(`id.eq.${rootId},parent_booking_id.eq.${rootId}`)
-    .gte("scheduled_date", booking.scheduled_date as string)
+    .gte("scheduled_date", ukTodayIso())
     .in("status", OPEN_STATUSES);
   const ids = (visits ?? []).map((visit) => visit.id);
+  if (!ids.length && root?.series_ended_at) {
+    throw new Error("This regular clean has already ended.");
+  }
+  // Stop the plan first, so the rolling job can't add a visit meanwhile.
+  await admin
+    .from("bookings")
+    .update({ series_ended_at: new Date().toISOString() })
+    .eq("id", rootId)
+    .is("series_ended_at", null);
   if (!ids.length) {
-    throw new Error("There are no upcoming visits left to cancel.");
+    await noteBookingInZoho(bookingId, "Regular clean ended", `No upcoming visits were booked. Reason: ${reason}`);
+    return { cancelled: 0 };
   }
   const { data: payable } = await admin
     .from("bookings")

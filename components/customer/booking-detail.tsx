@@ -107,7 +107,11 @@ export function BookingDetail({
   );
   const ratedMood = rating ? moodMeta(rating.mood) : null;
   const [reason, setReason] = useState("");
-  const [cancelScope, setCancelScope] = useState<"visit" | "series">("visit");
+  // A regular clean asks which one: skip this clean, or end the plan. No
+  // default, so nobody ends up cancelling one visit at a time by accident.
+  const [cancelScope, setCancelScope] = useState<"visit" | "series" | null>(
+    booking.is_recurring ? null : "visit",
+  );
   const [pauseStart, setPauseStart] = useState("");
   const [pauseEnd, setPauseEnd] = useState("");
   const [showPause, setShowPause] = useState(false);
@@ -281,8 +285,18 @@ export function BookingDetail({
     setShowCancel(false);
     success({
       kind: "done",
-      title: "Booking cancelled",
-      note: "Any eligible refund will be returned to your original payment method.",
+      title:
+        cancelScope === "series"
+          ? "Regular clean ended"
+          : booking.is_recurring
+            ? "Clean skipped"
+            : "Booking cancelled",
+      note:
+        cancelScope === "series"
+          ? "Every upcoming clean is cancelled and no new ones will be booked. Any eligible refund goes back to your original payment method."
+          : booking.is_recurring
+            ? "Your regular clean carries on with the next visit. Any eligible refund goes back to your original payment method."
+            : "Any eligible refund will be returned to your original payment method.",
     });
     router.refresh();
   }
@@ -800,9 +814,11 @@ export function BookingDetail({
       {showCancel ? (
         <ConfirmModal
           action="Confirm cancellation"
-          confirmDisabled={reason.trim().length < 3}
+          confirmDisabled={reason.trim().length < 3 || !cancelScope}
           description={
-            feePreview.feePence <= 0
+            cancelScope === "series"
+              ? "Every upcoming clean in this regular clean is cancelled and no new ones are booked. Eligible refunds go to your original payment method."
+              : feePreview.feePence <= 0
               ? `Free cancellation. You’re more than ${freeCancelHours} hours before the visit. Eligible refunds go to your original payment method.`
               : feePreview.feePence >= Number(booking.amount_total ?? 0)
                 ? `Within ${freeCancelHours} hours of the visit, the full booking amount is retained. Tell us why you’re cancelling.`
@@ -810,27 +826,33 @@ export function BookingDetail({
           }
           onCancel={() => setShowCancel(false)}
           onConfirm={cancelBooking}
-          title="Cancel this booking?"
+          title={booking.is_recurring ? "Skip this clean or end your regular clean?" : "Cancel this booking?"}
         >
           {booking.is_recurring ? (
             <div className="mb-3 grid gap-2 text-sm">
-              <label className="flex items-center gap-2">
+              <label className="flex items-start gap-2">
                 <input
                   checked={cancelScope === "visit"}
                   name="cancel-scope"
                   onChange={() => setCancelScope("visit")}
                   type="radio"
                 />
-                This visit only
+                <span>
+                  <span className="font-semibold">Skip this clean only</span>
+                  <span className="block text-[#5a5470]">Your regular clean carries on with the next visit.</span>
+                </span>
               </label>
-              <label className="flex items-center gap-2">
+              <label className="flex items-start gap-2">
                 <input
                   checked={cancelScope === "series"}
                   name="cancel-scope"
                   onChange={() => setCancelScope("series")}
                   type="radio"
                 />
-                This visit and all future visits
+                <span>
+                  <span className="font-semibold">End my regular clean</span>
+                  <span className="block text-[#5a5470]">Cancel this and every upcoming clean. No new cleans are booked.</span>
+                </span>
               </label>
             </div>
           ) : null}

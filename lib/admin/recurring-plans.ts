@@ -49,7 +49,10 @@ function planStatus(input: {
   openVisitCount: number;
   pauseEndsOn: string | null;
   pauseStartsOn: string | null;
+  seriesEndedAt?: string | null;
 }): RecurringPlanSummary["status"] {
+  // Ended by the customer or an admin: no new visits are ever booked.
+  if (input.seriesEndedAt) return "ended";
   const today = londonToday();
   if (
     input.pauseStartsOn &&
@@ -73,7 +76,7 @@ export async function listRecurringPlans(options: {
   const { data: parents } = await admin
     .from("bookings")
     .select(
-      "id,customer_id,service_type,recurrence_pattern,pause_starts_on,pause_ends_on,prefer_same_cleaner,preferred_cleaner_id,customer:profiles!bookings_customer_id_fkey(full_name,email)",
+      "id,customer_id,service_type,recurrence_pattern,pause_starts_on,pause_ends_on,prefer_same_cleaner,preferred_cleaner_id,series_ended_at,customer:profiles!bookings_customer_id_fkey(full_name,email)",
     )
     .eq("is_recurring", true)
     .is("parent_booking_id", null)
@@ -144,6 +147,7 @@ export async function listRecurringPlans(options: {
         openVisitCount,
         pauseEndsOn: (row.pause_ends_on as string | null) ?? null,
         pauseStartsOn: (row.pause_starts_on as string | null) ?? null,
+        seriesEndedAt: (row.series_ended_at as string | null) ?? null,
       });
       return {
         customerEmail: (customer?.email as string | null) ?? null,
@@ -181,7 +185,7 @@ export async function getRecurringPlan(rootId: string) {
   const { data: root } = await admin
     .from("bookings")
     .select(
-      "id,customer_id,service_type,recurrence_pattern,pause_starts_on,pause_ends_on,prefer_same_cleaner,preferred_cleaner_id,scheduled_date,scheduled_start_time,status,payment_status,is_recurring,parent_booking_id,address:addresses(address_line_1,postcode,city),customer:profiles!bookings_customer_id_fkey(id,full_name,email)",
+      "id,customer_id,service_type,recurrence_pattern,pause_starts_on,pause_ends_on,prefer_same_cleaner,preferred_cleaner_id,series_ended_at,scheduled_date,scheduled_start_time,status,payment_status,is_recurring,parent_booking_id,address:addresses(address_line_1,postcode,city),customer:profiles!bookings_customer_id_fkey(id,full_name,email)",
     )
     .eq("id", rootId)
     .maybeSingle();
@@ -265,6 +269,7 @@ export async function getRecurringPlan(rootId: string) {
       openVisitCount,
       pauseEndsOn: (root.pause_ends_on as string | null) ?? null,
       pauseStartsOn: (root.pause_starts_on as string | null) ?? null,
+      seriesEndedAt: (root.series_ended_at as string | null) ?? null,
     }),
     visits,
   };
