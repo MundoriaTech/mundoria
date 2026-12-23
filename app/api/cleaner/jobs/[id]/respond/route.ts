@@ -7,6 +7,10 @@ import {
   markReservePromoted,
   notifyCustomerCleanerChanged,
 } from "@/lib/matching/emergency-list";
+import {
+  assignmentSafetyBlock,
+  loadAssignmentContext,
+} from "@/lib/matching/assignment-check";
 import { filterCleanersForBooking } from "@/lib/matching/seed-accounts";
 import { getAvailableJobs } from "@/lib/cleaner/server";
 import { bookingServiceName } from "@/lib/customer/services";
@@ -90,6 +94,49 @@ export async function POST(
         { error: "This job is no longer available." },
         { status: 409 },
       );
+    }
+
+    // Audit M07: things can change between an offer and the answer. Safety
+    // rules are checked again for every acceptance, admin offers included.
+    const [{ data: target }, safetyContext] = await Promise.all([
+      admin
+        .from("bookings")
+        .select(
+          "id,customer_id,service_type,scheduled_date,scheduled_start_time,estimated_duration_hours,matching_paused_at",
+        )
+        .eq("id", bookingId)
+        .maybeSingle(),
+      loadAssignmentContext(admin, user.id),
+    ]);
+    const safety = target
+      ? assignmentSafetyBlock(safetyContext, target)
+      : "This job is no longer available.";
+    if (safety) {
+      return NextResponse.json({ error: safety }, { status: 409 });
+    }
+    // A job taken straight from the board (no offer) must also pass full
+    // matching, exactly as if the engine were offering it to them now.
+    if (!hasLiveOffer) {
+      if (target?.matching_paused_at) {
+        return NextResponse.json(
+          { error: "This job is no longer available." },
+          { status: 409 },
+        );
+      }
+      const { runMatchingEngine } = await import("@/lib/matching/engine");
+      const check = await runMatchingEngine(bookingId, { dryRun: true }).catch(() => null);
+      const eligibleNow = (check?.considered ?? []).some(
+        (row) => row.cleanerId === user.id && row.eligible,
+      );
+      if (!eligibleNow) {
+        return NextResponse.json(
+          {
+            error:
+              "You can't take this job right now. Check your availability, working area and documents.",
+          },
+          { status: 409 },
+        );
+      }
     }
 
     const { data: previous } = await admin

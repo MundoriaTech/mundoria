@@ -1,6 +1,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { withCleanerShare } from "@/lib/cleaner/pay-display";
+import {
+  assignmentSafetyBlock,
+  loadAssignmentContext,
+  visitFitsAvailability,
+} from "@/lib/matching/assignment-check";
 import { requiresSpecialistAssessment } from "@/lib/matching/specialist-assessment";
 import { getDistanceInMetres } from "@/lib/maps/distance";
 import { postcodeInArea } from "@/lib/matching/postcode";
@@ -196,6 +201,8 @@ export async function getAvailableJobs(cleanerId: string) {
     { data: availability },
     { data: responses },
     { data: teamMemberships },
+    { data: teamInvites },
+    safetyContext,
   ] = await Promise.all([
     admin
       .from("cleaner_profiles")
@@ -224,6 +231,12 @@ export async function getAvailableJobs(cleanerId: string) {
       .from("booking_team_members")
       .select("booking_id")
       .eq("cleaner_id", cleanerId),
+    admin
+      .from("matching_decisions")
+      .select("booking_id")
+      .eq("cleaner_id", cleanerId)
+      .eq("decision", "team_offered"),
+    loadAssignmentContext(admin, cleanerId),
   ]);
   if (!cleaner || (cleaner.status !== "certified" && cleaner.status !== "active")) {
     return [];
@@ -284,20 +297,24 @@ export async function getAvailableJobs(cleanerId: string) {
     );
   }
 
+  // Audit M07: the whole visit must fit their availability (not just the
+  // start), and the safety rules every assignment uses must pass: not away,
+  // no clash or too-short travel gap, not blocked, documents in date.
   function eligible(booking: CleanerJob) {
-    const day = new Date(`${booking.scheduled_date}T12:00:00`).getDay();
-    const slot = (availability ?? []).find((item) => item.day_of_week === day);
-    if (!slot) return false;
     const postcode = booking.address?.postcode?.toUpperCase() ?? "";
     return (
       serviceSet.has(booking.service_type) &&
       !requiresSpecialistAssessment(booking.service_type, cleanerQualifications) &&
       (prefixes.some((prefix) => postcodeInArea(postcode, prefix)) || withinTravelDistance(booking)) &&
-      booking.scheduled_start_time >= slot.start_time &&
-      booking.scheduled_start_time <= slot.end_time &&
+      visitFitsAvailability(booking, availability ?? []) &&
+      !(booking as { matching_paused_at?: string | null }).matching_paused_at &&
+      assignmentSafetyBlock(safetyContext, booking) === null &&
       !declined.has(booking.id)
     );
   }
+  const invitedToTeam = new Set(
+    (teamInvites ?? []).map((row) => row.booking_id as string),
+  );
 
   const nowIso = new Date().toISOString();
   const { data: openOfferRows } = await admin
@@ -329,7 +346,7 @@ export async function getAvailableJobs(cleanerId: string) {
 
   const teamOffers: CleanerJob[] = [];
   for (const booking of (teamJobs ?? []) as CleanerJob[]) {
-    if (alreadyOnTeam.has(booking.id) || !eligible(booking)) continue;
+    if (alreadyOnTeam.has(booking.id) || !invitedToTeam.has(booking.id) || !eligible(booking)) continue;
     const allocated = Number(booking.allocated_cleaners ?? 1);
     const { count } = await admin
       .from("booking_team_members")
