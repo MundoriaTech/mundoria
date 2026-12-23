@@ -413,7 +413,10 @@ export async function applyPendingDebitsToPayout(payoutId: string) {
     .select("id,cleaner_id,net_amount,status")
     .eq("id", payoutId)
     .maybeSingle();
-  if (!payout || payout.status !== "pending") return { applied: 0 };
+  // Called by the run that has claimed the payout (status processing).
+  if (!payout || !["pending", "processing"].includes(payout.status as string)) {
+    return { applied: 0 };
+  }
 
   const { data: pending } = await admin
     .from("cleaner_ledger_entries")
@@ -428,8 +431,9 @@ export async function applyPendingDebitsToPayout(payoutId: string) {
   for (const row of pending ?? []) {
     const debit = Math.abs(Number(row.amount_pence));
     if (debit <= 0) continue;
-    net = Math.max(0, net - debit);
-    await admin
+    // Audit F03: only the run that actually moves the entry counts it, so
+    // two runs at once can't take the same deduction twice.
+    const { data: moved } = await admin
       .from("cleaner_ledger_entries")
       .update({
         applied_at: new Date().toISOString(),
@@ -437,7 +441,10 @@ export async function applyPendingDebitsToPayout(payoutId: string) {
         status: "applied",
       })
       .eq("id", row.id)
-      .eq("status", "pending");
+      .eq("status", "pending")
+      .select("id");
+    if (!moved?.length) continue;
+    net = Math.max(0, net - debit);
     applied += debit;
   }
   if (applied > 0) {

@@ -1,4 +1,4 @@
-import { processCleanerPayout } from "@/lib/payments/service";
+import { PayoutNotClaimableError, processCleanerPayout } from "@/lib/payments/service";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 type Admin = ReturnType<typeof createAdminClient>;
@@ -26,11 +26,19 @@ export async function markPayoutFailed(admin: Admin, payoutId: string, error: un
  * same path as the weekly run. Already-sent items are skipped, so a retry
  * after a partial failure never pays twice.
  */
-export async function runPayout(admin: Admin, payoutId: string) {
+export async function runPayout(
+  admin: Admin,
+  payoutId: string,
+  options: { claimed?: boolean } = {},
+) {
   try {
-    const transfer = await processCleanerPayout(payoutId);
+    const transfer = await processCleanerPayout(payoutId, options);
     return { ok: true as const, transferId: transfer.id };
   } catch (error) {
+    // Another run has it, or it's paid: not a failure of this payout.
+    if (error instanceof PayoutNotClaimableError) {
+      return { error: error.message, ok: false as const, skipped: true as const };
+    }
     return { error: await markPayoutFailed(admin, payoutId, error), ok: false as const };
   }
 }

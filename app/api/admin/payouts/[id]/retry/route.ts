@@ -36,7 +36,7 @@ export async function POST(_request: Request, { params }: { params: { id: string
   if (!claimed?.length) {
     return NextResponse.json({ error: "This payout is already being retried." }, { status: 409 });
   }
-  const outcome = await runPayout(auth.admin, payout.id);
+  const outcome = await runPayout(auth.admin, payout.id, { claimed: true });
   await logAdminAction({
     action: "retry_payout",
     adminId: auth.user.id,

@@ -203,6 +203,9 @@ export async function decideProposal({
     .eq("id", bookingId)
     .eq("customer_id", customerId);
   if (error) throw new Error(error.message);
+  // The charge date and card hold follow the new visit date (audit F02).
+  const { applyReschedulePayment } = await import("@/lib/payments/reschedule-payment");
+  await applyReschedulePayment(bookingId, admin).catch(() => undefined);
   // Re-open the offer for the cleaner who suggested the time.
   await admin
     .from("cleaner_job_responses")

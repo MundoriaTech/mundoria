@@ -12,6 +12,7 @@ import {
   canCustomerReschedule,
 } from "@/lib/bookings/schedule";
 import { runMatchingEngine } from "@/lib/matching/engine";
+import { applyReschedulePayment } from "@/lib/payments/reschedule-payment";
 import { sendBrandedEmail } from "@/lib/email/send-email";
 import { createInAppNotification } from "@/lib/notifications/send";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -118,6 +119,9 @@ export async function POST(
       { status: 400 },
     );
   }
+
+  // The charge date and card hold follow the new visit date (audit F02).
+  await applyReschedulePayment(params.id, admin).catch(() => undefined);
 
   // Clear stale emergency list for the old schedule window.
   await admin

@@ -4,7 +4,7 @@ import { runCronJob } from "@/lib/cron/record-run";
 import { alertAdmins } from "@/lib/notifications/admin";
 import { sendPushNotification } from "@/lib/notifications/send";
 import { markPayoutFailed, payoutsReady } from "@/lib/payments/payout-run";
-import { processCleanerPayout } from "@/lib/payments/service";
+import { PayoutNotClaimableError, processCleanerPayout } from "@/lib/payments/service";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export async function GET(request: Request) {
@@ -29,6 +29,11 @@ export async function GET(request: Request) {
       const transfer = await processCleanerPayout(payout.id);
       results.push({ id: payout.id, status: "paid", transfer: transfer.id });
     } catch (error) {
+      // Picked up by another run (an admin, a retry): leave it to that run.
+      if (error instanceof PayoutNotClaimableError) {
+        results.push({ id: payout.id, status: "already_processing" });
+        continue;
+      }
       await markPayoutFailed(admin, payout.id, error);
       // Tell the cleaner too, so they can check their payout details.
       const { data: failed } = await admin

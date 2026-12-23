@@ -7,6 +7,7 @@ import { alertAdmins } from "@/lib/notifications/admin";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getStripe } from "@/lib/stripe/server";
 import { cleanerPayOverride } from "@/lib/payments/pay-overrides";
+import { planPayoutTransfers, type ExistingTransfer } from "@/lib/payments/payout-plan";
 
 /** Off: customers are never charged for a cleaner waiting at the door. */
 const WAITING_CHARGES_ENABLED = false;
@@ -521,15 +522,62 @@ export async function refundBookingPayment(
   return intent.id;
 }
 
-export async function processCleanerPayout(payoutId: string) {
+export async function processCleanerPayout(
+  payoutId: string,
+  options: { claimed?: boolean } = {},
+) {
   const admin = createAdminClient();
   const {
     applyPendingDebitsToPayout,
     heldBookingIdsForPayout,
   } = await import("@/lib/payments/ledger");
-  // Fold any still-pending ledger debits into this payout before transfer.
-  await applyPendingDebitsToPayout(payoutId);
+  // Audit F03: one run at a time. Claim the payout (a caller that already
+  // claimed it passes claimed), so the cron, an admin and a double click
+  // can't send it at once, and a paid payout is never sent again.
+  if (!options.claimed) {
+    const { data: claimed } = await admin
+      .from("payouts")
+      .update({ status: "processing" })
+      .eq("id", payoutId)
+      .in("status", ["pending", "failed"])
+      .select("id");
+    if (!claimed?.length) {
+      throw new PayoutNotClaimableError();
+    }
+  }
 
+  try {
+    // Fold any still-pending ledger debits in, now that only this run can.
+    await applyPendingDebitsToPayout(payoutId);
+    return await sendClaimedPayout(admin, payoutId, heldBookingIdsForPayout);
+  } catch (error) {
+    // Never leave it stuck as processing: failed payouts can be retried,
+    // and the retry only sends what Stripe hasn't already sent.
+    await admin
+      .from("payouts")
+      .update({
+        failed_at: new Date().toISOString(),
+        failure_reason: (error instanceof Error ? error.message : String(error)).slice(0, 500),
+        status: "failed",
+      })
+      .eq("id", payoutId)
+      .eq("status", "processing");
+    throw error;
+  }
+}
+
+export class PayoutNotClaimableError extends Error {
+  constructor() {
+    super("This payout is already being sent or has been paid.");
+    this.name = "PayoutNotClaimableError";
+  }
+}
+
+async function sendClaimedPayout(
+  admin: ReturnType<typeof createAdminClient>,
+  payoutId: string,
+  heldBookingIdsForPayout: (id: string) => Promise<Set<string>>,
+) {
   const { data: payout } = await admin
     .from("payouts")
     .select("*,profile:profiles!payouts_cleaner_id_fkey(stripe_account_id,email,full_name)")
@@ -540,6 +588,7 @@ export async function processCleanerPayout(payoutId: string) {
   }
   const stripe = getStripe();
   const destination = payout.profile.stripe_account_id as string;
+  const transferGroup = `payout_${payout.id}`;
   const heldBookings = await heldBookingIdsForPayout(payoutId);
   const { data: items } = await admin
     .from("payout_items")
@@ -547,67 +596,79 @@ export async function processCleanerPayout(payoutId: string) {
     .eq("payout_id", payout.id)
     .order("created_at");
 
+  // What Stripe has already sent for this payout, whatever our rows say.
+  const existing: ExistingTransfer[] = [];
+  for await (const transfer of stripe.transfers.list({ limit: 100, transfer_group: transferGroup })) {
+    existing.push({
+      amount: transfer.amount,
+      amount_reversed: transfer.amount_reversed ?? 0,
+      id: transfer.id,
+      payoutItemId: (transfer.metadata?.payout_item_id as string | undefined) ?? null,
+    });
+  }
+  const plan = planPayoutTransfers({
+    existing,
+    heldBookingIds: heldBookings,
+    items: (items ?? []).map((item) => ({
+      amount: Number(item.amount),
+      booking_id: (item.booking_id as string | null) ?? null,
+      id: item.id as string,
+      stripe_charge_id: (item.stripe_charge_id as string | null) ?? null,
+      stripe_transfer_id: (item.stripe_transfer_id as string | null) ?? null,
+    })),
+    netAmount: Number(payout.net_amount),
+  });
+
+  // Sent by Stripe but never written back: record it, don't send again.
+  for (const { itemId, transferId } of plan.record) {
+    await admin
+      .from("payout_items")
+      .update({ stripe_transfer_id: transferId, transferred_at: new Date().toISOString() })
+      .eq("id", itemId)
+      .is("stripe_transfer_id", null);
+  }
+
   // Pay each booking's share from its own charge (source_transaction), so
   // the transfer waits for that charge's funds instead of failing on the
-  // available balance. Deductions (net below gross) shrink what is sent.
-  // Items on a held booking (open chargeback) stay on the payout until released.
-  let remaining = Number(payout.net_amount);
-  for (const item of items ?? []) {
-    if (item.stripe_transfer_id) {
-      remaining -= Number(item.amount);
-      continue;
-    }
-    if (item.booking_id && heldBookings.has(item.booking_id as string)) {
-      remaining -= Number(item.amount);
-    }
-  }
-  const transferIds: string[] = (items ?? [])
-    .map((item) => item.stripe_transfer_id as string | null)
-    .filter((id): id is string => Boolean(id));
-  for (const item of items ?? []) {
-    if (item.stripe_transfer_id || remaining <= 0) continue;
-    if (item.booking_id && heldBookings.has(item.booking_id as string)) continue;
-    const amount = Math.min(Number(item.amount), remaining);
-    if (amount <= 0) continue;
+  // available balance. Items on a held booking (open chargeback) stay on
+  // the payout until released.
+  const transferIds = [...plan.transferIds];
+  for (const send of plan.send) {
     const transfer = await stripe.transfers.create(
       {
-        amount,
+        amount: send.amount,
         currency: "gbp",
         destination,
-        metadata: { payout_id: payout.id, payout_item_id: item.id },
-        ...(item.stripe_charge_id ? { source_transaction: item.stripe_charge_id } : {}),
-        transfer_group: `payout_${payout.id}`,
+        metadata: { payout_id: payout.id, payout_item_id: send.itemId },
+        ...(send.sourceTransaction ? { source_transaction: send.sourceTransaction } : {}),
+        transfer_group: transferGroup,
       },
-      { idempotencyKey: `payout_item_${item.id}_${amount}` },
+      // One key per item: a repeat returns the first transfer (or errors if
+      // the amount changed) instead of paying again.
+      { idempotencyKey: `payout_item_${send.itemId}` },
     );
     await admin
       .from("payout_items")
       .update({ stripe_transfer_id: transfer.id, transferred_at: new Date().toISOString() })
-      .eq("id", item.id);
+      .eq("id", send.itemId);
     transferIds.push(transfer.id);
-    remaining -= amount;
   }
   // Anything not covered by recorded items (payouts from before items
-  // existed) goes as one plain transfer, as before.
-  if (remaining > 0) {
+  // existed) goes as one plain transfer, keyed by what was already sent.
+  if (plan.rest > 0) {
     const transfer = await stripe.transfers.create(
       {
-        amount: remaining,
+        amount: plan.rest,
         currency: "gbp",
         destination,
         metadata: { payout_id: payout.id },
-        transfer_group: `payout_${payout.id}`,
+        transfer_group: transferGroup,
       },
-      { idempotencyKey: `payout_rest_${payout.id}_${remaining}` },
+      { idempotencyKey: `payout_rest_${payout.id}_${plan.alreadySent}` },
     );
     transferIds.push(transfer.id);
   }
-  const hasHeldUnpaid = (items ?? []).some(
-    (item) =>
-      !item.stripe_transfer_id &&
-      item.booking_id &&
-      heldBookings.has(item.booking_id as string),
-  );
+  const hasHeldUnpaid = plan.heldUnpaid;
   await admin
     .from("payouts")
     .update({

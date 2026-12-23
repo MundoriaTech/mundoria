@@ -30,6 +30,8 @@ export async function POST() {
     const outcome = await runPayout(auth.admin, payout.id);
     if (outcome.ok) {
       results.push({ id: payout.id, status: "paid" });
+    } else if ("skipped" in outcome) {
+      results.push({ id: payout.id, status: "already_processing" });
     } else {
       await alertAdmins(
         "payout_failed",
