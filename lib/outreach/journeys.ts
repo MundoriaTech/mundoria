@@ -41,7 +41,7 @@ const percentLead = (ctx: JourneyContext) => ctx.source === "meta-20-off";
 export const JOURNEYS: Record<JourneyId, { description: string; label: string; steps: JourneyStep[] }> = {
   callback_request: {
     description:
-      "Someone asked us to call them (ads landing page or the free-hour popup). Staff are alerted at once, the AI assistant calls, then texts and emails follow until they book.",
+      "Someone requested a callback. Staff are alerted at once, the AI assistant calls, then texts and emails follow until they book.",
     label: "Callback request",
     steps: [
       { action: "alert_staff", delayMinutes: 0, name: "Alert the team" },
