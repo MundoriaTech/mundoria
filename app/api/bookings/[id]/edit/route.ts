@@ -13,7 +13,7 @@ import {
   freeHoursOf,
   onSiteHoursFor,
 } from "@/lib/bookings/booked-hours";
-import { isRescheduleTestCustomer, RESCHEDULE_CUTOFF_HOURS } from "@/lib/bookings/lead-time";
+import { RESCHEDULE_CUTOFF_HOURS } from "@/lib/bookings/lead-time";
 import { canCustomerReschedule } from "@/lib/bookings/schedule";
 import { SERVICE_ADD_ONS, serviceDefinition } from "@/lib/customer/services";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -53,7 +53,7 @@ async function loadOwnBooking(request: Request, id: string) {
   const open = canCustomerReschedule({
     actualStartTime: booking.actual_start_time,
     checkinVerified: booking.checkin_verified,
-    cutoffHours: isRescheduleTestCustomer(booking.customer_id) ? 0 : RESCHEDULE_CUTOFF_HOURS,
+    cutoffHours: RESCHEDULE_CUTOFF_HOURS,
     scheduledDate: booking.scheduled_date,
     scheduledStartTime: booking.scheduled_start_time,
     status: booking.status,

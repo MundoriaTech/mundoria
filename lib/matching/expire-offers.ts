@@ -2,7 +2,6 @@ import { refundBookingPayment } from "@/lib/payments/service";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 import { activateEmergencyList } from "@/lib/matching/emergency-list";
-import { isAutoCancelProtected } from "@/lib/bookings/auto-cancel-test";
 import { noteBookingInZoho } from "@/lib/zoho/booking-notes";
 
 function visitStart(date: string, time: string) {
@@ -46,7 +45,7 @@ export async function settleOutstandingOffers(scope?: {
     if (scope?.cleanerId) query = query.eq("cleaner_id", scope.cleanerId);
     const { data } = await query.range(page * 200, page * 200 + 199);
     if (!data?.length) break;
-    past.push(...data.filter((row) => !isAutoCancelProtected(row)));
+    past.push(...data);
     if (data.length < 200) break;
   }
 

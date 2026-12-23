@@ -9,7 +9,6 @@ import {
 } from "@/lib/notifications/send";
 import { refundBookingPayment } from "@/lib/payments/service";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { isAutoCancelProtected } from "@/lib/bookings/auto-cancel-test";
 import { noteBookingInZoho } from "@/lib/zoho/booking-notes";
 
 export async function handleNoShow(bookingId: string) {
@@ -95,7 +94,7 @@ export async function cancelExpiredReplacement(bookingId: string) {
   }
   // Protected bookings are never cancelled automatically (admins were
   // already alerted about the no-show).
-  if (isAutoCancelProtected(booking)) return false;
+  if (booking.auto_cancel_exempt) return false;
   const customer = Array.isArray(booking.customer)
     ? booking.customer[0]
     : booking.customer;

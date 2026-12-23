@@ -19,7 +19,6 @@ export function RescheduleModal({
   initialTime,
   onClose,
   onSaved,
-  sameDayAllowed = false,
 }: {
   bookingId: string;
   durationHours: number;
@@ -27,12 +26,9 @@ export function RescheduleModal({
   initialTime: string;
   onClose: () => void;
   onSaved: (payload: { date: string; time: string }) => void;
-  /** Temporary test exception: allow any future time, same day included. */
-  sameDayAllowed?: boolean;
 }) {
-  // A new time needs the same 48 hours' notice as a new booking
-  // (except the temporary same-day test booking).
-  const leadHours = sameDayAllowed ? 0 : BOOKING_MIN_LEAD_HOURS;
+  // A new time needs the same 48 hours' notice as a new booking.
+  const leadHours = BOOKING_MIN_LEAD_HOURS;
   const minDate = useMemo(
     () => earliestDateWithSlots(durationHours || 2, leadHours),
     [durationHours, leadHours],

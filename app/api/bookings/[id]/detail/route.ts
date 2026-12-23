@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { agreedExtraTimeChargePence } from "@/lib/bookings/extra-time-totals";
-import { isRescheduleTestCustomer, RESCHEDULE_CUTOFF_HOURS } from "@/lib/bookings/lead-time";
+import { RESCHEDULE_CUTOFF_HOURS } from "@/lib/bookings/lead-time";
 import { canCustomerChangeSchedule, canCustomerReschedule } from "@/lib/bookings/schedule";
 import { assessCustomerRestore, loadRetryBooking } from "@/lib/bookings/payment-retry";
 import { pendingProposal } from "@/lib/bookings/time-proposals";
@@ -186,7 +186,7 @@ export async function GET(request: Request, { params }: { params: { id: string }
       restore: Boolean(restore?.eligible),
       reschedule: canCustomerReschedule({
         ...scheduleInput,
-        cutoffHours: isRescheduleTestCustomer(booking.customer_id) ? 0 : RESCHEDULE_CUTOFF_HOURS,
+        cutoffHours: RESCHEDULE_CUTOFF_HOURS,
       }),
     },
     cleaner,

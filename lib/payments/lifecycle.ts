@@ -16,7 +16,6 @@ import {
 } from "@/lib/payments/uk-schedule";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { customerPaymentMethodTypes, getStripe } from "@/lib/stripe/server";
-import { isAutoCancelProtected } from "@/lib/bookings/auto-cancel-test";
 import { noteBookingInZoho } from "@/lib/zoho/booking-notes";
 
 const PREAUTH_STATUSES = [
@@ -663,7 +662,7 @@ export async function markPreauthFailure(
 
   // Protected bookings are never cancelled automatically; admins follow up.
   const shouldCancel =
-    !isAutoCancelProtected(booking) &&
+    !booking.auto_cancel_exempt &&
     (CANCEL_ON_PREAUTH_FAIL_STATUSES as readonly string[]).includes(booking.status);
 
   if (!shouldCancel) {

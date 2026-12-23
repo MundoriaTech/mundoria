@@ -22,7 +22,6 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { sendZohoBookingEmailPreview, usesZohoBookingEmailPreview } from "@/lib/zoho/booking-email";
 import { upsertZohoContact } from "@/lib/zoho/crm";
 import { getStripe } from "@/lib/stripe/server";
-import { isAutoCancelProtected } from "@/lib/bookings/auto-cancel-test";
 import { noteBookingInZoho } from "@/lib/zoho/booking-notes";
 
 /** Free-cancel / payment-fail deadline before the visit (policy). */
@@ -728,7 +727,7 @@ export async function cancelUnpaidAwaitingPayment(
   }
   // Protected bookings are never cancelled automatically: stop retrying and
   // tell admins so someone sorts payment with the customer.
-  if (isAutoCancelProtected(booking)) {
+  if (booking.auto_cancel_exempt) {
     await admin
       .from("bookings")
       .update({
