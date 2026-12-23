@@ -5,6 +5,7 @@ import {
 } from "@/lib/notifications/send";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { formatMoney } from "@/lib/customer/services";
+import { teamClaimBlock, type TeamClaimFacts } from "@/lib/matching/team-claim";
 
 /** After primary match, persist primary on the team and invite secondaries. */
 export async function offerTeamSlots({
@@ -97,61 +98,102 @@ export async function claimTeamSlot({
   cleanerId: string;
 }) {
   const admin = createAdminClient();
-  const { data: booking } = await admin
-    .from("bookings")
-    .select("id,cleaner_id,allocated_cleaners,amount_cleaner,status")
-    .eq("id", bookingId)
-    .single();
+  const [
+    { data: booking },
+    { data: profile },
+    { data: existing },
+    { count: secondaryCount },
+    { data: invites },
+  ] = await Promise.all([
+    admin
+      .from("bookings")
+      .select("id,cleaner_id,allocated_cleaners,amount_cleaner,status,matching_paused_at")
+      .eq("id", bookingId)
+      .maybeSingle(),
+    admin
+      .from("profiles")
+      .select("role,cleaner_profiles!cleaner_profiles_id_fkey(status,dbs_verified)")
+      .eq("id", cleanerId)
+      .maybeSingle(),
+    admin
+      .from("booking_team_members")
+      .select("id")
+      .eq("booking_id", bookingId)
+      .eq("cleaner_id", cleanerId)
+      .maybeSingle(),
+    admin
+      .from("booking_team_members")
+      .select("id", { count: "exact", head: true })
+      .eq("booking_id", bookingId)
+      .eq("role", "secondary"),
+    admin
+      .from("matching_decisions")
+      .select("id")
+      .eq("booking_id", bookingId)
+      .eq("cleaner_id", cleanerId)
+      .eq("decision", "team_offered")
+      .limit(1),
+  ]);
+  const cleanerRow = Array.isArray(profile?.cleaner_profiles)
+    ? profile?.cleaner_profiles[0]
+    : profile?.cleaner_profiles;
+  const facts: TeamClaimFacts = {
+    alreadyOnTeam: Boolean(existing),
+    booking: booking
+      ? {
+          allocated_cleaners: booking.allocated_cleaners as number | null,
+          cleaner_id: booking.cleaner_id as string | null,
+          matching_paused_at: booking.matching_paused_at as string | null,
+          status: String(booking.status),
+        }
+      : null,
+    cleaner: profile
+      ? {
+          dbs_verified: (cleanerRow as { dbs_verified?: boolean } | null)?.dbs_verified ?? null,
+          role: profile.role as string | null,
+          status: (cleanerRow as { status?: string } | null)?.status ?? null,
+        }
+      : null,
+    cleanerId,
+    // Checked last (it is the slow part) and only once the rest pass.
+    eligibleNow: true,
+    invited: Boolean(invites?.length),
+    secondaryCount: secondaryCount ?? 0,
+  };
+  const early = teamClaimBlock(facts);
+  if (early) throw new Error(early);
 
-  if (!booking) throw new Error("Booking not found.");
-  if (!booking.cleaner_id) {
-    throw new Error("Primary cleaner is not assigned yet.");
-  }
-  if (booking.cleaner_id === cleanerId) {
-    throw new Error("You are already the primary cleaner.");
-  }
-  if (["cancelled", "completed", "no_show"].includes(booking.status)) {
-    throw new Error("This job is no longer available.");
-  }
-
-  const allocated = Number(booking.allocated_cleaners ?? 1);
-  const openSlots = Math.max(0, allocated - 1);
-  if (openSlots <= 0) throw new Error("This job does not need a team.");
-
-  const { data: existing } = await admin
-    .from("booking_team_members")
-    .select("id,role")
-    .eq("booking_id", bookingId)
-    .eq("cleaner_id", cleanerId)
-    .maybeSingle();
-  if (existing) throw new Error("You are already on this team.");
-
-  const { count: secondaryCount } = await admin
-    .from("booking_team_members")
-    .select("id", { count: "exact", head: true })
-    .eq("booking_id", bookingId)
-    .eq("role", "secondary");
-
-  if ((secondaryCount ?? 0) >= openSlots) {
-    throw new Error("All team slots are already filled.");
-  }
+  // The same eligibility the matching engine uses for any offer: blocked
+  // pairs, absence, clashes and travel time, availability, documents, area.
+  const { runMatchingEngine } = await import("@/lib/matching/engine");
+  const check = await runMatchingEngine(bookingId, { dryRun: true });
+  const eligibleNow = (check.considered ?? []).some(
+    (row) => row.cleanerId === cleanerId && row.eligible,
+  );
+  const blocked = teamClaimBlock({ ...facts, eligibleNow });
+  if (blocked) throw new Error(blocked);
 
   // Ensure primary row exists
   await admin.from("booking_team_members").upsert(
     {
       booking_id: bookingId,
-      cleaner_id: booking.cleaner_id,
+      cleaner_id: booking!.cleaner_id,
       role: "primary",
     },
     { onConflict: "booking_id,cleaner_id" },
   );
 
+  // The database locks the booking and refuses the insert if the last place
+  // was just taken, so two claims at once can't both get in.
   const { error } = await admin.from("booking_team_members").insert({
     booking_id: bookingId,
     cleaner_id: cleanerId,
     role: "secondary",
   });
-  if (error) throw new Error(error.message);
+  if (error) {
+    if (error.code === "23505") throw new Error("You are already on this team.");
+    throw new Error(error.message);
+  }
 
   await admin.from("matching_decisions").insert({
     booking_id: bookingId,
@@ -160,8 +202,13 @@ export async function claimTeamSlot({
     reasons: { offer_type: "secondary" },
   });
 
-  const teamSize = 1 + (secondaryCount ?? 0) + 1;
-  const share = Math.floor(Number(booking.amount_cleaner ?? 0) / teamSize);
+  const { count: teamCount } = await admin
+    .from("booking_team_members")
+    .select("id", { count: "exact", head: true })
+    .eq("booking_id", bookingId);
+  const share = Math.floor(
+    Number(booking!.amount_cleaner ?? 0) / Math.max(1, teamCount ?? 2),
+  );
 
   return { role: "secondary" as const, sharePence: share, success: true };
 }

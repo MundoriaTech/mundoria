@@ -431,16 +431,32 @@ export async function POST(
       );
     }
     const primary = booking.cleaner_id ?? ids[0]!;
+    // The primary is always on the team, so it counts towards the places.
+    if (ids.filter((id) => id !== primary).length > needed - 1) {
+      return NextResponse.json(
+        { error: `This job only needs ${needed} cleaners, including the current one.` },
+        { status: 400 },
+      );
+    }
     const teamRows = ids.map((id) => ({
       booking_id: params.id,
       cleaner_id: id,
       role: id === primary ? "primary" : "secondary",
     }));
+    const { data: previousTeam } = await auth.admin
+      .from("booking_team_members")
+      .select("booking_id,cleaner_id,role")
+      .eq("booking_id", params.id);
     await auth.admin.from("booking_team_members").delete().eq("booking_id", params.id);
     const { error: teamError } = await auth.admin
       .from("booking_team_members")
       .insert(teamRows);
     if (teamError) {
+      // The database refuses unapproved cleaners or too many places; put the
+      // team back as it was.
+      if (previousTeam?.length) {
+        await auth.admin.from("booking_team_members").insert(previousTeam);
+      }
       return NextResponse.json({ error: teamError.message }, { status: 400 });
     }
     if (!booking.cleaner_id) {
