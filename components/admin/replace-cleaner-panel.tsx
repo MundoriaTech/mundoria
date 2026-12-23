@@ -13,6 +13,7 @@ type Eligible = {
   cleanerName: string | null;
   distanceMetres: number | null;
   preferred: boolean;
+  requested?: boolean;
   reliability: number;
   score: number;
 };
@@ -164,7 +165,7 @@ export function ReplaceCleanerPanel({ bookingId }: { bookingId: string }) {
                       {row.cleanerName ?? "Cleaner"}
                       {row.preferred ? (
                         <span className="ml-2 text-xs font-normal text-[#524096]">
-                          preferred
+                          {row.requested ? "customer's choice" : "favourite"}
                         </span>
                       ) : null}
                     </p>

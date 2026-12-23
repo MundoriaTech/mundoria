@@ -11,6 +11,7 @@ import {
 import { requiresSpecialistAssessment } from "@/lib/matching/specialist-assessment";
 import { fillAreaCoordinates } from "@/lib/geo/outcode";
 import { postcodeInArea } from "@/lib/matching/postcode";
+import { candidateScore, compareCandidates } from "@/lib/matching/rank";
 import {
   loadMatchingTravelBufferMinutes,
   scheduleClash,
@@ -42,18 +43,7 @@ export async function listReplacementCandidates(
   const considered = result.considered ?? [];
   const eligible = considered
     .filter((row) => row.eligible)
-    .sort(
-      (left, right) =>
-        Number(right.preferred) - Number(left.preferred) ||
-        right.reliability -
-          right.rankPenalty -
-          (left.reliability - left.rankPenalty) ||
-        ((left as { routeMinutes?: number | null }).routeMinutes ??
-          Number.POSITIVE_INFINITY) -
-          ((right as { routeMinutes?: number | null }).routeMinutes ??
-            Number.POSITIVE_INFINITY) ||
-        left.distance - right.distance,
-    )
+    .sort(compareCandidates)
     .map((row) => ({
       cleanerId: row.cleanerId,
       cleanerName: row.cleanerName,
@@ -62,11 +52,8 @@ export async function listReplacementCandidates(
         : null,
       preferred: row.preferred,
       reliability: row.reliability,
-      score:
-        (row.preferred ? 10_000 : 0) +
-        row.reliability * 10 -
-        row.rankPenalty * 10 -
-        (Number.isFinite(row.distance) ? row.distance / 100 : 10_000),
+      requested: row.requested,
+      score: candidateScore(row),
     }));
   const ineligible = considered
     .filter((row) => !row.eligible)
@@ -310,9 +297,8 @@ export async function runMatchingEngine(
         ) *
           10,
     );
-    const isPreferred =
-      booking.preferred_cleaner_id === candidate.id ||
-      favouriteIds.has(candidate.id);
+    const isRequested = booking.preferred_cleaner_id === candidate.id;
+    const isPreferred = isRequested || favouriteIds.has(candidate.id);
     const reliabilityOk = reliability >= 40 || isPreferred;
     const blocked = blockedIds.has(candidate.id);
     const specialistBlocked = requiresSpecialistAssessment(booking.service_type, cleanerProfile);
@@ -364,6 +350,7 @@ export async function runMatchingEngine(
         playerId: candidate.onesignal_player_id as string | null,
         preferred: isPreferred,
         rankPenalty,
+        requested: isRequested,
         reliability,
         routeMinutes: null as number | null,
         travelModes,
@@ -376,6 +363,7 @@ export async function runMatchingEngine(
           distance_metres: Number.isFinite(distance) ? Math.round(distance) : null,
           excluded: excluded.has(candidate.id),
           favourite: favouriteIds.has(candidate.id),
+          requested: isRequested,
           in_radius: inRadius,
           equipment_gap: equipmentGap,
           maps_failed: false,
@@ -405,16 +393,7 @@ export async function runMatchingEngine(
   );
   const ranked = consideredOnce
     .filter((candidate) => candidate.eligible)
-    .sort(
-      (left, right) =>
-        Number(right.preferred) - Number(left.preferred) ||
-        right.reliability -
-          right.rankPenalty -
-          (left.reliability - left.rankPenalty) ||
-        (left.routeMinutes ?? Number.POSITIVE_INFINITY) -
-          (right.routeMinutes ?? Number.POSITIVE_INFINITY) ||
-        left.distance - right.distance,
-    );
+    .sort(compareCandidates);
   const winner = ranked[0];
 
   if (options.dryRun) {
@@ -435,11 +414,7 @@ export async function runMatchingEngine(
             ? "ranked_below_selected"
             : "ineligible",
       reasons: candidate.reasons,
-      score:
-        (candidate.preferred ? 10_000 : 0) +
-        candidate.reliability * 10 -
-        candidate.rankPenalty * 10 -
-        (Number.isFinite(candidate.distance) ? candidate.distance / 100 : 10_000),
+      score: candidateScore(candidate),
     })),
   );
 
