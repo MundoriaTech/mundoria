@@ -17,7 +17,11 @@ const MIN_WINDOW_MINUTES = 30;
  * at least 30 minutes. An unanswered offer lapses like any other and the
  * booking goes back to matching.
  */
-export async function offerAdminAssignedJob(bookingId: string, cleanerId: string) {
+export async function offerAdminAssignedJob(
+  bookingId: string,
+  cleanerId: string,
+  options: { notice?: { body: string; title: string } } = {},
+) {
   const admin = createAdminClient();
   const [{ data: booking }, { data: cleaner }] = await Promise.all([
     admin
@@ -69,16 +73,20 @@ export async function offerAdminAssignedJob(bookingId: string, cleanerId: string
   await Promise.all([
     sendPushNotification(
       cleanerId,
-      "New cleaning job",
-      `Mundoria has offered you a ${serviceName.toLowerCase()} job. Accept it in the app.`,
+      options.notice?.title ?? "New cleaning job",
+      options.notice?.body ??
+        `Mundoria has offered you a ${serviceName.toLowerCase()} job. Accept it in the app.`,
       { booking_id: bookingId },
     ).catch(() => undefined),
     admin
       .from("notifications")
       .insert({
-        body: `Mundoria has offered you a ${serviceName.toLowerCase()} job on ${booking.scheduled_date} at ${String(booking.scheduled_start_time).slice(0, 5)}. Accept it before ${respondBy.toLocaleString("en-GB")}.`,
+        body: `${
+          options.notice?.body ??
+          `Mundoria has offered you a ${serviceName.toLowerCase()} job on ${booking.scheduled_date} at ${String(booking.scheduled_start_time).slice(0, 5)}.`
+        } Accept it before ${respondBy.toLocaleString("en-GB")}.`,
         data: { booking_id: bookingId },
-        title: "New cleaning job",
+        title: options.notice?.title ?? "New cleaning job",
         type: "job_offer",
         user_id: cleanerId,
       })

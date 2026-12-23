@@ -502,8 +502,8 @@ export async function runMatchingEngine(
     ),
     // The customer already has "request received" from checkout and hears
     // again when a cleaner accepts. Matching can run many times, so it only
-    // speaks up when a cleaner dropped out.
-    previousCleanerId
+    // speaks up when a cleaner dropped out and someone else is now offered it.
+    previousCleanerId && previousCleanerId !== winner.cleanerId
       ? sendPushNotification(
           booking.customer_id,
           "We’re arranging a new cleaner",
