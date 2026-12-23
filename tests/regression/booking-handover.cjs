@@ -103,6 +103,19 @@ function makeDb(state) {
           state.address = { id: A, ...query.value };
           return { data: state.address, error: null };
         }
+        // Recurring scenarios apply booking updates for real, including
+        // filters on a JSON field ("deferred_offer->>appliedToBookingId").
+        if (table === 'bookings' && query.op === 'update' && state.testRecurringCalendar) {
+          const pick = (row, key) => {
+            const [column, field] = key.split('->>');
+            return field ? (row[column]?.[field] ?? null) : row[key];
+          };
+          const hit = state.bookings.filter(row => query.filters.every(([op, key, value]) =>
+            op === 'eq' ? pick(row, key) === value : op === 'is' ? (pick(row, key) ?? null) === value : true,
+          ));
+          hit.forEach(row => Object.assign(row, structuredClone(query.value)));
+          return { data: hit.map(row => ({ ...row })), error: null };
+        }
         if (table === 'bookings' && query.op === 'insert') {
           if (state.testRecurringCalendar && Array.isArray(query.value)) {
             const rows = query.value.map((row, index) => ({ id: `follow-on-${state.bookings.length + index}`, ...row }));
@@ -734,7 +747,7 @@ await check('CHECKOUT-01', 'Eight-hour visit starts late and has an old prematur
 });
 
 await check('ISO-01','Valid customer booking','Accepted once',async()=>{const c=setup();const r=await book(c);return {...r,bookings:c.state.bookings.length,pass:r.status===200&&c.state.bookings.length===1};});
-await check('PAY-01', 'Deep clean with products and equipment', 'Cleaner earns £39 for two hours', async () => {
+await check('PAY-01', 'Deep clean with products and equipment', 'Cleaner earns £37 for two hours (£15 deep rate + £1.50 products + £2 equipment an hour, 19 Dec 2026 pricing)', async () => {
   const context = setup();
   const deepClean = {
     ...payload,
@@ -753,17 +766,17 @@ await check('PAY-01', 'Deep clean with products and equipment', 'Cleaner earns �
     pass:
       quotation.status === 200 &&
       booking.status === 200 &&
-      saved?.amount_cleaner === 3900 &&
+      saved?.amount_cleaner === 3700 &&
       saved?.amount_total === quotation.body.amount &&
-      saved?.amount_platform === saved.amount_total - 3900,
+      saved?.amount_platform === saved.amount_total - 3700,
   };
 });
-await check('PAY-02', 'Equipment on home cleaning and moving bookings', 'Moving and deep cleans add £5 per hour for equipment, with the regular rate and product charge preserved', async () => {
+await check('PAY-02', 'Equipment on home cleaning and moving bookings', 'Equipment adds £3 per hour on every service (19 Dec 2026 pricing), with the product charge preserved', async () => {
   const cases = [
     { serviceType: 'regular', serviceCategory: 'residential', equipment: 600 },
-    { serviceType: 'deep_clean', serviceCategory: 'residential', equipment: 1000 },
-    { serviceType: 'end_of_tenancy', serviceCategory: 'moving_home', equipment: 1000 },
-    { serviceType: 'move_in', serviceCategory: 'moving_home', equipment: 1000 },
+    { serviceType: 'deep_clean', serviceCategory: 'residential', equipment: 600 },
+    { serviceType: 'end_of_tenancy', serviceCategory: 'moving_home', equipment: 600 },
+    { serviceType: 'move_in', serviceCategory: 'moving_home', equipment: 600 },
   ];
   const rates = [];
   for (const entry of cases) {
@@ -792,7 +805,7 @@ await check('PAY-02', 'Equipment on home cleaning and moving bookings', 'Moving 
   // Move-out now shares the move-in checkout option. Older records use move_out.
   const { DEFAULT_SERVICE_PRICING, equipmentSupplyFromPricing } = setup().load('lib/customer/pricing-config.ts');
   const legacyMoveOutRate = equipmentSupplyFromPricing(DEFAULT_SERVICE_PRICING, 'move_out');
-  return { rates, legacyMoveOutRate, pass: rates.every((rate) => rate.pass) && legacyMoveOutRate === 500 };
+  return { rates, legacyMoveOutRate, pass: rates.every((rate) => rate.pass) && legacyMoveOutRate === 300 };
 });
 await check('ISO-02','Retry identical confirmed setup intent','No duplicate booking',async()=>{const c=setup();await book(c);const r=await book(c);return {...r,bookings:c.state.bookings.length,pass:r.status===200&&r.body.reused===true&&c.state.bookings.length===1};});
 await check('ISO-03','Unauthenticated booking submission','401 and no booking',async()=>{const c=setup({unauthenticated:true});const r=await book(c);return {...r,pass:r.status===401&&c.state.bookings.length===0};});
@@ -1181,7 +1194,9 @@ await check('BOOKING-TEST-02', 'Non-admins and admins with incomplete MFA cannot
   return { customerStatus, mfaStatus, pass: customerStatus === 403 && mfaStatus === 403 && !c.state.writes.length };
 });
 
-const freeHourDraft = { ...payload, promoCode: ' mun1h ', serviceType: 'regular', isRecurring: true, recurrencePattern: 'weekly', estimatedDurationHours: 2 };
+// Three booked hours: the free hour lands on the first visit. Two hours or
+// less moves it to the second visit (Option B, 18 Dec 2026), see MUN1H-09.
+const freeHourDraft = { ...payload, promoCode: ' mun1h ', serviceType: 'regular', isRecurring: true, recurrencePattern: 'weekly', estimatedDurationHours: 3 };
 
 await check('MUN1H-01', 'Apply MUN1H and book without a callback request', 'Save three hours of visit time with two hours billed and retain idempotent confirmation', async () => {
   const c = setup();
@@ -1198,9 +1213,9 @@ await check('MUN1H-01', 'Apply MUN1H and book without a callback request', 'Save
   return { validation: validate.status, payment: payment.status, booking: confirmation.status, retry: retry.status,
     pass: validate.ok && promo.freeHours === 1 && payment.status === 200 && confirmation.status === 200 &&
       retry.body.reused === true && c.state.bookings.length === 1 &&
-      c.state.metadata.billed_hours === '2' && saved?.estimated_duration_hours === 3 &&
+      c.state.metadata.billed_hours === '3' && saved?.estimated_duration_hours === 4 &&
       saved.offer_free_hours === 1 && saved.offer_kind === 'free_hour_code' &&
-      saved.amount_total === payment.body.amount && saved.setup_fee_pence === 1125 };
+      saved.amount_total === payment.body.amount && saved.setup_fee_pence === 1500 };
 });
 
 // Custom visit dates are for admin-prepared bookings: the customer completes
@@ -1248,10 +1263,10 @@ await check('RECURRING-DATES-01', 'Book regular cleaning on two hand-picked date
   return {
     payment: payment.status, created: created.status, dates,
     pass: payment.status === 200 && created.status === 200 && reused.body.reused === true &&
-      root.estimated_duration_hours === 3 && root.offer_free_hours === 1 && root.recurrence_pattern === 'custom' &&
-      second.estimated_duration_hours === 2 && third.estimated_duration_hours === 2 &&
+      root.estimated_duration_hours === 4 && root.offer_free_hours === 1 && root.recurrence_pattern === 'custom' &&
+      second.estimated_duration_hours === 3 && third.estimated_duration_hours === 3 &&
       estimate.ok && estimateBody.amount === root.amount_total && estimateBody.followingAmount === second.amount_total &&
-      estimateBody.offerFreeHours === 1 && estimateBody.firstVisitHours === 3 &&
+      estimateBody.offerFreeHours === 1 && estimateBody.firstVisitHours === 4 &&
       !rolled && JSON.stringify(dates) === JSON.stringify(['2027-01-15','2027-01-23','2027-02-01']),
   };
 });
@@ -1301,7 +1316,7 @@ await check('RECURRING-DATES-03', 'An admin prepares a same-day MUN1H booking wi
     booking: {
       house: '23', street: 'Colmore Row', city: 'Birmingham', postcode: 'B3 2BS',
       propertyType: 'house', bedrooms: 1, bathrooms: 1, hasPets: false,
-      serviceType: 'regular', cleaningStandard: 'essential', durationHours: 2, frequency: 'custom',
+      serviceType: 'regular', cleaningStandard: 'essential', durationHours: 3, frequency: 'custom',
       scheduledDate: '2026-12-08', scheduledTime: '16:00', promoCode: 'MUN1H',
       customRecurrenceDates: ['2026-12-16'],
     },
@@ -1332,7 +1347,7 @@ await check('RECURRING-DATES-03', 'An admin prepares a same-day MUN1H booking wi
       handover.ok && resume.preparedByAdmin && resume.draft.customRecurrenceDates[0]==='2026-12-16' &&
       payment.status===200 && confirmed.status===200 && first?.offer_free_hours===1 &&
       first?.scheduled_date==='2026-12-08' && second?.scheduled_date==='2026-12-16' &&
-      second?.estimated_duration_hours===2 && c.state.sentEmails[0]?.data.bookingUrl===result.bookingLink &&
+      second?.estimated_duration_hours===3 && c.state.sentEmails[0]?.data.bookingUrl===result.bookingLink &&
       repeated.status===400 && c.state.sentEmails.length===1 };
 });
 
@@ -1342,6 +1357,31 @@ await check('RECURRING-DATES-04', 'Try to pay without choosing a later custom vi
   const h = checkoutHarness(c, { paymentBlockedForDates: true });
   await h.submit();
   return { setups: h.calls.setup, pass: h.calls.setup === 0 && c.state.bookings.length === 0 };
+});
+
+await check('MUN1H-09', 'Apply MUN1H to a two-hour regular clean',
+  'Option B: the first visit stays at two hours and the free hour goes on the second visit, once', async () => {
+  const c = setup({ testRecurringCalendar: true });
+  delete c.stubs['@/lib/bookings/recurring'];
+  delete c.stubs['@/lib/bookings/redeem-first-visit-offer'];
+  const draft = { ...freeHourDraft, estimatedDurationHours: 2 };
+  const validate = await c.load('app/api/promos/validate/route.ts').POST(new Request('https://qa.invalid/api/promos/validate', {
+    method: 'POST',
+    body: JSON.stringify({ ...draft, code: draft.promoCode, addressId: null }),
+  }));
+  const promo = await validate.json();
+  const payment = await quote(c, draft);
+  const created = await book(c, draft);
+  const [first, second] = c.state.bookings;
+  return { validation: validate.status, message: promo.message, payment: payment.status, created: created.status,
+    first: first && { hours: first.estimated_duration_hours, free: first.offer_free_hours, setup: first.setup_fee_pence, offer: first.deferred_offer },
+    second: second && { hours: second.estimated_duration_hours, free: second.offer_free_hours, kind: second.offer_kind },
+    pass: validate.ok && promo.freeHours === 1 && /second clean/.test(promo.message ?? '') &&
+      payment.status === 200 && created.status === 200 &&
+      first?.estimated_duration_hours === 2 && !first.offer_free_hours && first.setup_fee_pence === 750 &&
+      first.amount_total === payment.body.amount &&
+      second?.estimated_duration_hours === 3 && second.offer_free_hours === 1 && second.offer_kind === 'free_hour_code' &&
+      first.deferred_offer?.freeHours === 1 && first.deferred_offer?.appliedToBookingId === second.id };
 });
 
 await check('MUN1H-02', 'Attempt MUN1H on an ineligible visit or with a prior booking', 'Reject before setup and after a stale quote', async () => {
@@ -1410,7 +1450,7 @@ await check('MUN1H-06', 'Review a MUN1H price on a preview deployment', 'Preview
   const price = await previewPrice.json();
   const payment = await quote(c, freeHourDraft);
   return { quote: previewPrice.status, payment: payment.status, pass: previewPrice.ok &&
-    price.promoApplied === true && price.billableHours === 2 &&
+    price.promoApplied === true && price.billableHours === 3 &&
     payment.status === 409 && c.state.metadata.offer_kind === undefined && c.state.bookings.length === 0 };
 });
 await check('MUN1H-07', 'Submit an offer claim or an explicit callback request', 'Offer claims save the lead without starting callback outreach', async () => {
