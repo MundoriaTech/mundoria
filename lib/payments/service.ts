@@ -8,6 +8,13 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getStripe } from "@/lib/stripe/server";
 import { cleanerPayOverride } from "@/lib/payments/pay-overrides";
 import { planPayoutTransfers, type ExistingTransfer } from "@/lib/payments/payout-plan";
+import {
+  addPayoutLines,
+  dropEmptyNewPayout,
+  payoutLineExists,
+  pendingPayoutFor,
+  refreshPayoutTotals,
+} from "@/lib/payments/payout-lines";
 
 /** Off: customers are never charged for a cleaner waiting at the door. */
 const WAITING_CHARGES_ENABLED = false;
@@ -120,42 +127,17 @@ export async function scheduleCleanerPayout(
     const periodEnd = weekly
       ? endOfWeek(today, { weekStartsOn: 1 })
       : endOfMonth(today);
-    const { data: existing } = await admin
-      .from("payouts")
-      .select("*")
-      .eq("cleaner_id", cleanerId)
-      .eq("period_start", periodStart.toISOString().slice(0, 10))
-      .eq("period_end", periodEnd.toISOString().slice(0, 10))
-      .eq("status", "pending")
-      .maybeSingle();
-    let payoutId: string;
-    if (existing) {
-      await admin
-        .from("payouts")
-        .update({
-          gross_amount: Number(existing.gross_amount) + grossShare + extraGross,
-          net_amount: Number(existing.net_amount) + share + extra,
-          total_jobs: existing.total_jobs + 1,
-        })
-        .eq("id", existing.id);
-      payoutId = existing.id as string;
-    } else {
-      const { data: payout, error } = await admin
-        .from("payouts")
-        .insert({
-          cleaner_id: cleanerId,
-          gross_amount: grossShare + extraGross,
-          net_amount: share + extra,
-          period_end: periodEnd.toISOString().slice(0, 10),
-          period_start: periodStart.toISOString().slice(0, 10),
-          status: "pending",
-          total_jobs: 1,
-        })
-        .select("id")
-        .single();
-      if (error) throw new Error(error.message);
-      payoutId = payout.id as string;
+    // Audit F03: one visit line per cleaner per booking, ever. A second run
+    // (or one in a later pay period) finds it and adds nothing.
+    if (await payoutLineExists(admin, { bookingId, cleanerId, kind: "visit" })) {
+      continue;
     }
+    const payout = await pendingPayoutFor(admin, {
+      cleanerId,
+      periodEnd: periodEnd.toISOString().slice(0, 10),
+      periodStart: periodStart.toISOString().slice(0, 10),
+    });
+    const payoutId = payout.id;
     // Record which charge pays for this, so the transfer can name it as its
     // source (Stripe sends it once that charge's funds are available).
     const items = [
@@ -182,9 +164,15 @@ export async function scheduleCleanerPayout(
           ]
         : []),
     ];
-    await admin
-      .from("payout_items")
-      .upsert(items, { onConflict: "payout_id,booking_id,kind" });
+    const added = await addPayoutLines(admin, items);
+    if (!added.length) {
+      if (payout.created) await dropEmptyNewPayout(admin, payoutId);
+      continue;
+    }
+    const grossIncrease =
+      (added.includes("visit") ? grossShare : 0) +
+      (added.includes("waiting_charge") ? extraGross : 0);
+    await refreshPayoutTotals(admin, payoutId, grossIncrease);
     lastPayoutId = payoutId;
   }
   return lastPayoutId;

@@ -5,6 +5,13 @@ import {
 } from "@/lib/bookings/cancel-booking";
 import { refundBookingPayment } from "@/lib/payments/service";
 import { createAdminClient } from "@/lib/supabase/admin";
+import {
+  addPayoutLines,
+  dropEmptyNewPayout,
+  payoutLineExists,
+  pendingPayoutFor,
+  refreshPayoutTotals,
+} from "@/lib/payments/payout-lines";
 import { getStripe } from "@/lib/stripe/server";
 import { endOfMonth, endOfWeek, startOfMonth, startOfWeek } from "date-fns";
 
@@ -245,51 +252,31 @@ async function scheduleCancellationCompensation(input: {
     ? endOfWeek(today, { weekStartsOn: 1 })
     : endOfMonth(today);
 
-  const { data: existing } = await admin
-    .from("payouts")
-    .select("*")
-    .eq("cleaner_id", input.cleanerId)
-    .eq("period_start", periodStart.toISOString().slice(0, 10))
-    .eq("period_end", periodEnd.toISOString().slice(0, 10))
-    .eq("status", "pending")
-    .maybeSingle();
-
-  let payoutId: string;
-  if (existing) {
-    await admin
-      .from("payouts")
-      .update({
-        gross_amount: Number(existing.gross_amount) + input.amountPence,
-        net_amount: Number(existing.net_amount) + input.amountPence,
-      })
-      .eq("id", existing.id);
-    payoutId = existing.id as string;
-  } else {
-    const { data: payout, error } = await admin
-      .from("payouts")
-      .insert({
-        cleaner_id: input.cleanerId,
-        gross_amount: input.amountPence,
-        net_amount: input.amountPence,
-        period_end: periodEnd.toISOString().slice(0, 10),
-        period_start: periodStart.toISOString().slice(0, 10),
-        status: "pending",
-        total_jobs: 0,
-      })
-      .select("id")
-      .single();
-    if (error) throw new Error(error.message);
-    payoutId = payout.id as string;
-  }
-
-  await admin.from("payout_items").upsert(
+  // Audit F03: compensation is one line per booking; cancelling twice (or a
+  // retry) never pays it again or inflates the payout total.
+  const line = {
+    bookingId: input.bookingId,
+    cleanerId: input.cleanerId,
+    kind: "cancellation_compensation",
+  };
+  if (await payoutLineExists(admin, line)) return;
+  const payout = await pendingPayoutFor(admin, {
+    cleanerId: input.cleanerId,
+    periodEnd: periodEnd.toISOString().slice(0, 10),
+    periodStart: periodStart.toISOString().slice(0, 10),
+  });
+  const added = await addPayoutLines(admin, [
     {
       amount: input.amountPence,
       booking_id: input.bookingId,
       cleaner_id: input.cleanerId,
       kind: "cancellation_compensation",
-      payout_id: payoutId,
+      payout_id: payout.id,
     },
-    { onConflict: "payout_id,booking_id,kind" },
-  );
+  ]);
+  if (!added.length) {
+    if (payout.created) await dropEmptyNewPayout(admin, payout.id);
+    return;
+  }
+  await refreshPayoutTotals(admin, payout.id, input.amountPence);
 }
