@@ -56,3 +56,21 @@ export async function loadMatchingTravelBufferMinutes(
   if (!Number.isFinite(raw)) return DEFAULT_TRAVEL_BUFFER_MINUTES;
   return Math.min(180, Math.max(0, Math.round(raw)));
 }
+
+/**
+ * Other jobs already on cleaners' diaries that day, which a new offer must
+ * not clash with. Audit M04: the booking being matched is never its own
+ * clash, or a rematch rules out the cleaner already on it.
+ */
+export function loadSameDayJobs(
+  admin: SupabaseClient,
+  booking: { id: string; scheduled_date: string },
+) {
+  return admin
+    .from("bookings")
+    .select("cleaner_id,scheduled_date,scheduled_start_time,estimated_duration_hours")
+    .eq("scheduled_date", booking.scheduled_date)
+    .not("cleaner_id", "is", null)
+    .neq("id", booking.id)
+    .not("status", "in", '("cancelled","no_show")');
+}

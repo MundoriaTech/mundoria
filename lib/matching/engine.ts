@@ -14,6 +14,7 @@ import { postcodeInArea } from "@/lib/matching/postcode";
 import { candidateScore, compareCandidates } from "@/lib/matching/rank";
 import {
   loadMatchingTravelBufferMinutes,
+  loadSameDayJobs,
   scheduleClash,
 } from "@/lib/matching/schedule-conflict";
 import { sameAudience } from "@/lib/matching/seed-accounts";
@@ -137,14 +138,7 @@ export async function runMatchingEngine(
       .eq("cleaner_services.is_active", true)
       .eq("cleaner_availability.day_of_week", day)
       .eq("cleaner_availability.is_available", true),
-    admin
-      .from("bookings")
-      .select(
-        "cleaner_id,scheduled_date,scheduled_start_time,estimated_duration_hours",
-      )
-      .eq("scheduled_date", booking.scheduled_date)
-      .not("cleaner_id", "is", null)
-      .not("status", "in", '("cancelled","no_show")'),
+    loadSameDayJobs(admin, { id: bookingId, scheduled_date: booking.scheduled_date }),
     admin
       .from("cleaner_absences")
       .select("cleaner_id")
