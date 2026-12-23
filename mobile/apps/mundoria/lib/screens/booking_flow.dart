@@ -85,7 +85,8 @@ class BookingDraft {
       'addressId': addressId,
       'cleaningStandard': service.standard,
       'isRecurring': repeats,
-      'preferSameCleaner': true,
+      // Only when a cleaner was actually picked, the same as the website.
+      'preferSameCleaner': preferredCleanerId != null,
       'preferredCleanerId': preferredCleanerId,
       'promoCode': promo.trim(),
       'propertyCondition': service.category == 'recovery' ? propertyCondition : null,

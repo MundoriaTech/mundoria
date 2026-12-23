@@ -2524,6 +2524,7 @@ export function BookingWizard({
                 onSelect={(cleanerId) => {
                   setDraft((current) => ({
                     ...current,
+                    preferSameCleaner: Boolean(cleanerId),
                     preferredCleanerId: cleanerId,
                     rebookCleanerChoice: cleanerId ? "same" : "new",
                   }));

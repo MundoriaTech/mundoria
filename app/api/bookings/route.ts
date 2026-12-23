@@ -200,18 +200,38 @@ export async function POST(request: Request) {
         )
       : null;
 
+  // A chosen cleaner is an explicit request (audit M01). Sending the ID is
+  // the intent: older checkout screens could send it with the "same
+  // cleaner" flag still off, which used to drop the choice silently. The
+  // cleaner must be someone this customer has booked before; if we can't
+  // confirm that, stop and say so rather than quietly matching someone else.
   let preferredCleanerId: string | null = null;
-  if (parsed.data.preferSameCleaner && parsed.data.preferredCleanerId) {
-    const { data: pastWithCleaner } = await admin
+  const requestedCleanerId = parsed.data.preferredCleanerId ?? null;
+  if (requestedCleanerId) {
+    const { data: pastWithCleaner, error: pastError } = await admin
       .from("bookings")
       .select("id")
       .eq("customer_id", user.id)
-      .eq("cleaner_id", parsed.data.preferredCleanerId)
+      .eq("cleaner_id", requestedCleanerId)
       .limit(1)
       .maybeSingle();
-    if (pastWithCleaner) {
-      preferredCleanerId = parsed.data.preferredCleanerId;
+    if (pastError) {
+      return NextResponse.json(
+        { error: "We couldn't confirm your cleaner choice just now. Please try again." },
+        { status: 503 },
+      );
     }
+    if (!pastWithCleaner) {
+      return NextResponse.json(
+        {
+          code: "preferred_cleaner_unknown",
+          error:
+            "We couldn't find a past clean with the cleaner you chose. Go back to “A familiar face?” and choose again, or let us match someone new.",
+        },
+        { status: 409 },
+      );
+    }
+    preferredCleanerId = requestedCleanerId;
   }
 
   // A repeated confirmation must return the original booking, even after

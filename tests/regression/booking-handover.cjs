@@ -796,6 +796,19 @@ await check('PAY-02', 'Equipment on home cleaning and moving bookings', 'Moving 
 });
 await check('ISO-02','Retry identical confirmed setup intent','No duplicate booking',async()=>{const c=setup();await book(c);const r=await book(c);return {...r,bookings:c.state.bookings.length,pass:r.status===200&&r.body.reused===true&&c.state.bookings.length===1};});
 await check('ISO-03','Unauthenticated booking submission','401 and no booking',async()=>{const c=setup({unauthenticated:true});const r=await book(c);return {...r,pass:r.status===401&&c.state.bookings.length===0};});
+await check('M01-01','Customer picks a past cleaner at checkout but the old "same cleaner" flag is still off','The chosen cleaner is kept on the booking',async()=>{
+  const C='11111111-1111-4111-8111-111111111111';
+  const c=setup({bookings:[{id:'past-visit',customer_id:U,cleaner_id:C,status:'completed'}]});
+  const r=await book(c,{preferSameCleaner:false,preferredCleanerId:C});
+  const created=c.state.bookings.find(row=>row.id===B);
+  return {status:r.status,preferred:created?.preferred_cleaner_id,prefer:created?.prefer_same_cleaner,pass:r.status===200&&created?.preferred_cleaner_id===C&&created?.prefer_same_cleaner===true};
+});
+await check('M01-02','Customer asks for a cleaner they have never booked','Refuse with a clear message instead of silently matching someone else',async()=>{
+  const C='22222222-2222-4222-8222-222222222222';
+  const c=setup();
+  const r=await book(c,{preferSameCleaner:true,preferredCleanerId:C});
+  return {status:r.status,code:r.body?.code,bookings:c.state.bookings.length,pass:r.status===409&&r.body?.code==='preferred_cleaner_unknown'&&c.state.bookings.length===0};
+});
 await check('ISO-04','Cleaner account tries customer booking','403 and no booking',async()=>{const c=setup();c.state.profile.role='cleaner';const r=await book(c);return {...r,pass:r.status===403&&c.state.bookings.length===0};});
 await check('ISO-05','Restricted customer tries booking','403 and no booking',async()=>{const c=setup();c.state.profile.restricted_at='2026-12-01';const r=await book(c);return {...r,pass:r.status===403&&c.state.bookings.length===0};});
 await check('ISO-06','Setup intent belongs to another customer','Rejected',async()=>{const c=setup();c.state.metadata.supabase_user_id=other;const r=await book(c);return {...r,pass:r.status===400&&c.state.bookings.length===0};});
