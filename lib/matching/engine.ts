@@ -388,7 +388,7 @@ export async function runMatchingEngine(
   const ranked = consideredOnce
     .filter((candidate) => candidate.eligible)
     .sort(compareCandidates);
-  const winner = ranked[0];
+  let winner = ranked[0];
 
   if (options.dryRun) {
     return {
@@ -443,17 +443,37 @@ export async function runMatchingEngine(
   const previousCleanerId =
     (booking.cleaner_id as string | null) ??
     (booking.previous_cleaner_id as string | null);
-  const { data: assigned } = await admin
-    .from("bookings")
-    .update({
-      cleaner_id: winner.cleanerId,
-      previous_cleaner_id: previousCleanerId,
-      status: "matched",
-    })
-    .eq("id", bookingId)
-    .in("status", ["pending_match", "no_show", "matched"])
-    .select("id")
-    .maybeSingle();
+  // Audit M05: the database refuses a cleaner who was just given a clashing
+  // job elsewhere (two assignments at once). Then the next eligible cleaner
+  // in the ranking is tried instead.
+  let assigned: { id: string } | null = null;
+  for (const candidate of ranked.slice(0, 5)) {
+    const { data, error } = await admin
+      .from("bookings")
+      .update({
+        cleaner_id: candidate.cleanerId,
+        previous_cleaner_id: previousCleanerId,
+        status: "matched",
+      })
+      .eq("id", bookingId)
+      .in("status", ["pending_match", "no_show", "matched"])
+      .select("id")
+      .maybeSingle();
+    if (error?.code === "23P01") {
+      await admin.from("matching_decisions").insert({
+        booking_id: bookingId,
+        cleaner_id: candidate.cleanerId,
+        decision: "skipped_schedule_clash",
+        reasons: { message: error.message },
+      });
+      continue;
+    }
+    if (data) {
+      assigned = data as { id: string };
+      winner = candidate;
+    }
+    break;
+  }
   if (!assigned) return { considered, matched: false as const };
 
   const { formEmergencyList } = await import("@/lib/matching/emergency-list");

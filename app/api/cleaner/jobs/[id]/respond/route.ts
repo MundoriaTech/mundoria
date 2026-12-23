@@ -147,7 +147,7 @@ export async function POST(
       .eq("id", bookingId)
       .maybeSingle();
 
-    const { data: booking } = await admin
+    const { data: booking, error: assignError } = await admin
       .from("bookings")
       .update({ cleaner_id: user.id })
       .eq("id", bookingId)
@@ -159,8 +159,15 @@ export async function POST(
       .maybeSingle();
 
     if (!booking) {
+      // Audit M05: the database refuses a job that clashes with one this
+      // cleaner was given at the same moment.
       return NextResponse.json(
-        { error: "This job is no longer available." },
+        {
+          error:
+            assignError?.code === "23P01"
+              ? "You already have a job at that time, or too little travel time between them."
+              : "This job is no longer available.",
+        },
         { status: 409 },
       );
     }
