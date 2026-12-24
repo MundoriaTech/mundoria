@@ -41,6 +41,33 @@ function escapeAttribute(value: string) {
 
 const TOKEN = /^[0-9a-f-]{36}$/i;
 
+/** Cancel this person's marketing emails that are scheduled but not sent yet. */
+async function cancelQueuedMarketing(
+  admin: ReturnType<typeof createAdminClient>,
+  profileId: string,
+) {
+  const { data: queued } = await admin
+    .from("marketing_email_sends")
+    .select("id,resend_email_id")
+    .eq("profile_id", profileId)
+    .is("cancelled_at", null)
+    .gt("scheduled_at", new Date().toISOString());
+  const key = process.env.RESEND_API_KEY;
+  if (!queued?.length || !key) return;
+  for (const row of queued) {
+    const response = await fetch(
+      `https://api.resend.com/emails/${encodeURIComponent(row.resend_email_id as string)}/cancel`,
+      { headers: { Authorization: `Bearer ${key}` }, method: "POST" },
+    ).catch(() => null);
+    if (response?.ok) {
+      await admin
+        .from("marketing_email_sends")
+        .update({ cancelled_at: new Date().toISOString() })
+        .eq("id", row.id);
+    }
+  }
+}
+
 export async function GET(request: Request) {
   const token = new URL(request.url).searchParams.get("token") ?? "";
   if (!TOKEN.test(token)) {
@@ -63,11 +90,22 @@ export async function POST(request: Request) {
     token = String(form?.get("token") ?? "");
   }
   if (TOKEN.test(token)) {
-    await createAdminClient()
+    const admin = createAdminClient();
+    const { data: profile } = await admin
       .from("profiles")
-      .update({ marketing_unsubscribed_at: new Date().toISOString() })
+      .select("id,marketing_unsubscribed_at")
       .eq("marketing_unsubscribe_token", token)
-      .is("marketing_unsubscribed_at", null);
+      .maybeSingle();
+    if (profile) {
+      if (!profile.marketing_unsubscribed_at) {
+        await admin
+          .from("profiles")
+          .update({ marketing_unsubscribed_at: new Date().toISOString() })
+          .eq("id", profile.id)
+          .is("marketing_unsubscribed_at", null);
+      }
+      await cancelQueuedMarketing(admin, profile.id as string);
+    }
   }
   return page(`<h1 style="font-size:20px;margin:0 0 12px;">You're unsubscribed</h1>
     <p style="margin:0;font-size:14px;line-height:1.6;">You won't get any more seasonal or offer emails from Mundoria. Emails about your bookings and payments will still arrive. Changed your mind? Just email hello@mundoria.co.uk.</p>`);
